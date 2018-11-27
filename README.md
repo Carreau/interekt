@@ -1,10 +1,7 @@
 # RootStemExtractor
 
-<<<<<<< HEAD
-=======
 **MOVE FROM GITHUB ([https://github.com/hchauvet/RootStemExtractor](https://github.com/hchauvet/RootStemExtractor)) TO THE INRA Gitlab**
 
->>>>>>> b930460f56c8f8af706071de4f1652a8a30bfbb3
 Plant motion tracker in python. Extract skeleton of simple rod-shaped object like plants to follow their motions.
 
 This an early public release of the code, a documentation is in preparation.

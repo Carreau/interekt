@@ -570,7 +570,9 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
                    seuil_coupure=0.2, show_tige=False, rayonfilter=True,
                    target=None, output_fig=None):
     """
-        Methode d'Olivier
+    Methode d'Olivier
+
+    
     """
 
     basexi = arange(100, dtype='float32')

@@ -1512,8 +1512,9 @@ def get_growth_length(tiges, cur_tige, thresold='auto', imgs = None, pas = 0.3):
             fit5.set_label('$R^2 = %0.3f$'%Rlog)
             ax5.legend(loc=0,prop={'size':10})
 
-        except:
+        except Exception as e:
             print('Fit Error!')
+            print(e)
 
 
     def OnPick(evt):
