@@ -7,9 +7,8 @@ Petite interface graphique pour traiter les tiges ou les racines
 
 @author: hugo chauvet
 
-Version: 08/06/2018
-
 Change:
+04/05/2019: [Hugo] Correct bugs on export when tige_id_mapper was defined with string names for bases. Allow float in the slide to select sensitivity.
 24/09/2018: [Hugo] Remove test dectection (ne marche pas en Thread avec matplotlib!) + Correction bug pour traiter une seule image.
 08/06/2018: [Hugo] Correct queue.qsize() bug in osX (car marche pas sur cette plateforme
 18/04/2018: [Hugo] correct datetime bug. Set percentdiam to 1.4 in MethodOlivier (previous 0.9). Windows system can now use thread
@@ -71,7 +70,7 @@ from ttk import Style, Button, Frame, Progressbar, Entry, Scale
 from threading import Thread
 import Queue
 
-__version__ = '24092018'
+__version__ = '04042019'
 
 ########################## GLOBAL DATA ########################################
 data_out = None
@@ -548,9 +547,12 @@ def _export_to_csv():
         Ntige = dataout.tige.unique()
         output = []
         #print Ntige
-        for tige in Ntige:
-            datatige = dataout.query( 'tige == %s'%str(tige) )
-
+        for tige, datatige in dataout.groupby('tige'):
+            # print(dataout.tige)
+            # print(type(tige))
+            # datatige = dataout.query( 'tige == %s'%str(tige) )
+            # print(datatige.head())
+    
             #Compute dt (min)
             if get_photo_datetime.get():
                 dtps = (datatige['temps']-datatige['temps'].min())/timedelta64(1,'m')
@@ -562,7 +564,11 @@ def _export_to_csv():
             else:
                 if tige in tige_id_mapper.values():
                     #Besoin de recup la clef correspondant à la valeur tige dans le dictionnaire
-                    tigetmp = tige_id_mapper.keys()[ tige_id_mapper.values().index(int(tige)) ]
+                    # print(tige_id_mapper)
+                    # print(int(tige))
+                    tigetmp = tige_id_mapper.keys()[tige_id_mapper.values().index(tige)]
+                    # print(tigetmp)
+                    # print(datatige.tige)
                     datatige.loc[:,'x base (pix)'] = [data_out['tiges_data'].xc[tigetmp,:,0].mean()]*len(datatige.index)
                 else:
                     datatige.loc[:,'x base (pix)'] = [data_out['tiges_data'].xc[tige-1,:,0].mean()]*len(datatige.index)
@@ -672,28 +678,29 @@ def _export_meandata_for_each_tiges():
                                          get_time_from_photos=get_photo_datetime.get()  )
 
         #Loop over tiges
-        Ntige = dataframe.tige.unique()
-        for tige in Ntige:
-            datatige = dataframe[ dataframe.tige == tige ].copy()
+        # Ntige = dataframe.tige.unique()
+        for tige, datatige in dataframe.groupby('tige'):
+            #datatige = dataframe[ dataframe.tige == tige ].copy()
             #Need to change all index
-            datatige.index = arange(len(datatige))
+            #datatige.index = arange(len(datatige))
 
             #Compute dt (min)
             if get_photo_datetime.get():
-                dtps = (datatige['temps']  -datatige['temps'][0])/timedelta64(1,'m')
+                dtps = (datatige['temps']-datatige['temps'][datatige.index[0]])/timedelta64(1,'m')
                 datatige['dt (min)'] = dtps
 
             datatige['pictures name'] = [os.path.basename(ph) for ph in files_to_process]
-            if global_id == None:
+            if global_id is None:
                 datatige['x base (pix)'] = [data_out['tiges_data'].xc[tige-1,:,0].mean()]*len(datatige.index)
             else:
-                if tige in tige_id_mapper:
-                    datatige['x base (pix)'] = [data_out['tiges_data'].xc[tige_id_mapper[tige],:,0].mean()]*len(datatige.index)
+                if tige in tige_id_mapper.values():
+                    tigetmp = tige_id_mapper.keys()[tige_id_mapper.values().index(tige)]  
+                    datatige['x base (pix)'] = [data_out['tiges_data'].xc[tigetmp,:,0].mean()]*len(datatige.index)
                 else:
                     datatige['x base (pix)'] = [data_out['tiges_data'].xc[tige-1,:,0].mean()]*len(datatige.index)
 
             #print datatige.head()
-            outfileName = outdir+'/data_mean_for_tige_%i.csv'%tige
+            outfileName = outdir+'/data_mean_for_tige_%s.csv'%str(tige)
             print(u"Saved to %s"%outfileName)
             datatige.to_csv(outfileName, index=False)
 
@@ -972,7 +979,7 @@ def show_tige_options():
     tktigeid.pack(fill='x', expand=True)
 
     Tk.Label(idframe, text='Sensibilité du seuil\n (offset n x seuil):').pack(fill='x', expand=True)
-    tk_tige_offset = Tk.IntVar()
+    tk_tige_offset = Tk.DoubleVar()
 
     if cur_tige in Tiges_seuil_offset:
         tk_tige_offset.set( Tiges_seuil_offset[cur_tige] )
@@ -1512,9 +1519,8 @@ def get_growth_length(tiges, cur_tige, thresold='auto', imgs = None, pas = 0.3):
             fit5.set_label('$R^2 = %0.3f$'%Rlog)
             ax5.legend(loc=0,prop={'size':10})
 
-        except Exception as e:
+        except:
             print('Fit Error!')
-            print(e)
 
 
     def OnPick(evt):
