@@ -7,9 +7,8 @@ Petite interface graphique pour traiter les tiges ou les racines
 
 @author: hugo chauvet
 
-Version: 08/06/2018
-
 Change:
+04/05/2019: [Hugo] Correct bugs on export when tige_id_mapper was defined with string names for bases. Allow float in the slide to select sensitivity.
 24/09/2018: [Hugo] Remove test dectection (ne marche pas en Thread avec matplotlib!) + Correction bug pour traiter une seule image.
 08/06/2018: [Hugo] Correct queue.qsize() bug in osX (car marche pas sur cette plateforme
 18/04/2018: [Hugo] correct datetime bug. Set percentdiam to 1.4 in MethodOlivier (previous 0.9). Windows system can now use thread
@@ -71,7 +70,7 @@ from ttk import Style, Button, Frame, Progressbar, Entry, Scale
 from threading import Thread
 import Queue
 
-__version__ = '24092018'
+__version__ = '04042019'
 
 ########################## GLOBAL DATA ########################################
 data_out = None
@@ -548,9 +547,12 @@ def _export_to_csv():
         Ntige = dataout.tige.unique()
         output = []
         #print Ntige
-        for tige in Ntige:
-            datatige = dataout.query( 'tige == %s'%str(tige) )
-
+        for tige, datatige in dataout.groupby('tige'):
+            # print(dataout.tige)
+            # print(type(tige))
+            # datatige = dataout.query( 'tige == %s'%str(tige) )
+            # print(datatige.head())
+    
             #Compute dt (min)
             if get_photo_datetime.get():
                 dtps = (datatige['temps']-datatige['temps'].min())/timedelta64(1,'m')
@@ -562,7 +564,11 @@ def _export_to_csv():
             else:
                 if tige in tige_id_mapper.values():
                     #Besoin de recup la clef correspondant à la valeur tige dans le dictionnaire
-                    tigetmp = tige_id_mapper.keys()[ tige_id_mapper.values().index(int(tige)) ]
+                    # print(tige_id_mapper)
+                    # print(int(tige))
+                    tigetmp = tige_id_mapper.keys()[tige_id_mapper.values().index(tige)]
+                    # print(tigetmp)
+                    # print(datatige.tige)
                     datatige.loc[:,'x base (pix)'] = [data_out['tiges_data'].xc[tigetmp,:,0].mean()]*len(datatige.index)
                 else:
                     datatige.loc[:,'x base (pix)'] = [data_out['tiges_data'].xc[tige-1,:,0].mean()]*len(datatige.index)
@@ -570,7 +576,7 @@ def _export_to_csv():
             output += [datatige]
 
         dataout = pd.concat(output)
-        print dataout.head()
+        print(dataout.head())
         #print datatige.tail()
         dataout.to_csv(outfileName, index=False)
 
@@ -672,28 +678,29 @@ def _export_meandata_for_each_tiges():
                                          get_time_from_photos=get_photo_datetime.get()  )
 
         #Loop over tiges
-        Ntige = dataframe.tige.unique()
-        for tige in Ntige:
-            datatige = dataframe[ dataframe.tige == tige ].copy()
+        # Ntige = dataframe.tige.unique()
+        for tige, datatige in dataframe.groupby('tige'):
+            #datatige = dataframe[ dataframe.tige == tige ].copy()
             #Need to change all index
-            datatige.index = arange(len(datatige))
+            #datatige.index = arange(len(datatige))
 
             #Compute dt (min)
             if get_photo_datetime.get():
-                dtps = (datatige['temps']  -datatige['temps'][0])/timedelta64(1,'m')
+                dtps = (datatige['temps']-datatige['temps'][datatige.index[0]])/timedelta64(1,'m')
                 datatige['dt (min)'] = dtps
 
             datatige['pictures name'] = [os.path.basename(ph) for ph in files_to_process]
-            if global_id == None:
+            if global_id is None:
                 datatige['x base (pix)'] = [data_out['tiges_data'].xc[tige-1,:,0].mean()]*len(datatige.index)
             else:
-                if tige in tige_id_mapper:
-                    datatige['x base (pix)'] = [data_out['tiges_data'].xc[tige_id_mapper[tige],:,0].mean()]*len(datatige.index)
+                if tige in tige_id_mapper.values():
+                    tigetmp = tige_id_mapper.keys()[tige_id_mapper.values().index(tige)]  
+                    datatige['x base (pix)'] = [data_out['tiges_data'].xc[tigetmp,:,0].mean()]*len(datatige.index)
                 else:
                     datatige['x base (pix)'] = [data_out['tiges_data'].xc[tige-1,:,0].mean()]*len(datatige.index)
 
             #print datatige.head()
-            outfileName = outdir+'/data_mean_for_tige_%i.csv'%tige
+            outfileName = outdir+'/data_mean_for_tige_%s.csv'%str(tige)
             print(u"Saved to %s"%outfileName)
             datatige.to_csv(outfileName, index=False)
 
@@ -972,7 +979,7 @@ def show_tige_options():
     tktigeid.pack(fill='x', expand=True)
 
     Tk.Label(idframe, text='Sensibilité du seuil\n (offset n x seuil):').pack(fill='x', expand=True)
-    tk_tige_offset = Tk.IntVar()
+    tk_tige_offset = Tk.DoubleVar()
 
     if cur_tige in Tiges_seuil_offset:
         tk_tige_offset.set( Tiges_seuil_offset[cur_tige] )
@@ -1432,18 +1439,22 @@ def get_growth_length(tiges, cur_tige, thresold='auto', imgs = None, pas = 0.3):
         return R
 
     def Curve_zone(ds_start, Arad, cur_tps):
-
         s = cumsum( sqrt( sdx[cur_tps]**2 + sdy[cur_tps]**2 ) )
-        if scale_cmpix != None:
+        
+        if scale_cmpix is not None:
             s *= scale_cmpix
 
-        print(ds_start, cur_tps, s)
-        Sc = s[ds_start:]-s[ds_start]
-        AA0 = Arad[cur_tps, ds_start:]/Arad[cur_tps, ds_start]
-        signal = ma.log(AA0[:len(Sc[~AA0.mask])])
+        Atest = Arad[cur_tps]
+      
+        Sc = s[ds_start:] - s[ds_start]
 
-        #pl_A_exp.set_data( Sc[~signal.mask], AA0[~signal.mask][1:] )
-        #pl_A_log.set_data( Sc[~signal.mask], signal[~signal.mask][1:] )
+        AA0 = Arad[cur_tps, ds_start:] / Arad[cur_tps, ds_start]
+        #Prise en compte des données non masquées
+        Sc = Sc[~AA0.mask]
+        signal = ma.log(AA0[:len(Sc)])
+
+        pl_A_exp.set_data( Sc, AA0[:len(Sc)])
+        pl_A_log.set_data( Sc, signal)
 
         try:
             ax4.set_xlim(0, Sc.max())
@@ -1459,61 +1470,57 @@ def get_growth_length(tiges, cur_tige, thresold='auto', imgs = None, pas = 0.3):
 
     def fit_As(Sc, signal, cur_tps):
         global GoodL, Lc, Lcexp, B, Bexp
-        try:
-            min_func = lambda p, x, y: sum( sqrt( (x*p[0] - y)**2 ) )
-            min_func_exp = lambda p, x, y: sum( sqrt( (ma.exp(-x/p[0]) - y)**2 ) )
+        
+        min_func = lambda p, x, y: sum( sqrt( (x*p[0] - y)**2 ) )
+        min_func_exp = lambda p, x, y: sum( sqrt( (ma.exp(-x/p[0]) - y)**2 ) )
+        #p0 = signal.std()/Sc[~signal.mask].std()
+        #print(p0)
 
-            #p0 = signal.std()/Sc[~signal.mask].std()
-            #print(p0)
+        opt_params = fmin(min_func, [1.0], args = (Sc[~signal.mask], signal[~signal.mask]))
+        opt_params_exp = fmin(min_func_exp, [1.0], args = (Sc[~signal.mask], ma.exp(signal[~signal.mask])))
+        #fitA = poly1d( ma.polyfit(Sc, log(AA0), 1) )
+        #print(opt_params)
+        #print(opt_params_exp)
+        #print(fitA)
 
-            opt_params = fmin(min_func, [1.0], args = (Sc[~signal.mask], signal[~signal.mask]))
-            opt_params_exp = fmin(min_func_exp, [1.0], args = (Sc[~signal.mask], ma.exp(signal[~signal.mask])))
-            #fitA = poly1d( ma.polyfit(Sc, log(AA0), 1) )
-            #print(opt_params)
-            #print(opt_params_exp)
-            #print(fitA)
-
-            Lc = -1/opt_params[0]
-            Lgz = Sc.max()
-
+        Lc = -1/opt_params[0]
+        Lgz = Sc.max()
 
 
-            Si = sinit-sinit[0]
-            Lo = Si.max()
-            GoodL = min((Lgz,Lo))
-            B = GoodL/Lc
-            Lcexp = opt_params_exp[0]
-            Bexp = GoodL/Lcexp
-            if cur_tps == -1:
-                print_tps = dx.shape[0]
-            else:
-                print_tps = cur_tps
 
-            length_scale='pix'
-            if scale_cmpix != None:
-                length_scale = 'cm'
+        Si = sinit-sinit[0]
+        Lo = Si.max()
+        GoodL = min((Lgz,Lo))
+        B = GoodL/Lc
+        Lcexp = opt_params_exp[0]
+        Bexp = GoodL/Lcexp
+        if cur_tps == -1:
+            print_tps = dx.shape[0]
+        else:
+            print_tps = cur_tps
 
-            text_infos.set_text("Img: %i, unit: %s, Lzc=%0.2f, Ltot=%0.2f || fit (A/A0): Lc=%0.2f, B=%0.2f || fit log(A/A0): Lc=%0.2f, B=%0.2f"%(print_tps, length_scale, Lgz, Lo, Lcexp, Bexp, Lc, B))
+        length_scale='pix'
+        if scale_cmpix != None:
+            length_scale = 'cm'
 
-            xtmp = linspace(0,max(mpl.gca().get_xlim()))
-            fit4log.set_data(xtmp, exp(-xtmp/Lc))
-            fit4exp.set_data(xtmp, exp(-xtmp/opt_params_exp[0]))
+        text_infos.set_text("Img: %i, unit: %s, Lzc=%0.2f, Ltot=%0.2f || fit (A/A0): Lc=%0.2f, B=%0.2f || fit log(A/A0): Lc=%0.2f, B=%0.2f"%(print_tps, length_scale, Lgz, Lo, Lcexp, Bexp, Lc, B))
 
-            Rlogexp = compute_R(ma.exp(-Sc[~signal.mask]/Lc), ma.exp(signal[~signal.mask]))
-            Rexp = compute_R(ma.exp(-Sc[~signal.mask]/opt_params_exp[0]), ma.exp(signal[~signal.mask]))
-            fit4log.set_label('$R^2 = %0.3f$'%Rlogexp)
-            fit4exp.set_label('$R^2 = %0.3f$'%Rexp)
-            ax4.legend(loc=0,prop={'size':10})
+        xtmp = linspace(0,max(mpl.gca().get_xlim()))
+        fit4log.set_data(xtmp, exp(-xtmp/Lc))
+        fit4exp.set_data(xtmp, exp(-xtmp/opt_params_exp[0]))
 
-            xtmp = linspace(0,max(mpl.gca().get_xlim()))
-            fit5.set_data(xtmp, -xtmp/Lc)
+        Rlogexp = compute_R(ma.exp(-Sc[~signal.mask]/Lc), ma.exp(signal[~signal.mask]))
+        Rexp = compute_R(ma.exp(-Sc[~signal.mask]/opt_params_exp[0]), ma.exp(signal[~signal.mask]))
+        fit4log.set_label('$R^2 = %0.3f$'%Rlogexp)
+        fit4exp.set_label('$R^2 = %0.3f$'%Rexp)
+        ax4.legend(loc=0,prop={'size':10})
 
-            Rlog = compute_R(-Sc[~signal.mask]/Lc, signal[~signal.mask])
-            fit5.set_label('$R^2 = %0.3f$'%Rlog)
-            ax5.legend(loc=0,prop={'size':10})
+        xtmp = linspace(0,max(mpl.gca().get_xlim()))
+        fit5.set_data(xtmp, -xtmp/Lc)
 
-        except:
-            print('Fit Error!')
+        Rlog = compute_R(-Sc[~signal.mask]/Lc, signal[~signal.mask])
+        fit5.set_label('$R^2 = %0.3f$'%Rlog)
+        ax5.legend(loc=0,prop={'size':10})
 
 
     def OnPick(evt):
@@ -1656,7 +1663,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto', imgs = None, pas = 0.3):
     Arad = ma.arctan2( -sdx, sdy )
     A = rad2deg( Arad )
 
-
+    
     sinit = cumsum( sqrt( sdx[0]**2 + sdy[0]**2 ) )
     sfinal = cumsum( sqrt( sdx[-1]**2 + sdy[-1]**2 ) )
     scur = cumsum( sqrt( sdx[cur_tps]**2 + sdy[cur_tps]**2 ) )
