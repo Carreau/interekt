@@ -576,7 +576,7 @@ def _export_to_csv():
             output += [datatige]
 
         dataout = pd.concat(output)
-        print(dataout.head())
+        print dataout.head()
         #print datatige.tail()
         dataout.to_csv(outfileName, index=False)
 
@@ -1439,22 +1439,18 @@ def get_growth_length(tiges, cur_tige, thresold='auto', imgs = None, pas = 0.3):
         return R
 
     def Curve_zone(ds_start, Arad, cur_tps):
+
         s = cumsum( sqrt( sdx[cur_tps]**2 + sdy[cur_tps]**2 ) )
-        
-        if scale_cmpix is not None:
+        if scale_cmpix != None:
             s *= scale_cmpix
 
-        Atest = Arad[cur_tps]
-      
-        Sc = s[ds_start:] - s[ds_start]
+        print(ds_start, cur_tps, s)
+        Sc = s[ds_start:]-s[ds_start]
+        AA0 = Arad[cur_tps, ds_start:]/Arad[cur_tps, ds_start]
+        signal = ma.log(AA0[:len(Sc[~AA0.mask])])
 
-        AA0 = Arad[cur_tps, ds_start:] / Arad[cur_tps, ds_start]
-        #Prise en compte des données non masquées
-        Sc = Sc[~AA0.mask]
-        signal = ma.log(AA0[:len(Sc)])
-
-        pl_A_exp.set_data( Sc, AA0[:len(Sc)])
-        pl_A_log.set_data( Sc, signal)
+        #pl_A_exp.set_data( Sc[~signal.mask], AA0[~signal.mask][1:] )
+        #pl_A_log.set_data( Sc[~signal.mask], signal[~signal.mask][1:] )
 
         try:
             ax4.set_xlim(0, Sc.max())
@@ -1470,57 +1466,61 @@ def get_growth_length(tiges, cur_tige, thresold='auto', imgs = None, pas = 0.3):
 
     def fit_As(Sc, signal, cur_tps):
         global GoodL, Lc, Lcexp, B, Bexp
-        
-        min_func = lambda p, x, y: sum( sqrt( (x*p[0] - y)**2 ) )
-        min_func_exp = lambda p, x, y: sum( sqrt( (ma.exp(-x/p[0]) - y)**2 ) )
-        #p0 = signal.std()/Sc[~signal.mask].std()
-        #print(p0)
+        try:
+            min_func = lambda p, x, y: sum( sqrt( (x*p[0] - y)**2 ) )
+            min_func_exp = lambda p, x, y: sum( sqrt( (ma.exp(-x/p[0]) - y)**2 ) )
 
-        opt_params = fmin(min_func, [1.0], args = (Sc[~signal.mask], signal[~signal.mask]))
-        opt_params_exp = fmin(min_func_exp, [1.0], args = (Sc[~signal.mask], ma.exp(signal[~signal.mask])))
-        #fitA = poly1d( ma.polyfit(Sc, log(AA0), 1) )
-        #print(opt_params)
-        #print(opt_params_exp)
-        #print(fitA)
+            #p0 = signal.std()/Sc[~signal.mask].std()
+            #print(p0)
 
-        Lc = -1/opt_params[0]
-        Lgz = Sc.max()
+            opt_params = fmin(min_func, [1.0], args = (Sc[~signal.mask], signal[~signal.mask]))
+            opt_params_exp = fmin(min_func_exp, [1.0], args = (Sc[~signal.mask], ma.exp(signal[~signal.mask])))
+            #fitA = poly1d( ma.polyfit(Sc, log(AA0), 1) )
+            #print(opt_params)
+            #print(opt_params_exp)
+            #print(fitA)
+
+            Lc = -1/opt_params[0]
+            Lgz = Sc.max()
 
 
 
-        Si = sinit-sinit[0]
-        Lo = Si.max()
-        GoodL = min((Lgz,Lo))
-        B = GoodL/Lc
-        Lcexp = opt_params_exp[0]
-        Bexp = GoodL/Lcexp
-        if cur_tps == -1:
-            print_tps = dx.shape[0]
-        else:
-            print_tps = cur_tps
+            Si = sinit-sinit[0]
+            Lo = Si.max()
+            GoodL = min((Lgz,Lo))
+            B = GoodL/Lc
+            Lcexp = opt_params_exp[0]
+            Bexp = GoodL/Lcexp
+            if cur_tps == -1:
+                print_tps = dx.shape[0]
+            else:
+                print_tps = cur_tps
 
-        length_scale='pix'
-        if scale_cmpix != None:
-            length_scale = 'cm'
+            length_scale='pix'
+            if scale_cmpix != None:
+                length_scale = 'cm'
 
-        text_infos.set_text("Img: %i, unit: %s, Lzc=%0.2f, Ltot=%0.2f || fit (A/A0): Lc=%0.2f, B=%0.2f || fit log(A/A0): Lc=%0.2f, B=%0.2f"%(print_tps, length_scale, Lgz, Lo, Lcexp, Bexp, Lc, B))
+            text_infos.set_text("Img: %i, unit: %s, Lzc=%0.2f, Ltot=%0.2f || fit (A/A0): Lc=%0.2f, B=%0.2f || fit log(A/A0): Lc=%0.2f, B=%0.2f"%(print_tps, length_scale, Lgz, Lo, Lcexp, Bexp, Lc, B))
 
-        xtmp = linspace(0,max(mpl.gca().get_xlim()))
-        fit4log.set_data(xtmp, exp(-xtmp/Lc))
-        fit4exp.set_data(xtmp, exp(-xtmp/opt_params_exp[0]))
+            xtmp = linspace(0,max(mpl.gca().get_xlim()))
+            fit4log.set_data(xtmp, exp(-xtmp/Lc))
+            fit4exp.set_data(xtmp, exp(-xtmp/opt_params_exp[0]))
 
-        Rlogexp = compute_R(ma.exp(-Sc[~signal.mask]/Lc), ma.exp(signal[~signal.mask]))
-        Rexp = compute_R(ma.exp(-Sc[~signal.mask]/opt_params_exp[0]), ma.exp(signal[~signal.mask]))
-        fit4log.set_label('$R^2 = %0.3f$'%Rlogexp)
-        fit4exp.set_label('$R^2 = %0.3f$'%Rexp)
-        ax4.legend(loc=0,prop={'size':10})
+            Rlogexp = compute_R(ma.exp(-Sc[~signal.mask]/Lc), ma.exp(signal[~signal.mask]))
+            Rexp = compute_R(ma.exp(-Sc[~signal.mask]/opt_params_exp[0]), ma.exp(signal[~signal.mask]))
+            fit4log.set_label('$R^2 = %0.3f$'%Rlogexp)
+            fit4exp.set_label('$R^2 = %0.3f$'%Rexp)
+            ax4.legend(loc=0,prop={'size':10})
 
-        xtmp = linspace(0,max(mpl.gca().get_xlim()))
-        fit5.set_data(xtmp, -xtmp/Lc)
+            xtmp = linspace(0,max(mpl.gca().get_xlim()))
+            fit5.set_data(xtmp, -xtmp/Lc)
 
-        Rlog = compute_R(-Sc[~signal.mask]/Lc, signal[~signal.mask])
-        fit5.set_label('$R^2 = %0.3f$'%Rlog)
-        ax5.legend(loc=0,prop={'size':10})
+            Rlog = compute_R(-Sc[~signal.mask]/Lc, signal[~signal.mask])
+            fit5.set_label('$R^2 = %0.3f$'%Rlog)
+            ax5.legend(loc=0,prop={'size':10})
+
+        except:
+            print('Fit Error!')
 
 
     def OnPick(evt):
@@ -1663,7 +1663,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto', imgs = None, pas = 0.3):
     Arad = ma.arctan2( -sdx, sdy )
     A = rad2deg( Arad )
 
-    
+
     sinit = cumsum( sqrt( sdx[0]**2 + sdy[0]**2 ) )
     sfinal = cumsum( sqrt( sdx[-1]**2 + sdy[-1]**2 ) )
     scur = cumsum( sqrt( sdx[cur_tps]**2 + sdy[cur_tps]**2 ) )
