@@ -33,12 +33,11 @@ matplotlib.rcParams['keymap.forward'] = 'v'
 import matplotlib.pylab as mpl
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2TkAgg
 from matplotlib.collections import LineCollection
+from matplotlib.ticker import MultipleLocator
 
-#from matplotlib.widgets import Slider, Button
-
-from numpy import (array, linspace, arctan2, sqrt, sin, cos, pi, timedelta64,
-                   arange, hstack, diff, rad2deg, mean, argmin, zeros_like, ma,
-                    cumsum, convolve, ones, exp, deg2rad)
+from numpy import (array, linspace, arctan2, sqrt, sin, cos, pi, timedelta64, nonzero,
+                   arange, hstack, diff, rad2deg, deg2rad, mean, argmin, zeros_like, ma,
+                   cumsum, convolve, ones, exp, log)
 
 
 from pylab import find
@@ -110,6 +109,7 @@ cm_distance = None
 scale_cmpix = None
 B_data = {}
 Beta_data = {}
+gamma_data = {}
 End_point_data = {}
 End_point_plot = {}
 Tiges_seuil_offset = {}  # Enregistrer les offset des tiges
@@ -136,7 +136,7 @@ def reset_graph_data():
 def _open_files():
     global files_to_process, base_dir_path, data_out, imgs_out, base_tiges
     global traitement_file, tige_id_mapper, btige_plt, btige_text, dtphoto, cidkey
-    global scale_cmpix, B_data, Beta_data, End_point_data, Tiges_seuil_offset
+    global scale_cmpix, B_data, Beta_data, gamma_data, End_point_data, Tiges_seuil_offset
     reset_graph_data()
 
     #TODO: Bug mac version TK and wild-cards
@@ -188,6 +188,11 @@ def _open_files():
 
                      try:
                          Beta_data = datapkl['Beta_data']
+                     except:
+                         pass
+
+                     try:
+                         gamma_data = datapkl['gamma_data']
                      except:
                          pass
 
@@ -1258,6 +1263,361 @@ def show_one_tige(tige_id=None):
     #Show the figure
     figt.show()
 
+
+def show_gamma(tige_id=None, pas=0.3):
+    """Estimation interactive du paramètre de proprioception gamma.
+
+    Ce code s'applique aux résultats issus du protocole expérimental suivant :
+        1. La plante est initialement à l'horizontal, clinostat éteint.
+        2. Elle se redresse progressivement pour se rapprocher de la verticale. Durant
+           cette phase, la graviception est dominante.
+        3. Le clinostat est mis en route. La plante ne réagit plus qu'à sa courbure et se
+           rectifie donc progressivement. C'est la phase de proprioception pure.
+
+    Durant la phase de proprioception pure, la tige relaxe exponentiellement vers une
+    forme rectiligne. Si on fait l'hypothèse simplificatrice que la courbure est uniforme
+    le long de la tige, alors l'écart entre l'angle au bout et l'angle à la base relaxe
+    exponentiellement vers 0, avec le temps caractéristique 1/gamma :
+    A_bout - A_base = A0.exp(-gamma*t)
+
+    On estime gamma en ajustant cette exponentielle. La sélection de la plage
+    exponentielle (phase de graviception pure) est semi-manuelle. Une plage est inférée
+    automatiquement et peut être affinée manuellement à l'aide de taquets mobiles.
+
+    Pouir obtenir gamma_tilde, issu du modèle ACĖ (Bastien et al. 2014 Frontiers), il faut
+    le taux relatif d'élongation (Relative Elongation Rate, RER). Il est obtenu à partir
+    de la courbe de croissance.
+
+    Le code de cette fonction reprend en partie celui de la fonction 'show_one_tige'
+    initialement écrit par Hugo Chauvet.
+    """
+    global cur_tige, toptige
+
+    def fit_gamma():
+        global gamma_data
+
+        xa = select_deb.get_xdata()[0]
+        xb = select_fin.get_xdata()[0]
+        xdeb = min(xa, xb)
+        xfin = max(xa, xb)
+
+        # Indices de début et fin de la plage de fit
+        ideb = find(tps >= xdeb)[0]
+        ifin = find(tps >= xfin)[0]
+
+        # Tableaux pour le fit de la différence d'angle
+        tps_plage = tps[ideb:ifin]
+        A_ecart_plage = A_ecart[ideb:ifin]
+        log_A_ecart_plage = log_A_ecart[ideb:ifin]
+
+        # La stratégie consiste à passer au log pour se ramener à une régression
+        # linéaire. Ce passage pose cependabt un problème du point de vue de la théorie
+        # de la régression linéaire. Il y a un biais en faveur des petites valeurs de
+        # A_ecart. Le moyen propre d'y remédier est d'ajouter une pondération sous la
+        # forme de l'argument 'w=ma.sqrt(A_ecart_plage)' dans l'appel à polyfit.
+        # Sources :
+        #   - http://mathworld.wolfram.com/LeastSquaresFittingExponential.html
+        #   - https://stackoverflow.com/questions/3433486/how-to-do-exponential-and-logarithmic-curve-fitting-in-python-i-found-only-poly
+        weights = ma.sqrt(A_ecart_plage)
+        fit_log_A_ecart, res, _, _, _ = ma.polyfit(tps_plage, log_A_ecart_plage, 1,
+                                                   w=weights, full=True)
+
+        weighted_mean = mean(weights * log_A_ecart_plage)
+        S_res, S_tot = res[0], ma.sum((weights * log_A_ecart_plage - weighted_mean)**2)
+        R2 = 1 - S_res / S_tot
+
+        log_A_ecart_fitted = fit_log_A_ecart[0] * tps + fit_log_A_ecart[1]
+        plfit_log_A_ecart.set_data(tps_plage, log_A_ecart_fitted[ideb:ifin])
+        plfit_A_ecart.set_data(tps[ideb:], exp(log_A_ecart_fitted[ideb:]))
+
+        gamma = -fit_log_A_ecart[0] * 60  # Unité : h¯¹
+        gamma_data[cur_tige] = {'ideb':ideb, 'ifin':ifin, 'gamma':gamma, 'R2':R2}
+        compute_gamma_tilde()
+
+    def compute_gamma_tilde():
+        global gamma_data
+
+        # Position des taquets mobiles sur le graphe temps-taille
+        xa_taille = select_deb_taille.get_xdata()[0]
+        xb_taille = select_fin_taille.get_xdata()[0]
+        xdeb_taille = min(xa_taille, xb_taille)
+        xfin_taille = max(xa_taille, xb_taille)
+
+        # Indices des extrêmités pour l'interpolation
+        if xdeb_taille == tps[0] and xfin_taille == tps[-1]:
+            # Interpolation par défaut
+            taille_deb, taille_fin = taille_min, taille_max
+            ideb_taille, ifin_taille = 0, len(tps) - 1
+        else:
+            # Extrêmités affinées manuellement
+            ideb_taille = find(tps >= xdeb_taille)[0]
+            ifin_taille = find(tps >= xfin_taille)[0]
+            taille_deb = tiges_tailles[cur_tige][ideb_taille]
+            taille_fin = tiges_tailles[cur_tige][ifin_taille]
+
+        # Tracé de l'interpolation
+        if scale_cmpix == None:
+            pl_taille_line.set_data([xdeb_taille, xfin_taille], [taille_deb, taille_fin])
+        else:
+            pl_taille_line.set_data([xdeb_taille, xfin_taille],
+                                    [scale_cmpix * taille_deb, scale_cmpix * taille_fin])
+
+        # On veut un Relative Elongation Rate en h¯¹, d'où la multiplication par 60.
+        DLDT = 60 * (taille_fin - taille_deb) / (tps[ifin_taille] - tps[ideb_taille])
+        RER = DLDT / taille_deb
+
+        gamma = gamma_data[cur_tige]['gamma']
+        gamma_tilde = gamma / RER
+
+        gamma_data[cur_tige]['gamma_tilde'] = gamma_tilde
+        gamma_data[cur_tige]['RER'] = RER
+        gamma_data[cur_tige]['ideb_croissance'] = ideb_taille
+        gamma_data[cur_tige]['ifin_croissance'] = ifin_taille
+ 
+        text_gamma.set_text("""$\\gamma = %0.4f h^{-1}$\n$\\tilde{\\gamma} = %0.4f$
+$\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
+                                             gamma_data[cur_tige]['R2']))
+
+        fig_gamma.canvas.draw_idle()
+
+    def init_fit():
+        if cur_tige in gamma_data:
+            tmp = gamma_data[cur_tige]
+            xdeb = tps[tmp['ideb']]
+            xfin = tps[tmp['ifin']]
+            xdeb_taille = tps[tmp['ideb_croissance']]
+            xfin_taille = tps[tmp['ifin_croissance']]
+        else:
+            # Placement automatique des bornes pour l'ajustement
+            try:
+                ideb = A_ecart.argmax() + 2
+                if any(A_ecart[ideb:] <= 0):
+                    ifin = ideb + nonzero(A_ecart[ideb:] <= 0)[0][0] - 3
+                else:
+                    ifin = -5
+                xdeb, xfin = tps[ideb], tps[ifin]
+                xdeb_taille, xfin_taille = tps[0], tps[-1]
+            except:
+                print("""Échec de l'ajustement automatique.\nSélectionnez les bornes
+                         manuellement.""")
+                ideb, ifin = 0, -1
+        try:
+            select_deb.set_xdata((xdeb, xdeb))
+            select_fin.set_xdata((xfin, xfin))
+            select_deb_taille.set_xdata((xdeb_taille, xdeb_taille))
+            select_fin_taille.set_xdata((xfin_taille, xfin_taille))
+            fit_gamma()
+        except:
+            print("Erreur dans l'initiation de l'ajustement.")
+            print(xdeb, xfin)
+
+    if tige_id!=None:
+        #print(tige_id)
+        cur_tige = int(tige_id)
+
+    if cur_tige in tige_id_mapper:
+        tname = tige_id_mapper[cur_tige]
+    else:
+        print('error')
+        return None
+
+    fig_gamma = mpl.figure('Estimation de gamma sur la tige %s'%str(tname), figsize=(10, 8))
+
+    G = mpl.GridSpec(6, 3, wspace=.7, hspace=1)
+    dtps = arange(len(tiges_tailles[cur_tige]))
+    if get_photo_datetime.get() and dtphoto != []:
+        tps = dtphoto
+        #Temps en dt (min)
+        tps = array([(t-tps[0]).total_seconds() for t in tps])/60.
+        xlabel='Temps (min)'
+    else:
+        tps = dtps
+        xlabel = 'N photos'
+
+    # Affiche les profiles de tige
+    gaxProfiles = fig_gamma.add_subplot(G[:,0])
+    lcollec = LineCollection(tiges_lines[cur_tige], linewidth=(2,), color='gray')
+    lcollec.set_array(dtps)
+    gaxProfiles.add_collection(lcollec)
+    gaxProfiles.set_xlim((tiges_x.min(), tiges_x.max()))
+    gaxProfiles.set_ylim((tiges_y.min(), tiges_y.max()))
+    gaxProfiles.set_xlabel('x-x0 (pix)')
+    gaxProfiles.set_ylabel('y-y0 (pix)')
+    gaxProfiles.axis('equal')
+
+    #Affiche les zones de calcul de l'angle moyen
+    #colors = cm.jet(linspace(0,1,len(tps)))
+    for t in [0]:
+        xt = tiges_x[cur_tige, t, ~tiges_x[cur_tige, t].mask]
+        yt = tiges_y[cur_tige, t, ~tiges_y[cur_tige, t].mask]
+        try:
+            xlims = [xt[tiges_measure_zone[cur_tige][t][0]],
+                     xt[tiges_measure_zone[cur_tige][t][1]]]
+            ylims = [yt[tiges_measure_zone[cur_tige][t][0]],
+                     yt[tiges_measure_zone[cur_tige][t][1]]]
+            colortige, = gaxProfiles.plot(xt, yt, 'k', lw=2.5)
+            lims, = gaxProfiles.plot(xlims, ylims, 'o', color='m', ms=10)
+        except:
+            pass
+
+    gaxTaille = fig_gamma.add_subplot(G[4:, 1:])
+    gaxAngle = fig_gamma.add_subplot(G[2:4, 1:], sharex=gaxTaille)
+    gaxLogAngle = fig_gamma.add_subplot(G[0:2, 1:], sharex=gaxTaille)
+
+    xlims = (tps[0], tps[-1])
+    gaxTaille.set_xlim(xlims)
+    gaxAngle.set_xlim(xlims)
+    gaxLogAngle.set_xlim(xlims)
+    gaxAngle.set_ylim((-30, 100))
+
+    graduation = 60   # une graduation par 60 minutes
+    gaxTaille.grid(True)
+    gaxTaille.xaxis.set_major_locator(MultipleLocator(graduation))
+    gaxAngle.grid(True)
+    gaxAngle.xaxis.set_major_locator(MultipleLocator(graduation))
+    gaxLogAngle.grid(True)
+    gaxLogAngle.xaxis.set_major_locator(MultipleLocator(graduation))
+
+    # Les tailles min et max sont resp. le min/max sur les 5 premiers/derniers points.
+    taille_min = min(tiges_tailles[cur_tige][:5])
+    taille_max = max(tiges_tailles[cur_tige][-5:])
+
+    if len(tps) > 1:
+        # Tracé de la taille en fonction du temps
+        moyenne = (taille_min + taille_max) / 2
+        etendue = 300
+        if scale_cmpix == None:
+            gaxTaille.plot(tps, tiges_tailles[cur_tige], '+-',
+                           color=tiges_colors[cur_tige], lw=2)
+            gaxTaille.set_ylim((moyenne - etendue/2, moyenne + etendue/2))
+            gaxTaille.set_ylabel('Taille (pix)')
+        else:
+            gaxTaille.plot(tps, tiges_tailles[cur_tige]*scale_cmpix, '+-',
+                           color=tiges_colors[cur_tige], lw=2)
+            moyenne *= scale_cmpix
+            etendue *= scale_cmpix
+            gaxTaille.set_ylim((moyenne - etendue/2, moyenne + etendue/2))
+            gaxTaille.set_ylabel('Taille (cm)')
+
+        pl_taille_line, = gaxTaille.plot([], [], 'b', lw=1.5)
+        gaxTaille.set_xlabel(xlabel)
+
+        if angle_0_360.get():
+            A = convert_angle(tiges_angles[cur_tige])
+        else:
+            A = tiges_angles[cur_tige]
+
+        # Il faut soustraire l'angle en début de tige A(s = 0)
+        xc, yc = data_out['tiges_data'].xc[cur_tige], data_out['tiges_data'].yc[cur_tige]
+        dx, dy = diff(xc, 1), diff(-yc, 1)
+        A_s = rad2deg(ma.arctan2(-dx, dy))
+        A_s_mean = A_s.mean(axis=0)   # moyenne temporelle
+        A_s0_mean = ma.mean(A_s_mean[:10])    # moyenne spatiale en début de tige
+        A_ecart = A - A_s0_mean
+
+        log_A_ecart = log(A_ecart)
+        gaxLogAngle.plot(tps, log_A_ecart, '+-', color=tiges_colors[cur_tige], lw=2)
+        gaxLogAngle.set_ylabel(r'$\log(A_{bout} - A_{base})$')
+        gaxLogAngle.set_xlabel(xlabel)
+
+        gaxAngle.plot(tps, A_ecart, '+-', color=tiges_colors[cur_tige], lw=2)
+        gaxAngle.set_ylabel(r'$A_{bout} - A_{base}$ (deg)')
+        gaxAngle.set_xlabel(xlabel)
+
+        # Taquets mobiles pour définir la plage de fit
+        try:
+            select_deb, = gaxLogAngle.plot([tps[5]] * 2, gaxLogAngle.get_ylim(), 'b',
+                                           lw=2, picker=5)
+            select_fin, = gaxLogAngle.plot([tps[-5]] * 2, gaxLogAngle.get_ylim(), 'b',
+                                           lw=2, picker=5)
+        except:
+            print('Not enough images for estimation of gamma.')
+            select_deb, = gaxLogAngle.plot([tps[0]] * 2, gaxLogAngle.get_ylim(), 'b',
+                                           lw=2, picker=5)
+            select_fin, = gaxLogAngle.plot([tps[0]] * 2, gaxLogAngle.get_ylim(), 'b',
+                                           lw=2, picker=5)
+
+        # Le taux de croissance relatif (Relative Elongation Rate, RER) est calculé par
+        # défaut sur toute la durée de l'expérience. Il est possible de définir
+        # manuellement une plage plus restreinte avec un second couple de taquets mobiles.
+        select_deb_taille, = gaxTaille.plot([tps[0]] * 2, gaxTaille.get_ylim(), 'b',
+                                            lw=2, picker=5)
+        select_fin_taille, = gaxTaille.plot([tps[-1]] * 2, gaxTaille.get_ylim(), 'b',
+                                            lw=2, picker=5)
+ 
+        plfit_A_ecart, = gaxAngle.plot([], [], 'b', lw=1.5)
+        plfit_log_A_ecart, = gaxLogAngle.plot([], [], 'b', lw=1.5)
+        dlines = DraggableLines([select_deb, select_fin,
+                                 select_deb_taille, select_fin_taille])
+        xmin, xmax = gaxProfiles.get_xlim()
+        text_gamma = gaxProfiles.text(xmin + (xmax - xmin) / 10,
+                                      gaxProfiles.get_ylim()[-1], '')
+        init_fit()
+    else:
+        print("Zarbi. Une seule image.")
+        #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
+        tsmoothx, tsmoothy, tangle, ts, tN = traite_tige2(
+                data_out['tiges_data'].xc[cur_tige, 0],
+                data_out['tiges_data'].yc[cur_tige, 0],
+                data_out['tiges_data'].diam[cur_tige, 0] / 2.,
+                pas=PAS_TRAITEMENT)
+        #Recentre tout entre 0 et 2pi (le 0 est vertical et rotation anti-horaire)
+        #tangle[tangle<0] += 2*pi
+        tangle = rad2deg(tangle)
+        if angle_0_360.get():
+            tangle = convert_angle(tangle)
+        if scale_cmpix == None:
+            gaxTaille.plot(ts, tangle, color=tiges_colors[cur_tige], lw=2)
+            gaxAngle.plot(ts[:-5], diff(tangle[:-4])/diff(ts[:-4]),
+                          color=tiges_colors[cur_tige], lw=2)
+            gaxAngle.set_xlabel('Abscisse curviligne, s (pix)')
+            gaxAngle.set_ylabel('Courbure (deg/pix)')
+        else:
+            gaxTaille.plot( ts*scale_cmpix, tangle, color=tiges_colors[cur_tige], lw=2 )
+            gaxAngle.plot( ts[:-5]*scale_cmpix, diff(tangle[:-4])/diff(ts[:-4]*scale_cmpix), color=tiges_colors[cur_tige], lw=2 )
+            gaxAngle.set_xlabel('Abscisse curviligne, s (cm)')
+            gaxAngle.set_ylabel('Courbure (deg/cm)')
+
+        gaxTaille.set_ylabel('Angle (deg)')
+
+    def OnPick(e):
+        dlines.on_press(e)
+
+    def OnMotion(e):
+        dlines.on_motion(e)
+
+    def OnRelease(e):
+        dlines.on_release(e)
+        if gaxLogAngle.contains(e)[0]:
+            # Ajustement pour trouver gamma puis calcul du RER pour obtenir gamma_tilde
+            fit_gamma()
+        if gaxTaille.contains(e)[0]:
+            # Pas besoin de réestimer gamma, seulement le RER pour obtenir gamma_tilde
+            compute_gamma_tilde()
+
+    def on_close(event):
+        global toptige
+        #Gestion fermeture de la figure
+        #Export des données
+        save_tige_idmapper()
+        try:
+            toptige.destroy()
+            toptige = None
+        except:
+            pass
+
+        mpl.close('tige %s'%str(tname))   # faut-il changer ça ?
+
+    #Add click event for the figure
+    fig_gamma.canvas.mpl_connect('close_event', on_close)
+    fig_gamma.canvas.mpl_connect('pick_event', OnPick)
+    fig_gamma.canvas.mpl_connect('button_release_event', OnRelease)
+    fig_gamma.canvas.mpl_connect('motion_notify_event', OnMotion)
+
+    #Show the figure
+    fig_gamma.show()
+
+
 def show_B(tige_id=None):
 
     if local_photo_path:
@@ -1402,6 +1762,7 @@ def save_tige_idmapper():
                   'scale_cmpix':scale_cmpix,
                   'B_data': B_data,
                   'Beta_data': Beta_data,
+                  'gamma_data': gamma_data,
                   'End_point_data': End_point_data,
                   'Tiges_seuil_offset': Tiges_seuil_offset}, f)
 
@@ -1870,6 +2231,10 @@ def _export_tige_id_mapper_to_csv():
                     for key in Beta_data[i]:
                         tmp_out[key] = Beta_data[i][key]
 
+                if i in gamma_data:
+                    for key in gamma_data[i]:
+                        tmp_out[key] = gamma_data[i][key]
+
                 output = output.append(tmp_out, ignore_index=True)
         except Exception as e:
                 print('Error in tige_id_mapper data format\nError (tige %i): %s'%(i, e))
@@ -2065,6 +2430,7 @@ if __name__ == '__main__':
     #floatmenu.add_command(label="Inverser la base", command=_reverse_tige)
     floatmenu.add_command(label="Réglages", command=show_tige_options)
     floatmenu.add_command(label="Série temporelle", command=show_one_tige)
+    floatmenu.add_command(label="Obtenir gamma", command=show_gamma)
     floatmenu.add_command(label="Obtenir B", command=show_B)
     floatmenu.add_command(label="Suprimer la base", command=remove_tige)
     floatmenu.add_command(label="Marqueur de fin", command=add_end_marker)
