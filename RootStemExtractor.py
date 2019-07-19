@@ -1063,9 +1063,9 @@ def show_one_tige(tige_id=None):
                 select_fin.set_xdata((xfin,xfin))
             except:
                 print('Error in init_fit')
-                print(xdeb,ydeb)
+                print(xdeb, xfin)
                 xdeb = tps[5]
-                yfin = tps[-5]
+                xfin = tps[-5]
 
 
     if tige_id!=None:
@@ -1261,9 +1261,11 @@ def show_one_tige(tige_id=None):
 def show_B(tige_id=None):
 
     if local_photo_path:
-        imgs_sf = ( files_to_process[0].split('/')[-1], files_to_process[-1].split('/')[-1] )
+        imgs_sf = (base_dir_path + files_to_process[0].split('/')[-1],
+                   base_dir_path + files_to_process[-1].split('/')[-1])
     else:
-        imgs_sf = ( files_to_process[0], files_to_process[-1] )
+        imgs_sf = (base_dir_path + files_to_process[0],
+                   base_dir_path + files_to_process[-1])
     #Test growth zone
 
     get_growth_length(data_out['tiges_data'], cur_tige, imgs=imgs_sf)
@@ -1453,8 +1455,8 @@ def get_growth_length(tiges, cur_tige, thresold='auto', imgs = None, pas = 0.3):
         Sc = Sc[~AA0.mask]
         signal = ma.log(AA0[:len(Sc)])
 
-        pl_A_exp.set_data( Sc, AA0[:len(Sc)])
-        pl_A_log.set_data( Sc, signal)
+        pl_A_exp.set_data(Sc, AA0[:len(Sc)])
+        pl_A_log.set_data(Sc, signal)
 
         try:
             ax4.set_xlim(0, Sc.max())
