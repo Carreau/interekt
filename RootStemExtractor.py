@@ -8,6 +8,7 @@ Petite interface graphique pour traiter les tiges ou les racines
 @author: hugo chauvet
 
 Change:
+19/07/2019: [Felix] Ajout du calcul de gamma pour expérience sous clinostat, Hugo ajout de la fonction reset_globals_data
 04/05/2019: [Hugo] Correct bugs on export when tige_id_mapper was defined with string names for bases. Allow float in the slide to select sensitivity.
 24/09/2018: [Hugo] Remove test dectection (ne marche pas en Thread avec matplotlib!) + Correction bug pour traiter une seule image.
 08/06/2018: [Hugo] Correct queue.qsize() bug in osX (car marche pas sur cette plateforme
@@ -69,7 +70,7 @@ from ttk import Style, Button, Frame, Progressbar, Entry, Scale
 from threading import Thread
 import Queue
 
-__version__ = '04042019'
+__version__ = '19072019'
 
 ########################## GLOBAL DATA ########################################
 data_out = None
@@ -114,7 +115,8 @@ End_point_data = {}
 End_point_plot = {}
 Tiges_seuil_offset = {}  # Enregistrer les offset des tiges
 Crops_data = []
-
+tk_list_images = None # Contient l'objet TK listbox qui accueil les noms des images
+tk_toplevel_listimages = None # Contient la fenetre TK qui contient la list des images
 PAS_TRAITEMENT = 0.3
 
 
@@ -130,6 +132,79 @@ def reset_graph_data():
     btige_text = []
     End_point_plot = {}
 
+    
+def reset_globals_data():
+    """
+    Fonction pour remettre à zéro les variables globales, ala Fortran
+
+    utile lors du chargement d'un nouveau fichier
+    """
+    print("Remise à zéro des données")
+    
+    global data_out, imgs_out, text_object, tige_plot_object
+    global traitement_file, base_pts_out, files_to_process, base_dir_path
+    global cur_image, cur_tige, tiges_x, tiges_y, tiges_tailles
+    global tiges_angles, tiges_lines, tiges_measure_zone, toptige, add_tige
+    global nbclick, base_tiges, btige_plt, btige_text, tiges_colors
+    global dtphoto, local_photo_path, thread_process, infos_traitement
+    global old_step, add_dist_draw, dist_measure_pts, pixel_distance
+    global cm_distance, scale_cmpix, Crops_data, tk_list_images, tk_toplevel_listimages
+    global tige_id_mapper, B_data, gamma_data, End_point_data, End_point_plot
+    global Tiges_seuil_offset, tige_id_mapper
+    
+    # Reset des dicos
+    tige_id_mapper = {}  # Pour changer le nom des tiges
+    B_data = {}
+    Beta_data = {}
+    gamma_data = {}
+    End_point_data = {}
+    End_point_plot = {}
+    Tiges_seuil_offset = {} 
+    tige_id_mapper = {}
+
+    # RAZ des autres valeurs
+    data_out = None
+    imgs_out = None
+    img_object = None
+    text_object = None
+    tige_plot_object = None
+    traitement_file = None
+    base_pts_out = None
+    files_to_process = []
+    base_dir_path = None
+    cur_image=None
+    cur_tige = None
+    tiges_x = None
+    tiges_y = None
+    tiges_tailles = None
+    tiges_angles = None
+    tiges_lines = None
+    tiges_measure_zone = None
+    toptige = None
+    add_tige = False
+    nbclick = 0
+    base_tiges = []
+    btige_plt = []
+    btige_text = []
+    tiges_colors = None
+    dtphoto = []
+    local_photo_path = False  # If true the photo path is removed
+    thread_process = None  # To store the thread that run image processing
+    infos_traitement = None
+    old_step = 0
+    add_dist_draw = False
+    dist_measure_pts = []
+    pixel_distance = None
+    cm_distance = None
+    scale_cmpix = None
+    Crops_data = []
+    tk_list_images = None
+
+    # On ferme la liste des images si elle est ouverte 
+    if tk_toplevel_listimages:
+        tk_toplevel_listimages.destroy()
+        tk_toplevel_listimages = None
+        
 ###############################################################################
 
 ########################## LOAD FILES #########################################
@@ -147,6 +222,10 @@ def _open_files():
     files = tkFileDialog.askopenfilenames(parent=root, title='Choisir les images a traiter')
 
     if files != '' and len(files) > 0:
+
+        # On fait une RAZ toutes les données globales dans rootstem
+        reset_globals_data()
+        
         #base_dir_path = os.path.abspath(files[0]).replace(os.path.basename(files[0]),'')
         base_dir_path =  os.path.dirname(files[0])+'/'
         #Test si c'est un fichier de traitement ou des images qui sont chargées
@@ -337,7 +416,21 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
             imtmp.load(base_dir_path+files_to_process[img_num].split('/')[-1])
             local_photo_path = True
 
+        # Changer le titre de la fenetre principal pour afficher la photo
+        try:
+            root.wm_title("RootStemExtractor | %s" % (os.path.basename(files_to_process[img_num])))
+        except Exception as e:
+            print('Erreur dans le changement de nom de la fenêtre')
+            print(e)
 
+        # Mise a jour de la position sélectionnée dans la liste des
+        # images si elle existe (si la fenetre "tk_toplevel_listimages"
+        # est ouverte)
+        if tk_list_images:
+            tk_list_images.selection_clear(0, Tk.END)
+            tk_list_images.selection_set(img_num)
+            tk_list_images.see(img_num)
+            
         if img_object == None:
             if imtmp.is_bw():
                 img_object = ax.imshow(imtmp.render(rescale=False), cmap=mpl.cm.gray)
@@ -496,23 +589,55 @@ def onChangeImage(event):
         print(e)
 
 def show_image_list():
-    toplist = Tk.Toplevel(master=root)
-    toplist.title("Liste des images ouvertes")
+    global tk_list_images, tk_toplevel_listimages
+
+    if tk_toplevel_listimages is None:
+        tk_toplevel_listimages = Tk.Toplevel(master=root)
+        tk_toplevel_listimages.title("Liste des images ouvertes")
 
 
-    topsbar = Tk.Scrollbar(toplist, orient=Tk.VERTICAL)
-    listb = Tk.Listbox(master=toplist,  yscrollcommand=topsbar.set)
-    topsbar.config(command=listb.yview)
-    topsbar.pack(side=Tk.RIGHT, fill=Tk.Y)
+        topsbar = Tk.Scrollbar(tk_toplevel_listimages, orient=Tk.VERTICAL)
+        listb = Tk.Listbox(master=tk_toplevel_listimages,
+                           yscrollcommand=topsbar.set)
+        topsbar.config(command=listb.yview)
+        topsbar.pack(side=Tk.RIGHT, fill=Tk.Y)
 
-    for i,imgpath in enumerate(files_to_process):
-        listb.insert(Tk.END, "%s"%imgpath.split('/')[-1])
+        for i,imgpath in enumerate(files_to_process):
+            listb.insert(Tk.END, "%s"%imgpath.split('/')[-1])
 
-    listb.activate(cur_image)
-    listb.bind("<<ListboxSelect>>", onChangeImage)
-    listb.pack(side=Tk.LEFT, fill=Tk.BOTH, expand=1)
+        # Selection de l'image que l'on regarde
+        if cur_image:
+            listb.selection_set(cur_image)
+            listb.see(cur_image)
+        else:
+            listb.selection_set(0)
+            listb.see(0)
 
+        listb.bind("<<ListboxSelect>>", onChangeImage)
+        listb.pack(side=Tk.LEFT, fill=Tk.BOTH, expand=1)
+        tk_list_images = listb
 
+        # Signal pour déclencher la fonction qui ferme proprement la
+        # liste d'image en gérant les globals
+        tk_toplevel_listimages.protocol("WM_DELETE_WINDOW", destroy_list_images)
+        
+    else:
+        # Si la fenêtre existe déjà mais est cachée on la ramène devant
+        tk_toplevel_listimages.lift()
+        
+def destroy_list_images():
+    """
+    Fonction pour fermer correctement la fenêtre de la liste des images
+    """
+    global tk_list_images, tk_toplevel_listimages
+
+    # On détruit la fenetre 
+    tk_toplevel_listimages.destroy()
+
+    # On remet les variables global à None (Fortran Style)
+    tk_list_images = None
+    tk_toplevel_listimages = None
+    
 ###############################################################################
 
 
@@ -1280,15 +1405,11 @@ def show_gamma(tige_id=None, pas=0.3):
     exponentiellement vers 0, avec le temps caractéristique 1/gamma :
     A_bout - A_base = A0.exp(-gamma*t)
 
-    On estime gamma en ajustant cette exponentielle. La sélection de la plage
-    exponentielle (phase de graviception pure) est semi-manuelle. Une plage est inférée
-    automatiquement et peut être affinée manuellement à l'aide de taquets mobiles.
+    On estime gamma en ajustant cette exponentiel. La sélection de la plage exponentielle
+    (phase de graviception pure) est semi-manuelle. Une plage est inférée automatiiquement
+    et peut-être affiner manuellement.
 
-    Pouir obtenir gamma_tilde, issu du modèle ACĖ (Bastien et al. 2014 Frontiers), il faut
-    le taux relatif d'élongation (Relative Elongation Rate, RER). Il est obtenu à partir
-    de la courbe de croissance.
-
-    Le code de cette fonction reprend en partie celui de la fonction 'show_one_tige'
+    Le code de cette fonction reprend en bonne partie celui de la fonction 'show_one_tige'
     initialement écrit par Hugo Chauvet.
     """
     global cur_tige, toptige
@@ -1301,7 +1422,7 @@ def show_gamma(tige_id=None, pas=0.3):
         xdeb = min(xa, xb)
         xfin = max(xa, xb)
 
-        # Indices de début et fin de la plage de fit
+        # Indices de début et fin de la plage de fit 
         ideb = find(tps >= xdeb)[0]
         ifin = find(tps >= xfin)[0]
 
@@ -1337,7 +1458,7 @@ def show_gamma(tige_id=None, pas=0.3):
     def compute_gamma_tilde():
         global gamma_data
 
-        # Position des taquets mobiles sur le graphe temps-taille
+        # Position des taquets mobiles
         xa_taille = select_deb_taille.get_xdata()[0]
         xb_taille = select_fin_taille.get_xdata()[0]
         xdeb_taille = min(xa_taille, xb_taille)
@@ -1373,7 +1494,7 @@ def show_gamma(tige_id=None, pas=0.3):
         gamma_data[cur_tige]['RER'] = RER
         gamma_data[cur_tige]['ideb_croissance'] = ideb_taille
         gamma_data[cur_tige]['ifin_croissance'] = ifin_taille
- 
+        
         text_gamma.set_text("""$\\gamma = %0.4f h^{-1}$\n$\\tilde{\\gamma} = %0.4f$
 $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
                                              gamma_data[cur_tige]['R2']))
@@ -1382,13 +1503,13 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
 
     def init_fit():
         if cur_tige in gamma_data:
+            print(gamma_data)
             tmp = gamma_data[cur_tige]
             xdeb = tps[tmp['ideb']]
             xfin = tps[tmp['ifin']]
             xdeb_taille = tps[tmp['ideb_croissance']]
             xfin_taille = tps[tmp['ifin_croissance']]
         else:
-            # Placement automatique des bornes pour l'ajustement
             try:
                 ideb = A_ecart.argmax() + 2
                 if any(A_ecart[ideb:] <= 0):
@@ -1410,6 +1531,7 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
         except:
             print("Erreur dans l'initiation de l'ajustement.")
             print(xdeb, xfin)
+
 
     if tige_id!=None:
         #print(tige_id)
@@ -1482,8 +1604,8 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
     taille_min = min(tiges_tailles[cur_tige][:5])
     taille_max = max(tiges_tailles[cur_tige][-5:])
 
+    # Travé de la taille en fonction du temps
     if len(tps) > 1:
-        # Tracé de la taille en fonction du temps
         moyenne = (taille_min + taille_max) / 2
         etendue = 300
         if scale_cmpix == None:
@@ -1514,7 +1636,7 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
         A_s_mean = A_s.mean(axis=0)   # moyenne temporelle
         A_s0_mean = ma.mean(A_s_mean[:10])    # moyenne spatiale en début de tige
         A_ecart = A - A_s0_mean
-
+        
         log_A_ecart = log(A_ecart)
         gaxLogAngle.plot(tps, log_A_ecart, '+-', color=tiges_colors[cur_tige], lw=2)
         gaxLogAngle.set_ylabel(r'$\log(A_{bout} - A_{base})$')
@@ -1538,13 +1660,13 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
                                            lw=2, picker=5)
 
         # Le taux de croissance relatif (Relative Elongation Rate, RER) est calculé par
-        # défaut sur toute la durée de l'expérience. Il est possible de définir
-        # manuellement une plage plus restreinte avec un second couple de taquets mobiles.
+        # défaut sur toute la durée de l'expérience. Il est possible d'ajuster
+        # manuellement une plage plus restrainte avec un second couple de taquets mobiles.
         select_deb_taille, = gaxTaille.plot([tps[0]] * 2, gaxTaille.get_ylim(), 'b',
                                             lw=2, picker=5)
         select_fin_taille, = gaxTaille.plot([tps[-1]] * 2, gaxTaille.get_ylim(), 'b',
                                             lw=2, picker=5)
- 
+            
         plfit_A_ecart, = gaxAngle.plot([], [], 'b', lw=1.5)
         plfit_log_A_ecart, = gaxLogAngle.plot([], [], 'b', lw=1.5)
         dlines = DraggableLines([select_deb, select_fin,
@@ -1558,7 +1680,7 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
         #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
         tsmoothx, tsmoothy, tangle, ts, tN = traite_tige2(
                 data_out['tiges_data'].xc[cur_tige, 0],
-                data_out['tiges_data'].yc[cur_tige, 0],
+                data_out['tiges_data'].yc[cur_tige, 0], 
                 data_out['tiges_data'].diam[cur_tige, 0] / 2.,
                 pas=PAS_TRAITEMENT)
         #Recentre tout entre 0 et 2pi (le 0 est vertical et rotation anti-horaire)
@@ -2509,7 +2631,7 @@ if __name__ == '__main__':
         if event.key == 'right':
             if cur_image + 1 < len(files_to_process):
                 plot_image(cur_image + 1, keep_zoom=True)
-
+                
         if event.key == 'left':
             if cur_image > 1:
                 plot_image(cur_image - 1, keep_zoom=True)
