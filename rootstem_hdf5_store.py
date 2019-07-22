@@ -40,6 +40,7 @@ Un groupe qui contient les données relatives à chaque tiges
 
 import h5py
 import numpy as np
+import datetime
 from new_libgravimacro import load_results, get_photo_time
 import PIL
 import io
@@ -295,9 +296,11 @@ def image_to_hdf(hdf5file, image_name, image_liste_position, max_pyramid_layers=
         # print(img)
 
         # On crée la pyramid des résolutions
+        downscale_factor = 2.0
         pyramid = [(int(rows), int(cols))]
         for i in range(max_pyramid_layers):
-            pyramid += [(int(rows/((i+1)*2.0)), int(cols/((i+1)*2.0)))]
+            pyramid += [(int(rows/((i+1)*downscale_factor)),
+                         int(cols/((i+1)*downscale_factor)))]
         
         
         # On crée le type (de taille variable en 8bit) pour
@@ -307,7 +310,7 @@ def image_to_hdf(hdf5file, image_name, image_liste_position, max_pyramid_layers=
         # On va les enregistrer
         cpt_res = 0
         for p in pyramid[:]:
-            print("Enregistrement de la résolution %ix%i" % p)
+            # print("Enregistrement de la résolution %ix%i" % p)
             # On retaille les images
             imgr = img.resize(p, resample=PIL.Image.LANCZOS)
             #print(imgr.size)
@@ -323,7 +326,6 @@ def image_to_hdf(hdf5file, image_name, image_liste_position, max_pyramid_layers=
             if res in hdf5img:
                 # On supprime l'image si deja la
                 del hdf5img[res]
-                f.flush()
                 
             # On enregistre l'image
             h5d = hdf5img.create_dataset(res, (1,), dt,
@@ -443,6 +445,96 @@ def open_hdf5_image(hdf5file, position, resolution):
     return data_out
 
 
+def get_images_names(hdf5file, img_pos=None):
+    """
+    Cette fonction retourne les noms des images enregistrées dans le
+    fichier hdf5 sous la forme d'une liste.
+
+    Paramètres:
+    -----------
+    
+    img_pos, None or int:
+         Si on veut avoir l'info que pour une seule image, on donne sa position.
+    """
+
+    output_names = []
+    with h5py.File(hdf5file, 'r') as f:
+        if img_pos is None:
+            max_img = len(f['/images'].keys())
+            for i in range(max_img):
+                key = 'T%i'%i
+                output_names += [f['/images/'+key].attrs['name']]
+        else:
+            key = 'T%i' % img_pos
+            output_names = f['/images/'+key].attrs['name']
+
+    return output_names
+
+
+def get_images_source_path(hdf5file, img_pos=None):
+    """
+    Cette fonction retourne les chemines vers les fichiers originaux
+    des images enregistrées dans le fichier hdf5 sous la forme d'une
+    liste
+
+    Paramètres:
+    -----------
+    
+    img_pos, None or int:
+         Si on veut avoir l'info que pour une seule image, on donne sa position.
+    """
+
+    output_names = []
+    with h5py.File(hdf5file, 'r') as f:
+        if img_pos is None:
+            max_img = len(f['/images'].keys())
+            for i in range(max_img):
+                key = 'T%i'%i
+                output_names += [f['/images/'+key].attrs['source_file']]
+        else:
+            key = 'T%i' % img_pos
+            output_names = f['/images/'+key].attrs['source_file']
+
+    return output_names
+
+
+def get_images_datetimes(hdf5file, img_pos=None):
+    """
+    Cette fonction permet de récupérer les timestamp des images et de
+    retourner une liste de datetime.datetime objects
+
+    Paramètres:
+    -----------
+    
+    img_pos, None or int:
+         Si on veut avoir l'info que pour une seule image, on donne sa position.
+    """
+
+    output_datetime = []
+    with h5py.File(hdf5file, 'r') as f:
+        if img_pos is None:
+            max_img = len(f['/images'].keys())
+            for i in range(max_img):
+                key = 'T%i'%i
+                str_datetime = f['/images/'+key].attrs['datetime']
+                try:
+                    output_datetime += [datetime.datetime.strptime(str_datetime,
+                                                                '%Y-%m-%d %H:%M:%S')]
+                except:
+                    print('No datetime for image %s, set it to None' % key)
+                    output_datetime += [None]
+        else:
+            key = 'T%i' % img_pos
+            str_datetime = f['/images/'+key].attrs['datetime']
+            try:
+                output_datetime = datetime.datetime.strptime(str_datetime,
+                                                             '%Y-%m-%d %H:%M:%S')
+            except:
+                print('No datetime for image %s, set it to None' % key)
+                output_datetime = None
+                
+    return output_datetime
+
 def save_tige_dict_to_hdf(hdf5file, tige_id, dict_data):
     """
     Fonction pour sauvegarde des données relatives à une tige enregistrées
@@ -475,10 +567,10 @@ if __name__ == '__main__':
     tiges_data = rtst['tiges_data']
     tiges_base = rtst['pts_base']
     # print(tiges_base)
-
+    hdf5name = '/home/hugo/Documents/Boulo/test_mutants_arabido/02-06-16/rootstem_data.h5'
 
     def test_load_image():
-        aa = open_hdf5_image('test.h5', 0, 2)
+        aa = open_hdf5_image(hdf5name, 0, 2)
         if aa is not None:
             imshow(aa)
             show()
@@ -494,12 +586,12 @@ if __name__ == '__main__':
             else:
                 img_path = './'+os.path.basename(t['imgname'])
 
-            image_to_hdf('test.h5', img_path, t['iimg'], max_pyramid_layers=2)
+            image_to_hdf(hdf5name, img_path, t['iimg'], max_pyramid_layers=2)
 
 
     def test_save_tiges_data_to_hdf5():
         tige_id = 0
-        tige_to_hdf5('test.h5', tige_id, "", tiges_base[tige_id],
+        tige_to_hdf5(hdf5name, tige_id, "", tiges_base[tige_id],
                      tiges_data.xc[tige_id], tiges_data.yc[tige_id],
                      tiges_data.theta[tige_id], tiges_data.diam[tige_id],
                      tiges_data.xb1[tige_id], tiges_data.yb1[tige_id],
@@ -511,9 +603,24 @@ if __name__ == '__main__':
                                         -4772.630662581474, 'ideb': 1, 'ideb_croissance': 9, 'ifin': 10,
                                         'ifin_croissance': 59}}
 
-        save_tige_dict_to_hdf('test.h5', tige_id, test_gamma_data)
+        save_tige_dict_to_hdf(hdf5name, tige_id, test_gamma_data)
 
 
 
+
+    def test_get_names():
+        tmp = get_images_names(hdf5name)
+        print(tmp)
+
+    def test_get_datetime():
+        print(get_images_datetimes(hdf5name))
+
+    def test_get_sourcefiles():
+        print(get_images_source_path(hdf5name))
         
-    test_load_image()
+    ##########################################################################
+    #test_load_image()
+    test_get_names()
+    test_get_datetime()
+    test_get_sourcefiles()
+    

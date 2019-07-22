@@ -56,6 +56,8 @@ from new_libgravimacro import (save_results,
                            convert_angle, get_photo_time, Image,
                            compute_pattern_motion, ProcessImages)
 
+import rootstem_hdf5_store as h5store
+
 from Extrawidgets import DraggableLines
 
 import sys, os
@@ -117,6 +119,7 @@ Tiges_seuil_offset = {}  # Enregistrer les offset des tiges
 Crops_data = []
 tk_list_images = None # Contient l'objet TK listbox qui accueil les noms des images
 tk_toplevel_listimages = None # Contient la fenetre TK qui contient la list des images
+hdf5file = None #Contient l'emplacement du fichier hdf5 qui contient les données
 PAS_TRAITEMENT = 0.3
 
 
@@ -150,7 +153,7 @@ def reset_globals_data():
     global old_step, add_dist_draw, dist_measure_pts, pixel_distance
     global cm_distance, scale_cmpix, Crops_data, tk_list_images, tk_toplevel_listimages
     global tige_id_mapper, B_data, gamma_data, End_point_data, End_point_plot
-    global Tiges_seuil_offset, tige_id_mapper
+    global Tiges_seuil_offset, tige_id_mapper, hdf5file
     
     # Reset des dicos
     tige_id_mapper = {}  # Pour changer le nom des tiges
@@ -199,7 +202,8 @@ def reset_globals_data():
     scale_cmpix = None
     Crops_data = []
     tk_list_images = None
-
+    hdf5file = None
+    
     # On ferme la liste des images si elle est ouverte 
     if tk_toplevel_listimages:
         tk_toplevel_listimages.destroy()
@@ -207,11 +211,118 @@ def reset_globals_data():
         
 ###############################################################################
 
+######################## CONVERT OLD PKL TO HDF5 ##############################
+def convert_pkl_to_hdf(pklfile, hdf5file):
+    """
+    Fonction pour convertir le vieux format .pkl en hdf5
+    """
+
+    base_dir_path =  os.path.dirname(pklfile)+'/'
+    
+    display_mpl_message('Ancien format de données: CONVERSION (rootstem_data.pkl -> rootstem_data.h5)',
+                        ax, canvas)
+
+    # On charge le fichier pkl
+    data_out = load_results(pklfile)
+
+    # On converti les images (avec deux images réduites)
+    display_mpl_message('Ancien format de données: CONVERSION (rootstem_data.pkl -> rootstem_data.h5)\nConversion des images...', ax, canvas)
+
+    Nimgs = len(data_out['tiges_info'])
+    for tps_step in data_out['tiges_info']:
+        # Test si les images sont disponibles à partir du chemin
+        # d'origine ou dans le même dossier que le fichier
+        # RootStemData.pkl
+        if os.path.exists(tps_step['imgname']):
+            img_path = tps_step['imgname']
+        else:
+            img_path= './'+os.path.basename(tps_step['imgname'])
+
+        # On affiche l'état d'avancement
+        display_mpl_message('Ancien format de données: CONVERSION (rootstem_data.pkl -> rootstem_data.h5)\nConversion des images... (%i/%i)' % (tps_step['iimg'], Nimgs),
+                            ax, canvas)
+        # On augmente la barre de progression du GUI
+        if tps_step['iimg'] > 1:
+            dstep = (tps_step['iimg']-(tps_step['iimg']-1))/float(Nimgs-1) * 100.
+            #print(dstep)
+            prog_bar.step(dstep)
+            prog_bar.update_idletasks()
+            root.update()
+
+        # On sauvagarde la photo dans le fichier hdf5 
+        h5store.image_to_hdf(hdf5file, img_path,
+                             tps_step['iimg'],
+                             max_pyramid_layers=2)
+
+
+    # Remise a zero de la progress bar
+    prog_bar.step(0.0)
+    prog_bar.update_idletasks()
+    root.update()
+
+    files_to_process = imgs_out
+    # Chargement des points de base
+    tiges_data = data_out['tiges_data']
+    if 'pts_base' in data_out:
+        base_tiges = data_out['pts_base']
+    else:
+        base_tiges = [[(tiges_data.xc[ti,0,0], tiges_data.yc[ti,0,0])]*2 for ti in range(len(tiges_data.yc[:,0,0]))]
+
+    #chargement des numeros des tiges
+    if os.path.isfile(base_dir_path+'tige_id_map.pkl'):
+        with open(base_dir_path+'tige_id_map.pkl', 'rb') as f:
+            datapkl = pkl.load(f)
+            tige_id_mapper = datapkl['tige_id_mapper']
+
+            if 'scale_cmpix' in datapkl:
+                scale_cmpix = datapkl['scale_cmpix']
+
+            if 'B_data' in datapkl:
+                B_data = datapkl['B_data']
+
+            if 'Beta_data' in datapkl:
+                Beta_data = datapkl['Beta_data']
+
+            if 'gamma_data' in datapkl:
+                gamma_data = datapkl['gamma_data']
+
+            if 'End_point_data' in datapkl:
+                End_point_data = datapkl['End_point_data']
+
+            if 'Tiges_seuil_offset' in datapkl:
+                Tiges_seuil_offset = datapkl['Tiges_seuil_offset']
+
+    # Creation du tige_id_mapper si il n'a pas été definit
+    # dans le fichier tige_id_map.pkl
+    for it in range(len(base_tiges)):
+        if not it in tige_id_mapper:
+            tige_id_mapper[it] = it + 1
+
+    # Chargement des données du traitement dans le fichier hdf5
+    for id_tige in range(len(base_tiges)):
+        # Est ce qu'il y a un nom pour cette tige
+        if id_tige in tige_id_mapper:
+            tige_nom = tige_id_mapper[id_tige]
+        else:
+            tige_nom = ""
+
+        display_mpl_message('Ancien format de données: CONVERSION (rootstem_data.pkl -> rootstem_data.h5)\nConversion des données des squelettes... (tige %i/%i)' % (id_tige+1, len(base_tiges)),
+                            ax, canvas)
+        h5store.tige_to_hdf5(hdf5file, id_tige, tige_nom, base_tiges[id_tige],
+                             tiges_data.xc[id_tige], tiges_data.yc[id_tige],
+                             tiges_data.theta[id_tige], tiges_data.diam[id_tige],
+                             tiges_data.xb1[id_tige], tiges_data.yb1[id_tige],
+                             tiges_data.xb2[id_tige], tiges_data.yb2[id_tige])
+
+                
+    
 ########################## LOAD FILES #########################################
 def _open_files():
     global files_to_process, base_dir_path, data_out, imgs_out, base_tiges
     global traitement_file, tige_id_mapper, btige_plt, btige_text, dtphoto, cidkey
-    global scale_cmpix, B_data, Beta_data, gamma_data, End_point_data, Tiges_seuil_offset
+    global scale_cmpix, B_data, Beta_data, gamma_data, End_point_data
+    global Tiges_seuil_offset, hdf5file
+    
     reset_graph_data()
 
     #TODO: Bug mac version TK and wild-cards
@@ -228,86 +339,88 @@ def _open_files():
         
         #base_dir_path = os.path.abspath(files[0]).replace(os.path.basename(files[0]),'')
         base_dir_path =  os.path.dirname(files[0])+'/'
+
         #Test si c'est un fichier de traitement ou des images qui sont chargées
+
+        # Si c'est un fichier en pkl (ancienne version, il faut le convertir en hdf5)
         if '.pkl' in files[0]:
-             ax.clear()
-             ax.axis("off")
-             ax.text(0.5,0.5,u'Chargement des données',ha='center',va='center',color='red',transform=ax.transAxes)
-             canvas.draw()
 
-             traitement_file = files[0]
-             data_tmp = load_results(files[0])
-             data_out = data_tmp
-             imgs_out = [i['imgname'] for i in data_out['tiges_info']]
+            output_hdf5_file = base_dir_path + 'rootstem_data.h5'
+            hdf5file = output_hdf5_file
+            
+            # TODO Tester si le fichier existe, si oui, il faut le
+            # supprimer sinon il y a une petite fuite de
+            # mémoire... bug dans h5py delete
 
-             files_to_process = imgs_out
-             #Chargement des points de base
-             if 'pts_base' in data_tmp:
-                 base_tiges = data_tmp['pts_base']
-             else:
-                 base_tiges = [[(data_out['tiges_data'].xc[ti,0,0],data_out['tiges_data'].yc[ti,0,0])]*2 for ti in range(len(data_out['tiges_data'].yc[:,0,0]))]
+            # On lance la conversion
+            convert_pkl_to_hdf(files[0], output_hdf5_file)
+            
+            # On charge le fichier pkl
+            traitement_file = files[0]
+            data_tmp = load_results(files[0])
+            data_out = data_tmp
+            imgs_out = [i['imgname'] for i in data_out['tiges_info']]
 
-             btige_plt = [None]*len(base_tiges)
-             btige_text = [None]*len(base_tiges)
-             #chargement des numeros des tiges
-             if os.path.isfile(base_dir_path+'tige_id_map.pkl'):
-                 with open(base_dir_path+'tige_id_map.pkl', 'rb') as f:
-                     datapkl = pkl.load(f)
-                     tige_id_mapper = datapkl['tige_id_mapper']
+            files_to_process = imgs_out
+            
+            # Chargement des points de base
+            tiges_data = data_tmp['tiges_data']
+            if 'pts_base' in data_tmp:
+                base_tiges = data_tmp['pts_base']
+            else:
+                base_tiges = [[(tiges_data.xc[ti,0,0], tiges_data.yc[ti,0,0])]*2 for ti in range(len(tiges_data.yc[:,0,0]))]
 
-                     try:
-                         scale_cmpix = datapkl['scale_cmpix']
-                     except:
-                         pass
+                                     
+            btige_plt = [None]*len(base_tiges)
+            btige_text = [None]*len(base_tiges)
+            #chargement des numeros des tiges
+            if os.path.isfile(base_dir_path+'tige_id_map.pkl'):
+                with open(base_dir_path+'tige_id_map.pkl', 'rb') as f:
+                    datapkl = pkl.load(f)
+                    tige_id_mapper = datapkl['tige_id_mapper']
 
-                     try:
-                         B_data = datapkl['B_data']
-                     except:
-                         pass
+                    if 'scale_cmpix' in datapkl:
+                        scale_cmpix = datapkl['scale_cmpix']
 
-                     try:
-                         Beta_data = datapkl['Beta_data']
-                     except:
-                         pass
+                    if 'B_data' in datapkl:
+                        B_data = datapkl['B_data']
 
-                     try:
-                         gamma_data = datapkl['gamma_data']
-                     except:
-                         pass
+                    if 'Beta_data' in datapkl:
+                        Beta_data = datapkl['Beta_data']
 
-                     try:
-                         End_point_data = datapkl['End_point_data']
-                     except:
-                         pass
+                    if 'gamma_data' in datapkl:
+                        gamma_data = datapkl['gamma_data']
 
-                     try:
+                    if 'End_point_data' in datapkl:
+                        End_point_data = datapkl['End_point_data']
+
+                    if 'Tiges_seuil_offset' in datapkl:
                         Tiges_seuil_offset = datapkl['Tiges_seuil_offset']
-                     except:
-                        pass
 
-             #Creation du tige_id_mapper
-             for it in range(len(base_tiges)):
-                 if not it in tige_id_mapper:
-                     tige_id_mapper[it] = it + 1
+            # Creation du tige_id_mapper si il n'a pas été definit
+            # dans le fichier tige_id_map.pkl
+            for it in range(len(base_tiges)):
+                if not it in tige_id_mapper:
+                    tige_id_mapper[it] = it + 1    
 
-             #Recharge la colormap pour les tiges ouvertes
-             set_tiges_colormap()
+            #Recharge la colormap pour les tiges ouvertes
+            set_tiges_colormap()
 
-             #print tige_id_mapper
-             #Traitement des données
-             ax.clear()
-             ax.axis('off')
-             ax.text(0.5,0.5, u"Traitement des données extraites", va='center', ha='center', color='red', transform=ax.transAxes)
-             canvas.draw()
+            #print tige_id_mapper
+            #Traitement des données
+            display_mpl_message("Traitement des données extraites", ax, canvas)
 
-             Traite_data()
+            Traite_data()
 
 
+
+        elif '.h5' in files[0]:
+
+            # Chargement du fichier hdf5         
+            output_hdf5_file = base_dir_path + 'rootstem_data.h5'
+            hdf5file = output_hdf5_file
+            
         else:
-            #Add a check for black pictures
-            #if check_black:
-            #    files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files if int(os.path.getsize(f)) >= 5000000]
-            #else:
             files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files]
             #print files_to_process, files
             #f.encode(sys.getfilesystemencoding())
@@ -334,15 +447,17 @@ def _open_files():
                 print('No time in pictures')
                 print(e)
 
-        change_button_state()
-        plot_image(0, force_clear=True)
-
     #Try to sort images with their numbers
     #TODO sort from dtphoto !!!!
     try:
         files_to_process = sorted(files_to_process, key=lambda x: int(''.join(finddigits.findall(x.split('/')[-1]))) )
     except:
         print(u"Pas de trie des photos...car pas de numéros dans le nom des images!")
+
+        
+    change_button_state()
+    plot_image(0, force_clear=True)
+
 
     #Restore focus on the current canvas
     canvas.get_tk_widget().focus_force()
@@ -356,7 +471,7 @@ def change_button_state():
         for bt in [button_supr_all_tige, button_traiter]:
             bt.config(state=Tk.DISABLED)
 
-    if len(files_to_process) > 0:
+    if len(h5store.get_images_names(hdf5file)) > 0:
         for bt in [button_addtige, button_listimages]:
             bt.config(state=Tk.NORMAL)
     else:
@@ -372,8 +487,46 @@ def change_button_state():
             bt.config(state=Tk.DISABLED)
     """
 
+
+def display_mpl_message(message, axe, img_canvas, msg_color='red'):
+    """
+    Fonction pour faire apparaître un message au centre du canvas matplotlib
+
+    Paramètres
+    ----------
+
+    message, string:
+        Message a afficher
+
+    axe, matplotlib ax object:
+        Objet de type matplotlib.axes
+
+    img_canvas, matplotlib canvas object:
+        Objet renvoyant le canvas de la figure
+        
+    msg_color, string optional:
+        Permet de définir la couleur du message affiché
+
+    Exemple:
+    --------
+
+    fig = figure()
+    ax = fig.add_subplot(111)
+
+    display_mpl_message('This is my message', ax, fig.canvas)
+    """
+    
+    axe.clear()
+    axe.axis("off")
+    axe.text(0.5, 0.5, message.decode('utf8'),
+            ha='center', va='center', color=msg_color,
+            transform=axe.transAxes)
+    img_canvas.draw()
+
+    
 def plot_image(img_num, keep_zoom=False, force_clear=False):
-    global cur_image, btige_plt, btige_text, img_object, text_object, tige_plot_object, local_photo_path, End_point_plot
+    global cur_image, btige_plt, btige_text, img_object, text_object
+    global tige_plot_object, local_photo_path, End_point_plot
 
     cur_image = img_num
 
@@ -389,36 +542,31 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
         oldxlims = ax.get_xlim()
         oldylims = ax.get_ylim()
 
-    if img_num == None:
+    if img_num is None:
         ax.axis('off')
         ax.set_xlim(0,1)
         ax.set_ylim(0,1)
-        if text_object == None:
+        if text_object is None:
             text_object = ax.text(0.5,0.5,"Charger des images \nou\n un fichier de resultat (rootstem_data.pkl)",ha='center',va='center')
             fig.tight_layout()
         else:
             text_object.set_text("Charger des images \nou\n un fichier de resultat (rootstem_data.pkl)")
 
     else:
-        #ax.axis("off")
-        #ax.text(0.5,0.5,'Chargement de "%s"'%files_to_process[img_num].split('/')[-1],ha='center',va='center',color='red',transform=ax.transAxes)
-
-        #canvas.draw()
-        #ax.clear()
         ax.axis('on')
 
         #Test d'ouverture dossier local si déplacement du dossier
-        imtmp = Image(color_transform='COLOR_RGB2BGR', maxwidth=None)
-        try:
-            imtmp.load(files_to_process[img_num])
-            local_photo_path = False
-        except:
-            imtmp.load(base_dir_path+files_to_process[img_num].split('/')[-1])
-            local_photo_path = True
+        imtmp = h5store.open_hdf5_image(hdf5file, img_num,
+                                        resolution=2)
 
+        # TODO: mise à jour vers une résolution plus grand quand on reste un peu sur l'image
+        # utiliser la methode after et son annulation si on rebouge d'image
+        # source: https://effbot.org/tkinterbook/widget.htm#Tkinter.Widget.after-method
+        
         # Changer le titre de la fenetre principal pour afficher la photo
         try:
-            root.wm_title("RootStemExtractor | %s" % (os.path.basename(files_to_process[img_num])))
+            root.wm_title("RootStemExtractor | %s" % (h5store.get_images_names(hdf5file,
+                                                                               img_num)))
         except Exception as e:
             print('Erreur dans le changement de nom de la fenêtre')
             print(e)
@@ -431,23 +579,23 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
             tk_list_images.selection_set(img_num)
             tk_list_images.see(img_num)
             
-        if img_object == None:
-            if imtmp.is_bw():
-                img_object = ax.imshow(imtmp.render(rescale=False), cmap=mpl.cm.gray)
+        if img_object is None:
+            if imtmp.shape < 3:
+                img_object = ax.imshow(imtmp, cmap=mpl.cm.gray)
             else:
-                img_object = ax.imshow(imtmp.render(rescale=False))
+                img_object = ax.imshow(imtmp)
         else:
             #print shape(imtmp)
-            img_object.set_data(imtmp.render(rescale=False))
+            img_object.set_data(imtmp)
 
 
 
 
         #Plot des bases de tiges
-        plot_basetiges(ratio=imtmp.ratio)
+        plot_basetiges(ratio=1/4.0)
 
 
-        if data_out != None:
+        if data_out is not None:
 
             #Plot des tiges traitée
             if tige_plot_object == None:
@@ -602,8 +750,8 @@ def show_image_list():
         topsbar.config(command=listb.yview)
         topsbar.pack(side=Tk.RIGHT, fill=Tk.Y)
 
-        for i,imgpath in enumerate(files_to_process):
-            listb.insert(Tk.END, "%s"%imgpath.split('/')[-1])
+        for imgname in h5store.get_images_names(hdf5file):
+            listb.insert(Tk.END, imgname)
 
         # Selection de l'image que l'on regarde
         if cur_image:
@@ -2632,7 +2780,7 @@ if __name__ == '__main__':
             nbclick = 0
 
         if event.key == 'right':
-            if cur_image + 1 < len(files_to_process):
+            if cur_image + 1 < len(h5store.get_images_names(hdf5file)):
                 plot_image(cur_image + 1, keep_zoom=True)
 
         if event.key == 'left':
