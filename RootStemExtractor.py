@@ -1405,11 +1405,15 @@ def show_gamma(tige_id=None, pas=0.3):
     exponentiellement vers 0, avec le temps caractéristique 1/gamma :
     A_bout - A_base = A0.exp(-gamma*t)
 
-    On estime gamma en ajustant cette exponentiel. La sélection de la plage exponentielle
-    (phase de graviception pure) est semi-manuelle. Une plage est inférée automatiiquement
-    et peut-être affiner manuellement.
+    On estime gamma en ajustant cette exponentielle. La sélection de la plage
+    exponentielle (phase de graviception pure) est semi-manuelle. Une plage est inférée
+    automatiquement et peut être affinée manuellement à l'aide de taquets mobiles.
 
-    Le code de cette fonction reprend en bonne partie celui de la fonction 'show_one_tige'
+    Pouir obtenir gamma_tilde, issu du modèle ACĖ (Bastien et al. 2014 Frontiers), il faut
+    le taux relatif d'élongation (Relative Elongation Rate, RER). Il est obtenu à partir
+    de la courbe de croissance.
+
+    Le code de cette fonction reprend en partie celui de la fonction 'show_one_tige'
     initialement écrit par Hugo Chauvet.
     """
     global cur_tige, toptige
@@ -1422,7 +1426,7 @@ def show_gamma(tige_id=None, pas=0.3):
         xdeb = min(xa, xb)
         xfin = max(xa, xb)
 
-        # Indices de début et fin de la plage de fit 
+        # Indices de début et fin de la plage de fit
         ideb = find(tps >= xdeb)[0]
         ifin = find(tps >= xfin)[0]
 
@@ -1458,7 +1462,7 @@ def show_gamma(tige_id=None, pas=0.3):
     def compute_gamma_tilde():
         global gamma_data
 
-        # Position des taquets mobiles
+        # Position des taquets mobiles sur le graphe temps-taille
         xa_taille = select_deb_taille.get_xdata()[0]
         xb_taille = select_fin_taille.get_xdata()[0]
         xdeb_taille = min(xa_taille, xb_taille)
@@ -1494,7 +1498,7 @@ def show_gamma(tige_id=None, pas=0.3):
         gamma_data[cur_tige]['RER'] = RER
         gamma_data[cur_tige]['ideb_croissance'] = ideb_taille
         gamma_data[cur_tige]['ifin_croissance'] = ifin_taille
-        
+ 
         text_gamma.set_text("""$\\gamma = %0.4f h^{-1}$\n$\\tilde{\\gamma} = %0.4f$
 $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
                                              gamma_data[cur_tige]['R2']))
@@ -1503,13 +1507,13 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
 
     def init_fit():
         if cur_tige in gamma_data:
-            print(gamma_data)
             tmp = gamma_data[cur_tige]
             xdeb = tps[tmp['ideb']]
             xfin = tps[tmp['ifin']]
             xdeb_taille = tps[tmp['ideb_croissance']]
             xfin_taille = tps[tmp['ifin_croissance']]
         else:
+            # Placement automatique des bornes pour l'ajustement
             try:
                 ideb = A_ecart.argmax() + 2
                 if any(A_ecart[ideb:] <= 0):
@@ -1531,7 +1535,6 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
         except:
             print("Erreur dans l'initiation de l'ajustement.")
             print(xdeb, xfin)
-
 
     if tige_id!=None:
         #print(tige_id)
@@ -1604,8 +1607,8 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
     taille_min = min(tiges_tailles[cur_tige][:5])
     taille_max = max(tiges_tailles[cur_tige][-5:])
 
-    # Travé de la taille en fonction du temps
     if len(tps) > 1:
+        # Tracé de la taille en fonction du temps
         moyenne = (taille_min + taille_max) / 2
         etendue = 300
         if scale_cmpix == None:
@@ -1636,7 +1639,7 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
         A_s_mean = A_s.mean(axis=0)   # moyenne temporelle
         A_s0_mean = ma.mean(A_s_mean[:10])    # moyenne spatiale en début de tige
         A_ecart = A - A_s0_mean
-        
+
         log_A_ecart = log(A_ecart)
         gaxLogAngle.plot(tps, log_A_ecart, '+-', color=tiges_colors[cur_tige], lw=2)
         gaxLogAngle.set_ylabel(r'$\log(A_{bout} - A_{base})$')
@@ -1660,13 +1663,13 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
                                            lw=2, picker=5)
 
         # Le taux de croissance relatif (Relative Elongation Rate, RER) est calculé par
-        # défaut sur toute la durée de l'expérience. Il est possible d'ajuster
-        # manuellement une plage plus restrainte avec un second couple de taquets mobiles.
+        # défaut sur toute la durée de l'expérience. Il est possible de définir
+        # manuellement une plage plus restreinte avec un second couple de taquets mobiles.
         select_deb_taille, = gaxTaille.plot([tps[0]] * 2, gaxTaille.get_ylim(), 'b',
                                             lw=2, picker=5)
         select_fin_taille, = gaxTaille.plot([tps[-1]] * 2, gaxTaille.get_ylim(), 'b',
                                             lw=2, picker=5)
-            
+ 
         plfit_A_ecart, = gaxAngle.plot([], [], 'b', lw=1.5)
         plfit_log_A_ecart, = gaxLogAngle.plot([], [], 'b', lw=1.5)
         dlines = DraggableLines([select_deb, select_fin,
@@ -1680,7 +1683,7 @@ $\\dot{E} = %0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
         #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
         tsmoothx, tsmoothy, tangle, ts, tN = traite_tige2(
                 data_out['tiges_data'].xc[cur_tige, 0],
-                data_out['tiges_data'].yc[cur_tige, 0], 
+                data_out['tiges_data'].yc[cur_tige, 0],
                 data_out['tiges_data'].diam[cur_tige, 0] / 2.,
                 pas=PAS_TRAITEMENT)
         #Recentre tout entre 0 et 2pi (le 0 est vertical et rotation anti-horaire)
@@ -2631,7 +2634,7 @@ if __name__ == '__main__':
         if event.key == 'right':
             if cur_image + 1 < len(files_to_process):
                 plot_image(cur_image + 1, keep_zoom=True)
-                
+
         if event.key == 'left':
             if cur_image > 1:
                 plot_image(cur_image - 1, keep_zoom=True)
