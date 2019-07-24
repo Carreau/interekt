@@ -1282,9 +1282,9 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
     Ntime = len(tiges.xc[0, :, 0])
     Max_tige_lengh = len(tiges.xc[0, 0, :])  # Taille de la convolution possible
     allx = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
-    ally = ma.masked_equal(zeros_like(allx) + bad_value, bad_value)
+    ally = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value) 
     L = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
-    thetab = ma.masked_equal(zeros_like(L) + bad_value, bad_value)
+    thetab = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
     measure_zone = []  # List to store indices where we do the mean of values
 
     # boucle sur les tiges
@@ -1301,6 +1301,8 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
                 if xt is None and yt is None:
                     if causette:
                         print("La taille de la tige %i sur l'image %i est trop faible" % (itige[i], t))
+                        
+                    measure_zonet += [(0, 0)] # sinon on a des inconsistance de taille 
                 else:
                     di = round(1.5 * N)
                     measure_zonet += [(-(N + di), -N)]
@@ -1318,7 +1320,8 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
 
             else:
                 if causette:
-                    print("La tige %i sur image %i a merdé" % (itige[i], t))
+                    print(u"La tige %i sur image %i a merdée" % (itige[i], t))
+                measure_zonet += [(0, 0)] # sinon on a des inconsistance de taille 
 
         lines[i] = linest
         measure_zone += [measure_zonet]
@@ -1327,6 +1330,32 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
         return allx, ally, L, thetab, lines, measure_zone
     else:
         return allx, ally, L, thetab, lines
+
+def get_tiges_lines(xc, yc):
+    """
+    Fonction qui retourne un liste pour chaque tiges une liste de
+    zip(xc,yc) compatible pour tracer un linecollection avec
+    matplotlib
+
+    Paramètres:
+    -----------
+
+    xc, array (dim: Ntiges x Ntimes x abscisse curv)
+    yc, array (dim: Ntiges x Ntimes x abscisse curv)
+    """
+
+    Ntige = len(xc)
+    Ntime = len(xc[0, :, 0])
+    lines = [None] * Ntige
+    # boucle sur les tiges
+    for i in xrange(Ntige):
+        linest = []
+        # boucle sur le temps
+        for t in xrange(Ntime):
+            linest += [zip(xc[i, t], yc[i, t])]
+        lines[i] = linest
+        
+    return lines
 
 
 def traite_tiges_thread(tiges, itige=None, pas=0.3, causette=True, return_estimation_zone=False):

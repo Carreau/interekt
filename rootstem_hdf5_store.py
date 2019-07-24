@@ -18,12 +18,13 @@ Un groupes contenant les images
 /Images/
 /Images/TO/RES0       qui enregistre l'image au temps 0 et à pleine résolution
 /Images/TO/RES1       qui enregistre l'image au temps 0 et à la résolution plus petite 1
-/Images/TO/Timestamp  qui enregistre le temps extrait de l'image
-/Images/TO/Fichier    qui enregistre le nom et l'emplacement du fichier d'origine
+/Images/TO/Timestamp  qui enregistre le temps extrait de l'image en attribut
+/Images/TO/Fichier    qui enregistre le nom et l'emplacement du fichier d'origine en attribut
 ...
 
-/Images/resolutions qui enregistres les différente résolution présentes
-/Images/
+/resolutions   qui enregistres les différente résolution présentes
+/scalefactors  qui enregistre les facteurs de diminution de résolution
+/nombre_image  qui enregistre le nombre de d'image (sans prendre en compte les differentes rosolution)
 
 
 
@@ -32,217 +33,32 @@ Un groupe qui contient les données relatives à chaque tiges
 /datas/tiges0/xc les coordonnees du centre; dimension (temps, abscisse curviligne)
 /datas/tiges0/yc les coordonnees du centre; dimension (temps, abscisse curviligne)
 
-/datas/tiges0
-/datas/tiges0/beta_fit #les données du fit pour beta 
-/datas/tiges0/gamma_fit ....
+/datas/tiges0/postprocessing             Pour les données issues des fits etcs
+/datas/tiges0/postprocessing/beta_fit    les données du fit pour beta 
+/datas/tiges0/postprocessing/gamma_fit ....
 
 """
 
 import h5py
 import numpy as np
 import datetime
-from new_libgravimacro import load_results, get_photo_time
+from new_libgravimacro import load_results, get_photo_time, TigesManager
 import PIL
 import io
 import os
 import sys
 import skimage.io as imgio
-
+from hdf5utils import dicttoh5, h5todict
 # print(io.find_available_plugins())
 
 COMPRESSION = "gzip"  # compression en gzip, un peu lent mais comprime
                      # bien. En lzf beaucoup plus rapide mais comprime
                      # moins
 
-
-
-# Fonctions dict2h5, _SafeH5FileWrite, et _prepare_hdf5_dataset
-# provenant du projet silx, légèrement modifiée Voir:
-# http://www.silx.org/doc/silx/0.7.0/modules/io/dictdump.html
-string_types = (basestring,) if sys.version_info[0] == 2 else (str,)
-
-
-def _prepare_hdf5_dataset(array_like):
-    """Cast a python object into a numpy array in a HDF5 friendly format.
-
-    :param array_like: Input dataset in a type that can be digested by
-        ``numpy.array()`` (`str`, `list`, `numpy.ndarray`…)
-    :return: ``numpy.ndarray`` ready to be written as an HDF5 dataset
-    """
-
-    # simple strings
-    if isinstance(array_like, string_types):
-        array_like = np.string_(array_like)
-
-    # Ensure our data is a numpy.ndarray
-    if not isinstance(array_like, (np.ndarray, np.string_)):
-        array = np.array(array_like)
-    else:
-        array = array_like
-
-    # handle list of strings or numpy array of strings
-    if not isinstance(array, np.string_):
-        data_kind = array.dtype.kind
-        # unicode: convert to byte strings
-        # (http://docs.h5py.org/en/latest/strings.html)
-        if data_kind.lower() in ["s", "u"]:
-            array = np.asarray(array, dtype=np.string_)
-
-    return array
-
-
-# Class pour faire une fermeture propre du fichier hdf5 quand on
-# utilise une fonction qui fait des ouverture récursive (utilisé dans
-# la fonction dicttoh5)
-class _SafeH5FileWrite(object):
-    """Context manager returning a :class:`h5py.File` object.
-
-    If this object is initialized with a file path, we open the file
-    and then we close it on exiting.
-
-    If a :class:`h5py.File` instance is provided to :meth:`__init__` rather
-    than a path, we assume that the user is responsible for closing the
-    file.
-
-    This behavior is well suited for handling h5py file in a recursive
-    function. The object is created in the initial call if a path is provided,
-    and it is closed only at the end when all the processing is finished.
-    """
-    def __init__(self, h5file, mode="w"):
-        """
-
-        :param h5file:  HDF5 file path or :class:`h5py.File` instance
-        :param str mode:  Can be ``"r+"`` (read/write, file must exist),
-            ``"w"`` (write, existing file is lost), ``"w-"`` (write, fail if
-            exists) or ``"a"`` (read/write if exists, create otherwise).
-            This parameter is ignored if ``h5file`` is a file handle.
-        """
-        self.raw_h5file = h5file
-        self.mode = mode
-        
-    def __enter__(self):
-        if not isinstance(self.raw_h5file, h5py.File):
-            self.h5file = h5py.File(self.raw_h5file, self.mode)
-            self.close_when_finished = True
-        else:
-            self.h5file = self.raw_h5file
-            self.close_when_finished = False
-        return self.h5file
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if self.close_when_finished:
-            self.h5file.close()
-
-            
-def dicttoh5(treedict, hdf5file, h5path='/', mode="w",
-             overwrite_data=True, create_dataset_args=None):
-    
-    """Write a nested dictionary to a HDF5 file, using keys as member names.
-
-    If a dictionary value is a sub-dictionary, a group is created. If it is
-    any other data type, it is cast into a numpy array and written as a
-    :mod:`h5py` dataset. Dictionary keys must be strings and cannot contain
-    the ``/`` character.
-
-    .. note::
-
-        This function requires `h5py <http://www.h5py.org/>`_ to be installed.
-
-    :param treedict: Nested dictionary/tree structure with strings as keys
-         and array-like objects as leafs. The ``"/"`` character is not allowed
-         in keys.
-    :param hdf5file: HDF5 file name or handle. If a file name is provided, the
-        function opens the file in the specified mode and closes it again
-        before completing.
-    :param h5path: Target path in HDF5 file in which scan groups are created.
-        Default is root (``"/"``)
-    :param mode: Can be ``"r+"`` (read/write, file must exist),
-        ``"w"`` (write, existing file is lost), ``"w-"`` (write, fail if
-        exists) or ``"a"`` (read/write if exists, create otherwise).
-        This parameter is ignored if ``h5file`` is a file handle.
-    :param overwrite_data: If ``True``, existing groups and datasets can be
-        overwritten, if ``False`` they are skipped. This parameter is only
-        relevant if ``h5file_mode`` is ``"r+"`` or ``"a"``.
-    :param create_dataset_args: Dictionary of args you want to pass to
-        ``h5f.create_dataset``. This allows you to specify filters and
-        compression parameters. Don't specify ``name`` and ``data``.
-
-    Example::
-
-
-        city_area = {
-            "Europe": {
-                "France": {
-                    "Isère": {
-                        "Grenoble": "18.44 km2"
-                    },
-                    "Nord": {
-                        "Tourcoing": "15.19 km2"
-                    },
-                },
-            },
-        }
-
-        create_ds_args = {'compression': "gzip",
-                          'shuffle': True,
-                          'fletcher32': True}
-
-        dicttoh5(city_area, "cities.h5", h5path="/area",
-                 create_dataset_args=create_ds_args)
-    """
-    
-    if not h5path.endswith("/"):
-        h5path += "/"
-
-    
-    with _SafeH5FileWrite(hdf5file, mode=mode) as h5f:
-        for key in treedict:
-            if isinstance(treedict[key], dict) and len(treedict[key]):
-                # non-empty group: recurse
-                dicttoh5(treedict[key], h5f, h5path + key,
-                         overwrite_data=overwrite_data,
-                         create_dataset_args=create_dataset_args)
-
-            elif treedict[key] is None or (isinstance(treedict[key], dict) and not len(treedict[key])):
-                if (h5path + key) in h5f:
-                    if overwrite_data is True:
-                        del h5f[h5path + key]
-                    else:
-                        logger.warning('key (%s) already exists. '
-                                       'Not overwriting.' % (h5path + key))
-                        continue
-                # Create empty group
-                h5f.create_group(h5path + key)
-
-            else:
-                ds = _prepare_hdf5_dataset(treedict[key])
-                # can't apply filters on scalars (datasets with shape == () )
-                if ds.shape == () or create_dataset_args is None:
-                    if h5path + key in h5f:
-                        if overwrite_data is True:
-                            del h5f[h5path + key]
-                        else:
-                            logger.warning('key (%s) already exists. '
-                                           'Not overwriting.' % (h5path + key))
-                            continue
-
-                    h5f.create_dataset(h5path + key,
-                                       data=ds)
-                else:
-                    if h5path + key in h5f:
-                        if overwrite_data is True:
-                            del h5f[h5path + key]
-                        else:
-                            logger.warning('key (%s) already exists. '
-                                           'Not overwriting.' % (h5path + key))
-                            continue
-
-                    h5f.create_dataset(h5path + key,
-                                       data=ds,
-                                       **create_dataset_args)
                     
                     
-def image_to_hdf(hdf5file, image_name, image_liste_position, max_pyramid_layers=0):
+def image_to_hdf(hdf5file, image_name, image_liste_position,
+                 max_pyramid_layers=0, save_resolutions=False):
     """
     Fonction pour charger les images dans le fichier hdf5, permettant
     de stocker plusieurs résolutions. Les images sont stocker comme suit:
@@ -272,6 +88,9 @@ def image_to_hdf(hdf5file, image_name, image_liste_position, max_pyramid_layers=
         Permet de faire une réduction de taille de l'image
         initiale. On donne le nombre de fois que l'on réduit l'image
         d'un facteur downscale fixé ici à 2. 
+
+    save_resolutions, true/false:
+       Permet de sauvegarder la pyramide des résolutions dans le hdf.
     """
 
     # ouverture du fichier en mode "append"
@@ -285,10 +104,11 @@ def image_to_hdf(hdf5file, image_name, image_liste_position, max_pyramid_layers=
 
         # Test si le pas de temps existe sinon on le crée
         curpos = 'T%i'%(image_liste_position)
+        # Si il existe deja on le suprime
         if curpos in hdf5imggroup:
-            hdf5img = hdf5imggroup[curpos]
-        else:
-            hdf5img = hdf5imggroup.create_group(curpos)
+            del  hdf5imggroup[curpos]
+
+        hdf5img = hdf5imggroup.create_group(curpos)
 
         # Chargement de l'image
         img = PIL.Image.open(image_name)
@@ -296,7 +116,13 @@ def image_to_hdf(hdf5file, image_name, image_liste_position, max_pyramid_layers=
         # print(img)
 
         # On crée la pyramid des résolutions
-        downscale_factor = 2.0
+        max_size = max((rows, cols))
+        # Si max_size > 4000pixels on downscale par 4, sinon par 2
+        if max_size > 4000:
+            downscale_factor = 4.0
+        else:
+            downscale_factor = 2.0
+            
         pyramid = [(int(rows), int(cols))]
         for i in range(max_pyramid_layers):
             pyramid += [(int(rows/((i+1)*downscale_factor)),
@@ -322,18 +148,13 @@ def image_to_hdf(hdf5file, image_name, image_liste_position, max_pyramid_layers=
                 fimg.seek(0)
                 imgdata = np.fromstring(fimg.read(), dtype='uint8')
 
-            res = "RES%i"%(cpt_res)
-            if res in hdf5img:
-                # On supprime l'image si deja la
-                del hdf5img[res]
-                
+            res = "RES%i"%(cpt_res)             
             # On enregistre l'image
             h5d = hdf5img.create_dataset(res, (1,), dt,
                                          compression=COMPRESSION,
                                          # scaleoffset=0,
                                          #shuffle=SHUFFLE,
                                          compression_opts=6)
-            
             h5d[0] = imgdata
             
             cpt_res += 1
@@ -349,7 +170,44 @@ def image_to_hdf(hdf5file, image_name, image_liste_position, max_pyramid_layers=
         except:
             print("Pas de temps pour l'image %s" % image_name)
             hdf5img.attrs['datetime'] = ""
-                                       
+
+        if save_resolutions:
+            # enregistrer la pyramide de resolution
+            # 1 tableau avec les résolution
+            # 1 tableau avec les facteurs de reduction
+            if '/resolutions' in f:
+                del f['/resolutions']
+
+            all_res = np.array(pyramid)
+            f.create_dataset('/resolutions', all_res.shape,
+                             all_res.dtype,
+                             data=all_res)
+
+            if '/scalefactors' in f:
+                del f['/scalefactors']
+
+            tmp_scalefact = [(1, 1)]
+            for i in range(max_pyramid_layers):
+                tmp_scalefact += [((i+1)*downscale_factor, (i+1)*downscale_factor)]
+
+            tmp_scalefact = np.array(tmp_scalefact)
+            f.create_dataset('/scalefactors', tmp_scalefact.shape,
+                             tmp_scalefact.dtype,
+                             data=tmp_scalefact)
+
+def get_number_of_images(hdf5file):
+    """
+    Fonction qui renvoie le nombre d'image
+    """
+
+    with h5py.File(hdf5file, 'a') as f:
+        if 'images' in f:
+            N = len(f['/images'].keys())
+        else:
+            N = 0
+            print("Pas d'images dans le fichier hdf5")
+
+    return N
 
 def tige_to_hdf5(hdf5file, tige_id, tige_name, base_pts, tige_xc, tige_yc,
                  tige_theta, tige_diam, tige_xb1, tige_yb1, tige_xb2,
@@ -424,7 +282,21 @@ def tige_to_hdf5(hdf5file, tige_id, tige_name, base_pts, tige_xc, tige_yc,
                                     data=tmpd,
                                     chunks=True,
                                     compression=COMPRESSION)
-        
+
+def get_number_of_tiges(hdf5file):
+    """
+    Fonction pour avoir le nombre de tiges disponibles dans le fichier hdf5
+    """
+
+    with h5py.File(hdf5file, 'a') as f:
+        if 'data' in f:
+            N = len([i.startswith('tige') for i in f['/data'].keys()])
+        else:
+            N = 0
+            print("Pas de tiges dans le fichier hdf5")
+
+    return N
+
 def open_hdf5_image(hdf5file, position, resolution):
     """
     Fonction pour ouvrir une image provenant d'un fichier hdf5, stockée sous la forme 
@@ -443,6 +315,22 @@ def open_hdf5_image(hdf5file, position, resolution):
             data_out = None
 
     return data_out
+
+def get_image_scale(hdf5file, resolution):
+    """
+    Fonction qui renvoie la facteur de mise à l'échelle pour une
+    résolution donnée.
+    """
+    scaling = None
+    with h5py.File(hdf5file, 'r') as f:
+        if 'scalefactors' in f:
+            try:
+                scaling = f['scalefactors'][resolution]
+            except Exception as e:
+                print("Pas de mise à l'echlle pour cette résolution dans le fichier hdf5")
+                print(e)
+
+    return scaling
 
 
 def get_images_names(hdf5file, img_pos=None):
@@ -550,10 +438,109 @@ def save_tige_dict_to_hdf(hdf5file, tige_id, dict_data):
         if dict_group not in f:
             f.create_group(dict_group)
 
-    hdf5_create_args={"cromression": COMPRESSION}
+    hdf5_create_args={"compression": COMPRESSION}
     
     dicttoh5(treedict=dict_data, hdf5file=hdf5file, h5path=dict_group,
              mode='a', create_dataset_args=hdf5_create_args)
+
+
+def get_postprocessing(hdf5file, postprocessing_name, tige_num=None):
+    """
+
+    Fonction pour récupérer les données de post traitement stockées
+    dans le fichier hdf5, retourne un dictionnaire avec ces données
+
+    Paramètres:
+    -----------
+
+    hdf5file, str:
+        Fichier hdf5 contenant les données.
+
+    postprocessing_name, str:
+        Nom du dictionnaire contenant les données que l'on veut
+        récupérer ce nom doit correspondre à un group ou une variable
+        dans le groupe "data/tige{tige_num}/postprocessing" fichier
+        hdf5.
+
+    tige_num, None or int:
+       Donne le numéro de la tige pour laquelle on veut récupérer ces
+       infos, si tige_num=None, on renvoi un dictionnaire dont les
+       clefs sont les numéros des tiges et les valeurs le dictionnaire
+       de postprocessing demandé.
+    """
+
+    dataout = None
+    if tige_num is None:
+        N = get_number_of_tiges(hdf5file)
+        dataout = {}
+        for i in range(N):
+            data_location = '/data/tige%i/postprocessing/%s' % (i, postprocessing_name)
+            dataout[i] = h5todict(hdf5file, path=data_location)
+
+    else:
+        data_location = '/data/tige%i/postprocessing/%s' % (tige_num, postprocessing_name)
+        dataout = h5todict(hdf5file, path=data_location)
+
+    return dataout
+
+
+def get_tiges_bases(hdf5file, tige_num=None):
+    """
+    Fonction pour récupérer les bases des tiges
+    """
+
+    if tige_num is None:
+        Ntige = get_number_of_tiges(hdf5file)
+        
+        if Ntige > 0:
+            output = []
+            with h5py.File(hdf5file, 'r') as f:
+                for it in range(Ntige):
+                    numpybase = f['data/tige%i/base_points' % it][:]
+                    output += [numpybase.tolist()]
+        else:
+            output = None
+    else:
+        with h5py.File(hdf5file, 'r') as f:
+            numpybase = f['data/tige%i/base_points' % tige_num][:]
+            output = numpybase.tolist()
+
+    return output
+
+
+def get_tigesmanager(hdf5file):
+    """
+    Fonction pour créer un objet TigesManager de new_libgravimacro à
+    partir des données stockées dans le fichier hdf5
+    """
+
+    # Récupération des dimension pour créer un nouveau TigesManager
+    Ntige = get_number_of_tiges(hdf5file)
+    Nimg = get_number_of_images(hdf5file)
+
+    #Si il y a des tiges
+    if Ntige > 0:
+        with h5py.File(hdf5file, 'r') as f:
+            # On doit estimer la taille des abscisse curviligne
+            Sshape = f['data/tige0/xc'].shape[1]
+
+            # Creation du tiges manager
+            output = TigesManager(Ntige, Nimg, Sshape)
+
+            #Ajout des données
+            for it in range(Ntige):
+                for comp in ('xc', 'yc', 'theta', 'diam', 'xb1',
+                             'yb1', 'xb2', 'yb2'):
+                    tmp = getattr(output, comp)
+                    tmp[it, :, :] = f['data/tige%i/%s'%(it, comp)][:,:]
+
+            output.Mask_invalid()
+    else:
+        output = None
+        print('Pas de tiges dans le fichier hdf5')
+
+
+    return output
 
 
 if __name__ == '__main__':
