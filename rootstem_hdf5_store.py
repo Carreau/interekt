@@ -41,13 +41,13 @@ Un groupe qui contient les données relatives à chaque tiges
 
 import h5py
 import numpy as np
+from pylab import find
 import datetime
-from new_libgravimacro import load_results, get_photo_time, TigesManager
 import PIL
 import io
 import os
 import sys
-import skimage.io as imgio
+import skimage.io as imageio
 from hdf5utils import dicttoh5, h5todict
 # print(io.find_available_plugins())
 
@@ -209,6 +209,29 @@ def get_number_of_images(hdf5file):
 
     return N
 
+def save_base_tige(hdf5file, tige_id, base_pts):
+    """
+    Fonction pour sauvegarder les points de base d'une tige permettant
+    de définir le trait de départ du code de traitement.
+    """
+
+    with h5py.File(hdf5file, 'a') as f:
+        # La tige doit etre cree
+        if 'data/tige%i' % tige_id in f:
+            tige_base_path = 'data/tige%i/base_points' % tige_id
+
+            # Sauvegarde des coordonnées de la base de la tige
+            if tige_base_path in f:
+                del f[tige_base_path]
+
+            tmpd = np.array(base_pts)
+            f.create_dataset(tige_base_path, tmpd.shape, tmpd.dtype,
+                             data=tmpd,
+                             compression=COMPRESSION)
+        else:
+            print("Il faut créer la tige avant d'enregistrer les points de base")
+
+            
 def tige_to_hdf5(hdf5file, tige_id, tige_name, base_pts, tige_xc, tige_yc,
                  tige_theta, tige_diam, tige_xb1, tige_yb1, tige_xb2,
                  tige_yb2):
@@ -283,6 +306,9 @@ def tige_to_hdf5(hdf5file, tige_id, tige_name, base_pts, tige_xc, tige_yc,
                                     chunks=True,
                                     compression=COMPRESSION)
 
+    # Sauvegarde du nom de la tige
+    save_tige_name(hdf5file, tige_id, tige_name)
+
 def get_number_of_tiges(hdf5file):
     """
     Fonction pour avoir le nombre de tiges disponibles dans le fichier hdf5
@@ -297,6 +323,61 @@ def get_number_of_tiges(hdf5file):
 
     return N
 
+def get_tiges_indices(hdf5file):
+    """
+    Fonction qui retourne une liste avec les id des tiges présentent
+    dans le fichier hdf5.
+
+    Cette fonction permet de récupérer toutes les tiges par exemple
+    même si leur id n'est pas continu (expl on en a supprimer une).
+    """
+    
+    with h5py.File(hdf5file, 'a') as f:
+        if 'data' in f:
+            outid = []
+            for dataname in f['/data'].keys():
+                if dataname.startswith('tige'):
+                    outid += [int(dataname.replace('tige', ''))]
+        else:
+            outid = []
+            print("Pas de tiges dans le fichier hdf5")
+
+    return outid
+
+def delete_tige(hdf5file, tigeid):
+    """
+    Fonction pour supprimer une tige du fichier hdf5
+    """
+
+    with h5py.File(hdf5file, 'a') as f:
+        if 'data/tige%i' % tigeid in f:
+            del f['data/tige%i' % tigeid]
+            print('Tige %i supprimée du fichier hdf5' % tigeid)
+        else:
+            print('Tige %i non présente dans le fichier hdf5' %tigeid)
+            present_tiges = get_tiges_indices(hdf5file)
+            if present_tiges != []:
+                print('Liste des ids des tiges dans le fichier hdf5')
+                print(present_tiges)
+
+def image_to_bytesio(hdf5file, position, resolution):
+    """
+    Fonction qui lit le contenu d'une image pour une position et une
+    resolution données et retourn un objet BytesIO contenant le
+    fichier de l'image brute
+    """
+    
+    with h5py.File(hdf5file, 'r') as f:
+        image_path = '/images/T%i/RES%i' % (position, resolution)
+
+        if image_path in f:
+            data_out = io.BytesIO(f[image_path][0])
+        else:
+            print("Pas d'image %s dans le fichier hdf5" % image_path)
+            data_out = None
+
+    return data_out
+    
 def open_hdf5_image(hdf5file, position, resolution):
     """
     Fonction pour ouvrir une image provenant d'un fichier hdf5, stockée sous la forme 
@@ -305,14 +386,11 @@ def open_hdf5_image(hdf5file, position, resolution):
     retourne l'image sous la forme d'un numpy array
     """
 
-    with h5py.File(hdf5file, 'r') as f:
-        image_path = '/images/T%i/RES%i' % (position, resolution)
-
-        if image_path in f:
-            data_out = imgio.imread(io.BytesIO(f[image_path][0]))
-        else:
-            print("Pas d'image %s dans le fichier hdf5" % image_path)
-            data_out = None
+    imgio = image_to_bytesio(hdf5file, position, resolution)
+    if imgio is not None:
+        data_out = imageio.imread(imgio)
+    else:
+        data_out = None
 
     return data_out
 
@@ -423,6 +501,28 @@ def get_images_datetimes(hdf5file, img_pos=None):
                 
     return output_datetime
 
+
+def create_tige_in_hdf(hdf5file, tige_id):
+    """
+    Fonction pour créer le groupe 'tige%i'%tige_id qui va contenir les
+    données relative a une tige définie par tige_id dans le fichier hdf5
+    """
+
+    with h5py.File(hdf5file, 'a') as f:
+
+        # On test si on doit créer le groupe 'data' dans le fichier hdf
+        if 'data' not in f:
+            f.create_group('data')
+
+        # On test si on doit créer le groupe pour cette tige
+        tige_path = 'data/tige%i' % tige_id
+        if tige_path not in f:
+            f.create_group(tige_path)
+            print('Tige enregistrée dans %s' % tige_path)
+        else:
+            print('La tige %s existe déjà dans le fichier hdf5' % tige_path)
+
+    
 def save_tige_dict_to_hdf(hdf5file, tige_id, dict_data):
     """
     Fonction pour sauvegarde des données relatives à une tige enregistrées
@@ -471,18 +571,52 @@ def get_postprocessing(hdf5file, postprocessing_name, tige_num=None):
 
     dataout = None
     if tige_num is None:
-        N = get_number_of_tiges(hdf5file)
+        tiges_ids = get_tiges_indices(hdf5file)
         dataout = {}
-        for i in range(N):
-            data_location = '/data/tige%i/postprocessing/%s' % (i, postprocessing_name)
-            dataout[i] = h5todict(hdf5file, path=data_location)
+        for i in tiges_ids:
+            if is_postprocessing(hdf5file, postprocessing_name, i):
+                data_location = '/data/tige%i/postprocessing/%s' % (i, postprocessing_name)
+                dataout[i] = h5todict(hdf5file, path=data_location)
+            else:
+                dataout[i] = None
 
     else:
-        data_location = '/data/tige%i/postprocessing/%s' % (tige_num, postprocessing_name)
-        dataout = h5todict(hdf5file, path=data_location)
+        if is_postprocessing(hdf5file, postprocessing_name, tige_num):
+            data_location = '/data/tige%i/postprocessing/%s' % (tige_num, postprocessing_name)
+            dataout = h5todict(hdf5file, path=data_location)
 
     return dataout
 
+def is_postprocessing(hdf5file, postprocessing_name, tige_num):
+    """
+    Fonction pour tester si les données du postprocessing definit par
+    postprocessing_name est présent dans le fichier hdf5 pour la tige
+    tige_num.
+    """
+
+    is_saved = False
+    
+    with h5py.File(hdf5file, 'r') as f:
+        data_location = '/data/tige%i/postprocessing/%s' % (tige_num, postprocessing_name)
+
+        if data_location in f:
+            is_saved = True
+
+    return is_saved
+
+def is_data(hdf5file, data_name, tige_num):
+    """
+    Test si une tige donnée par tige_num a bien le champ data_name
+    dans le fichier hdf5 stockée sous /data/tige{tige_num}/data_name
+    """
+
+    is_saved = False
+    with h5py.File(hdf5file, 'r') as f:
+        dataloc = '/data/tige%i/%s' % (tige_num, data_name)
+        if dataloc in f:
+            is_saved = True
+
+    return is_saved
 
 def get_tiges_bases(hdf5file, tige_num=None):
     """
@@ -490,24 +624,68 @@ def get_tiges_bases(hdf5file, tige_num=None):
     """
 
     if tige_num is None:
-        Ntige = get_number_of_tiges(hdf5file)
+        tiges_ids = get_tiges_indices(hdf5file)
         
-        if Ntige > 0:
+        if tiges_ids != []:
             output = []
             with h5py.File(hdf5file, 'r') as f:
-                for it in range(Ntige):
-                    numpybase = f['data/tige%i/base_points' % it][:]
-                    output += [numpybase.tolist()]
+                for it in tiges_ids:
+                    if 'data/tige%i/base_points' % it in f:
+                        numpybase = f['data/tige%i/base_points' % it][:]
+                        output += [numpybase.tolist()]
         else:
-            output = None
+            output = []
     else:
         with h5py.File(hdf5file, 'r') as f:
-            numpybase = f['data/tige%i/base_points' % tige_num][:]
-            output = numpybase.tolist()
+            if 'data/tige%i/base_points' % tige_num in f:
+                numpybase = f['data/tige%i/base_points' % tige_num][:]
+                output = numpybase.tolist()  
+            else:
+                output = []
 
     return output
 
+def get_tiges_names(hdf5file, tige_num=None):
+    """
+    Fonction pour récupérer le nom d'une tige si tige_num est un
+    indice d'une tige présentes dans le fichier hdf5. Si tige_num=None
+    retourne l'ensemble des noms des tiges du fichier hdf5.
+    """
 
+    if tige_num is None:
+        tiges_ids = get_tiges_indices(hdf5file)
+    else:
+        tiges_ids = [tige_num]
+
+    tiges_names = []
+    
+    if tiges_ids != []:
+        with h5py.File(hdf5file, 'r') as f:
+            for idt in tiges_ids:
+                if 'data/tige%i/name' % idt in f:
+                    tname = h5todict(hdf5file, path='data/tige%i/name'%idt)
+                    tiges_names += [tname]
+                else:
+                    print('La tige %i a pas de nom' % idt)
+                    tiges_names += [str(idt)]
+
+    # Si c'est une seule tige dont on veut le nom on fait pas de liste
+    if tige_num is not None:
+        tiges_names = tiges_names[-1]
+        
+    return tiges_names
+
+def save_tige_name(hdf5file, tige_id, tige_name):
+    """
+    Sauvegarde du nom d'une tige dans le fichier hdf5
+    """
+
+    tige_namedict = {'name': str(tige_name)}
+
+    dicttoh5(treedict=tige_namedict, hdf5file=hdf5file,
+             h5path='/data/tige%i'%tige_id,
+             mode="a")
+    
 def get_tigesmanager(hdf5file):
     """
     Fonction pour créer un objet TigesManager de new_libgravimacro à
@@ -515,37 +693,122 @@ def get_tigesmanager(hdf5file):
     """
 
     # Récupération des dimension pour créer un nouveau TigesManager
-    Ntige = get_number_of_tiges(hdf5file)
+    tiges_ids = get_tiges_indices(hdf5file)
     Nimg = get_number_of_images(hdf5file)
 
-    #Si il y a des tiges
-    if Ntige > 0:
+    # Si il y a des tiges
+    if len(tiges_ids) > 0:
         with h5py.File(hdf5file, 'r') as f:
+
             # On doit estimer la taille des abscisse curviligne
-            Sshape = f['data/tige0/xc'].shape[1]
+            # Mais la première tige peut être vide on va donc boucler
+            # pour trouver cette dimension
+            Sshape = 0
+            for idtige in tiges_ids:
+                if 'data/tige%i/xc' % idtige in f:
+                    Sshape = f['data/tige%i/xc' % idtige].shape[1]
+                    break # Pour arrêter la boucle
 
             # Creation du tiges manager
-            output = TigesManager(Ntige, Nimg, Sshape)
+            if Sshape == 0:
+                print('Pas de données pour les tiges')
+                output = None
+            else:
+                output = TigesManager(len(tiges_ids), Nimg, Sshape)
 
-            #Ajout des données
-            for it in range(Ntige):
-                for comp in ('xc', 'yc', 'theta', 'diam', 'xb1',
-                             'yb1', 'xb2', 'yb2'):
-                    tmp = getattr(output, comp)
-                    tmp[it, :, :] = f['data/tige%i/%s'%(it, comp)][:,:]
+                #Ajout des données
+                for i, tid in enumerate(tiges_ids):
+                    print("Chargement de la tige (gui: %i, h5: tige%i)" % (i, tid))
+                    for comp in ('xc', 'yc', 'theta', 'diam', 'xb1',
+                                 'yb1', 'xb2', 'yb2'):
+                        # Test si il y a des données pour la tige
+                        h5_data_loc = 'data/tige%i/%s'%(tid, comp)
+                        if h5_data_loc in f:
+                            tmp = getattr(output, comp)
+                            tmp[i, :, :] = f[h5_data_loc][:,:]
+                        else:
+                            print("Pas de données pour la tige (gui: %i, h5: tige%i)" % (i, tid))
 
-            output.Mask_invalid()
+                output.Mask_invalid()
+                print("Fin du chargement")
     else:
         output = None
         print('Pas de tiges dans le fichier hdf5')
 
-
     return output
 
+
+class TigesManager():
+
+    def __init__(self, nbtige, nbimage, size=2000):
+        """
+            Class pour stocker toutes les tiges dans un tableau nbimage x nbtige x size
+        """
+
+        self.size = size
+
+        modeltab = np.ones([nbtige, nbimage, size]) * 30000
+
+        self.diam = np.ma.masked_equal(modeltab, 30000)
+        self.xc = np.ma.masked_equal(modeltab, 30000)
+        self.yc = np.ma.masked_equal(modeltab, 30000)
+        self.theta = np.ma.masked_equal(modeltab, 30000)
+        self.xb1 = np.ma.masked_equal(modeltab, 30000)
+        self.yb1 = np.ma.masked_equal(modeltab, 30000)
+        self.xb2 = np.ma.masked_equal(modeltab, 30000)
+        self.yb2 = np.ma.masked_equal(modeltab, 30000)
+        # self.gray_level = ma.masked_equal( modeltab, 30000 )
+
+    def Mask_invalid(self):
+
+        self.diam = np.ma.masked_equal(self.diam, 30000)
+        self.xc = np.ma.masked_equal(self.xc, 30000)
+        self.yc = np.ma.masked_equal(self.yc, 30000)
+        self.theta = np.ma.masked_equal(self.theta, 30000)
+        self.xb1 = np.ma.masked_equal(self.xb1, 30000)
+        self.yb1 = np.ma.masked_equal(self.yb1, 30000)
+        self.xb2 = np.ma.masked_equal(self.xb2, 30000)
+        self.yb2 = np.ma.masked_equal(self.yb2, 30000)
+
+    def compress_data(self):
+        """
+            Function to reduce array dimention to maximum point extracted in images
+        """
+
+        # Find the maximum of unmasked data using the first non-null sum on xc data
+        try:
+            iend_data = find(self.xc.sum(axis=(0, 1)).mask == True)[0]
+        except:
+            iend_data = 0
+
+        if iend_data > 0:
+            # Loop over data to reduce them
+            self.diam = self.diam[:, :, :iend_data]
+            self.xc = self.xc[:, :, :iend_data]
+            self.yc = self.yc[:, :, :iend_data]
+            self.theta = self.theta[:, :, :iend_data]
+            self.xb1 = self.xb1[:, :, :iend_data]
+            self.xb2 = self.xb2[:, :, :iend_data]
+            self.yb1 = self.yb1[:, :, :iend_data]
+            self.yb2 = self.yb2[:, :, :iend_data]
+
+def get_photo_time(image_path):
+    """
+    Fonction pour obtenir le temps de la prise de vue d'une photo a
+    partir des données EXIFs
+    """
+    
+    stat = PIL.Image.open(image_path)._getexif()
+    ymd = stat[306].split(' ')[0].split(':')
+    hms = stat[306].split(' ')[1].split(':')
+    t = datetime.datetime(int(ymd[0]), int(ymd[1]), int(ymd[2]), int(hms[0]), int(hms[1]), int(hms[2]))
+    # print str(stat[306])
+    return t
 
 if __name__ == '__main__':
     
     from pylab import *
+    from new_libgravimacro import load_results
     
     test_data = "/home/hugo/Documents/Boulo/test_mutants_arabido/02-06-16/rootstem_data.pkl"
     rtst = load_results(test_data)                    

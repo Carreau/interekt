@@ -30,10 +30,11 @@ except:
     _iscv2 = False
 
 # Imports des bibliothéques
-from numpy import (array, ma, arctan2, sqrt, gradient, sign,
-                   ctypeslib, ones, vstack, hstack, arange, sin, cos,
-                   diff, linspace, tan, convolve, cumsum, rad2deg,
-                   zeros, zeros_like, pi, log, exp, deg2rad, warnings)
+from numpy import (array, asarray, uint8, ma, arctan2, sqrt,
+                   gradient, sign, ctypeslib, ones, vstack, hstack,
+                   arange, sin, cos, diff, linspace, tan, convolve,
+                   cumsum, rad2deg, zeros, zeros_like, pi, log, exp,
+                   deg2rad, warnings, arange)
 
 # Remove Numpy Warning sur les masked array (attention potentiel bug avec les
 # futurs version de Numpy > 1.11) changement de mode de copy du mask
@@ -62,28 +63,13 @@ try:
 except:
     _isnotebook = False
 
-"""
-try:
-    import pyximport;
-
-    pyximport.install()
-    from test_olivier import fast_methode_Olivier
-
-    _fast_olivier = True
-except Exception as e:
-    _fast_olivier = False
-    print('Cython is not installed')
-    print(e)
-"""
-
 from skimage.exposure import (adjust_sigmoid)
 from skimage.morphology import disk
 import multiprocessing as mp
 import ctypes
 
 # Pour la methode Hugo
-
-# Pour extrµaire le temps des photos
+# Pour charger les photos
 try:
     from PIL import Image as pilimage
 except:
@@ -92,17 +78,30 @@ except:
 import datetime
 import re
 from scipy.misc import fromimage
+import rootstem_hdf5_store as h5store
+from rootstem_hdf5_store import TigesManager, get_photo_time
 
+import traceback
+# Regexp pour trouver des nombres dans une ligne de texte
 finddigits = re.compile(r'\d+?')
 
 
 class Image():
     """
-        Class pour gerer la façon dont on ouvre les image, utiliser la librarie cv2
-        et peut appliquer toutes les conversions de couleurs contenues dans cv2.COLOR_
+    Class pour gerer la façon dont on ouvre les image, elle permet
+    de réunir opencv ou PIL avec les même méthodes pour ouvrir les
+    images lors du traitement
+    
+    Paramètres:
+    - fname: le nom de l'image a ouvrir ou son adresse dans le fichier hdf5
+    - use_bw: doit on utilise du noir et blanc 
+    - color_transform: doit on changer l'espace des couleurs, utiliser par opencv (expl: cv2.COLOR_BGR2RGB)
+    - color_band: doit utiliser une bande (R->0,G->1,B->2) particulière lors de l'ouverture
+    - maxwidth: on donne la taille max de l'image, si plus grande elle est réduite 
+    - h5file: si on utilise le hdf5, c'est le nom du fichier qui contient les images 
 
-        Expl avec param par defaut
-        Image_reader().load( name )
+    Expl avec param par defaut
+    Image_reader().load( name )
 
         Option
 
@@ -116,7 +115,7 @@ class Image():
     """
 
     def __init__(self, fname=None, use_bw=False, color_transform=None,
-                 color_band=None, maxwidth=None):
+                 color_band=None, maxwidth=None, h5file=None):
 
         self.data = None
         self.use_bw = use_bw
@@ -125,21 +124,30 @@ class Image():
         self.maxwidth = maxwidth
         self.ratio = 1.0
         self.orientation = 1
+        self.h5file = h5file
+        
         # Check if cv2 is loaded to open images
         if _iscv2:
             self.loader = cv2.imread
         else:
             self.loader = pilimage.open
 
-        if fname != None:
-            self.load(fname, use_bw)
+        # Doit on charger les données d'une image dès la création de la classe    
+        if fname is not None:
+            self.load(fname)
 
     def load_img_part(self, fname, crop):
         """
-        Petite fonction pour ne charger qu'une partie des images 
+        Petite fonction pour ne charger qu'une partie des images
         """
+        
+        if self.h5file is not None:
+            imgn = h5store.image_to_bytesio(self.h5file, fname, resolution=0)
+        else:
+            imgn = fname
 
-        imgobj = pilimage.open(fname)
+            
+        imgobj = pilimage.open(imgn)    
         imgc = imgobj.crop(crop).convert('L')
 
         if self.use_bw:
@@ -148,18 +156,42 @@ class Image():
             return fromimage(imgc, 'gray') / 255.0
 
     def load(self, fname):
+        """ 
+        Charge l'image "fname" ou le chemin h5 "fname" en mémoire
+        """
+        
         if self.use_bw:
             if _iscv2:
-                self.data = self.loader(fname, 0)
-                if self.maxwidth == None:
-                    self.maxwidth = self.data.size
+                # Test si on doit utilise un fichier h5
+                if self.h5file is None:
+                    self.data = self.loader(fname, 0)
+
+                else:
+                    # Cas du fichier hdf5
+                    imgio = h5store.image_to_bytesio(self.h5file, fname, resolution=0)
+                    img_array = asarray(bytearray(imgio.read()), dtype=uint8)
+                    self.data = cv2.imdecode(img_array, cv2.IMREAD_GRAYSCALE)
+   
             else:
-                self.data = self.loader(fname).convert('L')
+                if self.h5file is None:
+                    self.data = self.loader(fname).convert('L')
+                else:
+                    imgio = h5store.image_to_bytesio(self.h5file, fname, resolution=0)
+                    self.data = self.loader(imgio).convert('L')
 
         else:
-            self.data = self.loader(fname)
-
-        if self.maxwidth == None:
+            if self.h5file is None:
+                self.data = self.loader(fname)
+                
+            else:
+                imgio = h5store.image_to_bytesio(self.h5file, fname, resolution=0)
+                if _iscv2:
+                    img_array = asarray(bytearray(imgio.read()), dtype=uint8)
+                    self.data = cv2.imdecode(img_array, cv2.IMREAD_ANYCOLOR)
+                else:
+                    self.data = self.loader(imgio)
+                    
+        if self.maxwidth is None:
             if _iscv2:
                 self.maxwidth = self.data.shape[0]
             else:
@@ -172,13 +204,13 @@ class Image():
             if self.maxwidth < self.data.shape[0]:
                 self.resize()
             # Check if we need to transform color
-            if self.color_transform != None:
+            if self.color_transform is not None:
                 out = cv2.cvtColor(self.data, getattr(cv2, self.color_transform))
             else:
                 out = self.data
 
             # Check if we have select a specific image band
-            if self.color_band != None:
+            if self.color_band is not None:
                 out = out[:, :, self.color_band]
         else:
             if self.maxwidth < self.data.size[0]:
@@ -213,190 +245,6 @@ class Image():
     def __repr__(self):
         return self.render()
 
-
-class Tiges():
-
-    def __init__(self, nbtige, nbimage, size=2000, thread_safe=False):
-        """
-            Class pour stocker toutes les tiges dans un tableau nbimage x nbtige x size
-        """
-
-        self.size = size
-        if thread_safe:
-            typed = ctypes.c_float
-            shared_diam = mp.Array(typed, nbtige * nbimage * size)
-            shared_xc = mp.Array(typed, nbtige * nbimage * size)
-            shared_yc = mp.Array(typed, nbtige * nbimage * size)
-            shared_theta = mp.Array(typed, nbtige * nbimage * size)
-            shared_xb1 = mp.Array(typed, nbtige * nbimage * size)
-            shared_yb1 = mp.Array(typed, nbtige * nbimage * size)
-            shared_xb2 = mp.Array(typed, nbtige * nbimage * size)
-            shared_yb2 = mp.Array(typed, nbtige * nbimage * size)
-            # shared_gray_level = mp.Array(typed, nbtige*nbimage*size)
-
-            self.diam = ctypeslib.as_array(shared_diam.get_obj()).reshape(nbtige, nbimage, size)
-            self.xc = ctypeslib.as_array(shared_xc.get_obj()).reshape(nbtige, nbimage, size)
-            self.yc = ctypeslib.as_array(shared_yc.get_obj()).reshape(nbtige, nbimage, size)
-            self.theta = ctypeslib.as_array(shared_theta.get_obj()).reshape(nbtige, nbimage, size)
-            self.xb1 = ctypeslib.as_array(shared_xb1.get_obj()).reshape(nbtige, nbimage, size)
-            self.yb1 = ctypeslib.as_array(shared_yb1.get_obj()).reshape(nbtige, nbimage, size)
-            self.xb2 = ctypeslib.as_array(shared_xb2.get_obj()).reshape(nbtige, nbimage, size)
-            self.yb2 = ctypeslib.as_array(shared_yb2.get_obj()).reshape(nbtige, nbimage, size)
-            # self.gray_level = ctypeslib.as_array(shared_gray_level.get_obj()).reshape(nbtige, nbimage, size)
-
-            self.diam.fill(30000)
-            self.xc.fill(30000)
-            self.yc.fill(30000)
-            self.theta.fill(30000)
-            self.xb1.fill(30000)
-            self.xb2.fill(30000)
-            self.yb1.fill(30000)
-            self.yb2.fill(30000)
-            # self.gray_level.fill(30000)
-
-        else:
-
-            modeltab = ones([nbtige, nbimage, size]) * 30000
-
-            self.diam = ma.masked_equal(modeltab, 30000)
-            self.xc = ma.masked_equal(modeltab, 30000)
-            self.yc = ma.masked_equal(modeltab, 30000)
-            self.theta = ma.masked_equal(modeltab, 30000)
-            self.xb1 = ma.masked_equal(modeltab, 30000)
-            self.yb1 = ma.masked_equal(modeltab, 30000)
-            self.xb2 = ma.masked_equal(modeltab, 30000)
-            self.yb2 = ma.masked_equal(modeltab, 30000)
-            # self.gray_level = ma.masked_equal( modeltab, 30000 )
-
-    def add_point(self, nbimage, id_tige, pos_in_tige, diam, xc, yc, theta, xb1, yb1, xb2, yb2, graylevel):
-        """
-            Add values to the structure
-        """
-
-        self.diam[id_tige, nbimage, pos_in_tige] = diam
-        self.xc[id_tige, nbimage, pos_in_tige] = xc
-        self.yc[id_tige, nbimage, pos_in_tige] = yc
-        self.theta[id_tige, nbimage, pos_in_tige] = theta
-        self.xb1[id_tige, nbimage, pos_in_tige] = xb1
-        self.yb1[id_tige, nbimage, pos_in_tige] = yb1
-        self.xb2[id_tige, nbimage, pos_in_tige] = xb2
-        self.yb2[id_tige, nbimage, pos_in_tige] = yb2
-        # self.gray_level[id_tige, nbimage, pos_in_tige ]  = graylevel
-
-    def Mask_invalid(self):
-
-        self.diam = ma.masked_equal(self.diam, 30000)
-        self.xc = ma.masked_equal(self.xc, 30000)
-        self.yc = ma.masked_equal(self.yc, 30000)
-        self.theta = ma.masked_equal(self.theta, 30000)
-        self.xb1 = ma.masked_equal(self.xb1, 30000)
-        self.yb1 = ma.masked_equal(self.yb1, 30000)
-        self.xb2 = ma.masked_equal(self.xb2, 30000)
-        self.yb2 = ma.masked_equal(self.yb2, 30000)
-
-    def compress_data(self):
-        """
-            Function to reduce array dimention to maximum point extracted in images
-        """
-
-        # Find the maximum of unmasked data using the first non-null sum on xc data
-        try:
-            iend_data = find(self.xc.sum(axis=(0, 1)).mask == True)[0]
-        except:
-            iend_data = 0
-
-        if iend_data > 0:
-            # Loop over data to reduce them
-            self.diam = self.diam[:, :, :iend_data]
-            self.xc = self.xc[:, :, :iend_data]
-            self.yc = self.yc[:, :, :iend_data]
-            self.theta = self.theta[:, :, :iend_data]
-            self.xb1 = self.xb1[:, :, :iend_data]
-            self.xb2 = self.xb2[:, :, :iend_data]
-            self.yb1 = self.yb1[:, :, :iend_data]
-            self.yb2 = self.yb2[:, :, :iend_data]
-
-class TigesManager():
-
-    def __init__(self, nbtige, nbimage, size=2000):
-        """
-            Class pour stocker toutes les tiges dans un tableau nbimage x nbtige x size
-        """
-
-        self.size = size
-
-        modeltab = ones([nbtige, nbimage, size]) * 30000
-
-        self.diam = ma.masked_equal(modeltab, 30000)
-        self.xc = ma.masked_equal(modeltab, 30000)
-        self.yc = ma.masked_equal(modeltab, 30000)
-        self.theta = ma.masked_equal(modeltab, 30000)
-        self.xb1 = ma.masked_equal(modeltab, 30000)
-        self.yb1 = ma.masked_equal(modeltab, 30000)
-        self.xb2 = ma.masked_equal(modeltab, 30000)
-        self.yb2 = ma.masked_equal(modeltab, 30000)
-        # self.gray_level = ma.masked_equal( modeltab, 30000 )
-
-    def update_data(self):
-        pass
-
-
-    def Mask_invalid(self):
-
-        self.diam = ma.masked_equal(self.diam, 30000)
-        self.xc = ma.masked_equal(self.xc, 30000)
-        self.yc = ma.masked_equal(self.yc, 30000)
-        self.theta = ma.masked_equal(self.theta, 30000)
-        self.xb1 = ma.masked_equal(self.xb1, 30000)
-        self.yb1 = ma.masked_equal(self.yb1, 30000)
-        self.xb2 = ma.masked_equal(self.xb2, 30000)
-        self.yb2 = ma.masked_equal(self.yb2, 30000)
-
-    def compress_data(self):
-        """
-            Function to reduce array dimention to maximum point extracted in images
-        """
-
-        # Find the maximum of unmasked data using the first non-null sum on xc data
-        try:
-            iend_data = find(self.xc.sum(axis=(0, 1)).mask == True)[0]
-        except:
-            iend_data = 0
-
-        if iend_data > 0:
-            # Loop over data to reduce them
-            self.diam = self.diam[:, :, :iend_data]
-            self.xc = self.xc[:, :, :iend_data]
-            self.yc = self.yc[:, :, :iend_data]
-            self.theta = self.theta[:, :, :iend_data]
-            self.xb1 = self.xb1[:, :, :iend_data]
-            self.xb2 = self.xb2[:, :, :iend_data]
-            self.yb1 = self.yb1[:, :, :iend_data]
-            self.yb2 = self.yb2[:, :, :iend_data]
-
-    def add_pictures(self, image_names):
-        """
-        Function to add image to the tiges manager
-
-        :param image_names:
-        :return:
-        """
-
-        pass
-
-    def select(self, idtiges):
-        """
-        Function to select some tige to process
-        :param idtiges:
-        :return:
-        """
-        pass
-
-    def save(self):
-        pass
-
-    def load(self):
-        pass
 
 class TigesNew():
 
@@ -835,7 +683,8 @@ class Queue(multiprocessing.queues.Queue):
 class TraiteImageThread:
 
     def __init__(self, image_file, image_num, xypoints, max_iter,
-                 pas=0.3, seuil="auto", Np=100, show_tige=False, rayonfilter=False, method="Olivier", end_points={},
+                 pas=0.3, seuil="auto", Np=100, show_tige=False,
+                 rayonfilter=False, method="Olivier", end_points={},
                  tiges_seuil_offset={}, output_fig=None):
 
         self.img = image_file
@@ -855,8 +704,6 @@ class TraiteImageThread:
         # Create memory space and special variables
         self.Ntige = len(self.xypoints)
         self.tige_data = TigesNew( self.Ntige, self.max_iter )
-
-        # Create starting point
 
     def __call__(self, imageprocessor):
 
@@ -936,6 +783,7 @@ class Worker(mp.Process):
                 print('Detection Failed')
                 print(e)
                 task_result = None
+                traceback.print_exc()
 
             self.task_queue.task_done()
             self.result_queue.put( task_result )
@@ -992,6 +840,7 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto",
 
     -file_names: nom des fichier images a charger (style unix on peut utiliser *,? etc) expl: './DSC_*.JPG'
                  or a list of files ['file1.jpg','file2.jpg',etc...]
+                 ou le nom d'un fichier hdf5 contenant les données 
 
     -num_images: nombre d'images à traiter
                   - soit un nombre
@@ -1025,25 +874,35 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto",
     -output_fig: [optional, default: None] store the figure to display the result of the treatment in live
     """
 
-    # Creation d'objet Image qui contient les specifications de transformation de l'image a traiter
-    image = Image(use_bw=use_bw, color_transform=color_transform, color_band=color_band)
-
     # Ouverture des images
     # Check si c'est une liste ou une commande de recherche type unix
-    if not isinstance(file_names, str):
+    if isinstance(file_names, list):
         imgs = file_names
+        use_h5 = False
+    elif isinstance(file_names, str):
+        if 'h5' in os.path.splitext(file_names)[-1]:
+            print("Images obtenues à partir du fichier h5 %s" % file_names)
+            imgs = arange(0, h5store.get_number_of_images(file_names))
+            use_h5 = True
+        else:
+            use_h5 = False
+            try:
+                imgs = sorted(glob.glob(file_names), key=lambda x: int(''.join(finddigits.findall(x.split('/')[-1]))))
+            except:
+                imgs = sorted(glob.glob(file_names))
+                
+    # Creation d'objet Image qui contient les specifications de transformation de l'image a traiter
+    if use_h5 is None:
+        image = Image(use_bw=use_bw, color_transform=color_transform, color_band=color_band)
     else:
-        try:
-            imgs = sorted(glob.glob(file_names), key=lambda x: int(''.join(finddigits.findall(x.split('/')[-1]))))
-        except:
-            imgs = sorted(glob.glob(file_names))
-
+        image = Image(use_bw=use_bw, color_transform=color_transform, color_band=color_band, h5file=file_names)
+    
     # imgs = io.ImageCollection('/home/hugo/developpement/python/testgravitro/Hugo/test/manip11_07_14/apres2/*.JPG')
     if num_images == 'all':
         num_images = len(imgs)
 
     # Gestion des listes
-    if type(num_images) == type([]) and len(num_images) == 2:
+    if  isinstance(num_images, list) and len(num_images) == 2:
         img_start = num_images[0]
         img_stop = num_images[1]
 
@@ -1416,15 +1275,6 @@ def plot_tiges(xt, yt, Lt, Tt, linest):
     mpl.subplot(G[2, :], sharex=axa1)
     mpl.plot(Tt.T)
     mpl.plot(Tt.mean(0), 'k', lw=3)
-
-
-def get_photo_time(image_path):
-    stat = pilimage.open(image_path)._getexif()
-    ymd = stat[306].split(' ')[0].split(':')
-    hms = stat[306].split(' ')[1].split(':')
-    t = datetime.datetime(int(ymd[0]), int(ymd[1]), int(ymd[2]), int(hms[0]), int(hms[1]), int(hms[2]))
-    # print str(stat[306])
-    return t
 
 
 def extract_Angle_Length(data_path, output_file_name, global_tige_id=None,
