@@ -246,6 +246,10 @@ class Image():
         return self.render()
 
 
+class Tiges():
+    def __init__(self):
+        print('Pour compatibilité avec le fichier root_stemdata.pkl des anciennes versions < 2017')
+        
 class TigesNew():
 
     def __init__(self, nbtige, size=2000):
