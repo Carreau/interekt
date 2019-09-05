@@ -58,12 +58,13 @@ COMPRESSION = "gzip"  # compression en gzip, un peu lent mais comprime
                     
                     
 def image_to_hdf(hdf5file, image_name, image_liste_position,
-                 max_pyramid_layers=0, save_resolutions=False):
+                 max_pyramid_layers=0, save_resolutions=False,
+                 selected_resolutions=None):
     """
     Fonction pour charger les images dans le fichier hdf5, permettant
     de stocker plusieurs résolutions. Les images sont stocker comme suit:
 
-    Si image_liste_position = 0 et size_reductions = [2, 4]
+    Si image_liste_position = 0 et max_pyramid_layers=2
     /images/T0/RES0 (shape W, H, 3)
     /images/TO/RES1 (shape int(W/2), int(H/2), 3)
     /images/TO/RES2 (shape int(W/4), int(H/4), 3)
@@ -91,6 +92,13 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
 
     save_resolutions, true/false:
        Permet de sauvegarder la pyramide des résolutions dans le hdf.
+
+    selected_resolutions, None or list:
+       Permet de choisir quelle résolutions on garde dans la pyramide.
+       C'est une liste qui contient la position des résolution a
+       sauvegarder. Expl max_pyramid_layers=2 génère RES0/RES1/RES2,
+       si on met selected_resolutions = [0,2], seul RES0 et RES2 sont
+       calculées et sauvegardées.
     """
 
     # ouverture du fichier en mode "append"
@@ -135,10 +143,19 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
         
         # On va les enregistrer
         cpt_res = 0
-        for p in pyramid[:]:
+
+        if selected_resolutions is None:
+            selected_resolutions = range(len(pyramid))
+            
+        for i in selected_resolutions:
+            p = pyramid[i]
             # print("Enregistrement de la résolution %ix%i" % p)
-            # On retaille les images
-            imgr = img.resize(p, resample=PIL.Image.LANCZOS)
+            # On retaille les images sauf pour la position 0 c'est
+            # celle de l'image originale
+            if i == 0:
+                imgr = img
+            else:
+                imgr = img.resize(p, resample=PIL.Image.LANCZOS)
             #print(imgr.size)
             
             # On la sauve au format jpg dans un fichier que l'on
@@ -522,7 +539,8 @@ def create_tige_in_hdf(hdf5file, tige_id):
         else:
             print('La tige %s existe déjà dans le fichier hdf5' % tige_path)
 
-    
+
+
 def save_tige_dict_to_hdf(hdf5file, tige_id, dict_data):
     """
     Fonction pour sauvegarde des données relatives à une tige enregistrées
@@ -544,6 +562,32 @@ def save_tige_dict_to_hdf(hdf5file, tige_id, dict_data):
              mode='a', create_dataset_args=hdf5_create_args)
 
 
+def save_pixelscale(hdf5file, scale_cmpix):
+    """
+    Fonction pour sauvegarder l'échelle pixels centimètre de l'image
+    """
+    if scale_cmpix is None:
+        goods = None
+    else:
+        goods = float(scale_cmpix)
+        
+    dict_data = {'scale_cmpix': goods}
+    dicttoh5(treedict=dict_data, hdf5file=hdf5file, h5path='/',
+             mode='a')
+    
+def get_pixelscale(hdf5file):
+    """
+    Fonction pour récupérer l'échelle de l'image en cm
+    """
+    scaleout=None
+    with h5py.File(hdf5file, 'r') as f:
+        if 'scale_cmpix' in f:
+            scaleout = h5todict(hdf5file, path='scale_cmpix')
+            if scaleout == {}:
+                scaleout = None
+            
+    return scaleout
+    
 def get_postprocessing(hdf5file, postprocessing_name, tige_num=None):
     """
 
