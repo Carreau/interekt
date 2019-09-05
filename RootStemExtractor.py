@@ -581,10 +581,41 @@ def display_mpl_message(message, axe, img_canvas, msg_color='red'):
             transform=axe.transAxes)
     img_canvas.draw()
 
-    
+# la variable global update_imgid permets de stoquer le after de
+# tkinter qui met a jour la figure en fullresolution et de pouvoir
+# l'annuler si on changer l'image trop vite
+update_imgid = None 
+def plot_image_fullres():
+    """
+    Affiche l'image en pleine résolution. Cette fonction est lancé par
+    la méthode after de tkinter pour amélioré la résolution de l'image
+    quand on reste dessus.
+    """
+    global img_object, update_imgid
+
+    # On charge l'image en petite résolution
+    if cur_image is not None:
+        imtmp = h5store.open_hdf5_image(hdf5file, cur_image, resolution=0)
+
+        # On charge l'image dans matplotlib
+        img_object.set_data(imtmp)
+
+        # On force la mise a jour du canvas
+        canvas.draw()
+
+    # Remet l'id pour tk after a None
+    update_imgid = None
+
 def plot_image(img_num, keep_zoom=False, force_clear=False):
     global cur_image, btige_plt, btige_text, img_object, text_object
+    global update_imgid
 
+    # Doit on annuler la mise a jour de l'image fullresolution
+    if update_imgid is not None:
+        root.after_cancel(update_imgid)
+        update_imgid = None
+        
+    # Met a jour la variable globale cur_image
     cur_image = img_num
 
     # Doit on garder le zoom en mémoire pour le restaurer à la fin
@@ -599,8 +630,6 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
     #Reset btige
     btige_plt = [None] * len(base_tiges)
     btige_text = [None] * len(base_tiges)
-
-
         
     if img_num is None:
         ax.axis('off')
@@ -618,10 +647,6 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
         # On charge l'image en petite résolution
         imtmp = h5store.open_hdf5_image(hdf5file, img_num,
                                         resolution=1)
-
-        # TODO: mise à jour vers une résolution plus grand quand on reste un peu sur l'image
-        # utiliser la methode after et son annulation si on rebouge d'image
-        # source: https://effbot.org/tkinterbook/widget.htm#Tkinter.Widget.after-method
         
         # Changer le titre de la fenetre principal pour afficher la photo
         try:
@@ -653,7 +678,7 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
                                                resolution=2)
         image_scale = 1/scalefactors[0]
         plot_basetiges(ratio=image_scale)
-
+        tige_plot_decimation = 100 #On decime le nombre de points sur les tiges pour augmenter la vitesse d'affichage
         if tiges_data is not None:
             #Plot des tiges traitée
             for ti, tige_xyplot in enumerate(tiges_plot_object):
@@ -667,8 +692,8 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
                         # Les tiges sont tracé avec une décimation définit
                         # avec le scalefactor
                         try:
-                            tmp, = ax.plot(tiges_data.xc[ti,int(img_num),::int(scalefactors[0])].T*image_scale,
-                                           tiges_data.yc[ti,int(img_num),::int(scalefactors[0])].T*image_scale,
+                            tmp, = ax.plot(tiges_data.xc[ti,int(img_num),::tige_plot_decimation].T*image_scale,
+                                           tiges_data.yc[ti,int(img_num),::tige_plot_decimation].T*image_scale,
                                            lw=3, picker=5, label="%i"%(ti),
                                            color=tiges_colors[ti])
                             tiges_plot_object[ti] = tmp
@@ -694,6 +719,10 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
 
     canvas.draw()
     print('fin de mise a jour de la figure')
+
+    # On lance un after si pas de changement d'image
+    if img_num is not None:
+        update_imgid = root.after(300, plot_image_fullres)
     
 ########################### GESTION GRAPHIQUE DES TIGES #######################
 def _addtige():
