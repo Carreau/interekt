@@ -64,9 +64,9 @@ from Extrawidgets import DraggableLines
 
 import sys, os
 if sys.version_info[0] < 3:
-    import Tkinter as Tk, tkFileDialog
+    import Tkinter as Tk, tkFileDialog, tkMessageBox
 else:
-    import tkinter as Tk, tkFileDialog
+    import tkinter as Tk, tkFileDialog, tkMessageBox
 
 import re
 finddigits = re.compile(r'\d+?')
@@ -488,47 +488,64 @@ def _open_files():
             load_hdf5_file(hdf5file)
             
         else:
-            files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files]
-            #print files_to_process, files
-            #f.encode(sys.getfilesystemencoding())
 
-            #Try to sort images with their numbers
-            try:
-                files_to_process = sorted(files_to_process, key=lambda x: int(''.join(finddigits.findall(x.split('/')[-1]))) )
-            except:
-                print(u"Pas de trie des photos...car pas de numéros dans le nom des images!")
-
-            Nimgs = len(files_to_process)
-            
-            # Boucle sur les fichier image pour les ajouter dans un nouveau fichier HDF
+            # Nom du fichier
             hdf5file = base_dir_path + 'rootstem_data.h5'
             
-            for i, f in enumerate(files_to_process):
-                 # On affiche l'état d'avancement
-                display_mpl_message('Création du fichier rootstem_data.h5\ndans le dossier %s\nConversion des images... (%i/%i)' % (base_dir_path, i, Nimgs),
-                                    ax, canvas)
-
-                # On augmente la barre de progression du GUI
-                dstep = 1/float(Nimgs) * 100.
-                #print(dstep)
-                prog_bar.step(dstep)
-                prog_bar.update_idletasks()
-                root.update()
+            # Si on ouvre des images, il faut verifier que le fichier
+            # h5 n'existe pas sinon on le supprime en mettant un
+            # message d'avertissement.
+            process = True
+            if os.path.exists(hdf5file):
+                # On demande si on vuet continuer en supprimant le fichier 
+                resp = tkMessageBox.askokcancel('Un fichier de traitement existe',
+                                                "Le fichier rootstem_data.h5 existe déjà voulez vous continuer?\nCela supprimera le fichier rootstem_data.h5 existant")
                 
-                # On sauvegarde la pyramide de résolution juste pour le
-                # dernier pas de temps
-                store_resolutions = False
-                if i == Nimgs-1:
-                    store_resolutions = True
+                if resp:
+                    os.unlink(hdf5file)
+                else:
+                    process = False
+                    
+            if process:
+                # Chargement des nom des images
+                files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files]
+                #print files_to_process, files
+                #f.encode(sys.getfilesystemencoding())
+
+                #Try to sort images with their numbers
+                try:
+                    files_to_process = sorted(files_to_process, key=lambda x: int(''.join(finddigits.findall(x.split('/')[-1]))) )
+                except:
+                    print(u"Pas de trie des photos...car pas de numéros dans le nom des images!")
+
+                # Boucle sur les fichier image pour les ajouter dans un nouveau fichier HDF           
+                Nimgs = len(files_to_process)
+                for i, f in enumerate(files_to_process):
+                    # On affiche l'état d'avancement
+                    display_mpl_message('Création du fichier rootstem_data.h5\ndans le dossier %s\nConversion des images... (%i/%i)' % (base_dir_path, i, Nimgs),
+                                        ax, canvas)
+
+                    # On augmente la barre de progression du GUI
+                    dstep = 1/float(Nimgs) * 100.
+                    #print(dstep)
+                    prog_bar.step(dstep)
+                    prog_bar.update_idletasks()
+                    root.update()
+                
+                    # On sauvegarde la pyramide de résolution juste pour le
+                    # dernier pas de temps
+                    store_resolutions = False
+                    if i == Nimgs-1:
+                        store_resolutions = True
             
-                h5store.image_to_hdf(hdf5file, f, i,
-                                     max_pyramid_layers=2,
-                                     save_resolutions=store_resolutions,
-                                     selected_resolutions=[0,2])
+                    h5store.image_to_hdf(hdf5file, f, i,
+                                         max_pyramid_layers=2,
+                                         save_resolutions=store_resolutions,
+                                         selected_resolutions=[0,2])
 
 
-            # Chargement du temps a partir du fichier hdf5
-            dtphoto = h5store.get_images_datetimes(hdf5file)
+                # Chargement du temps a partir du fichier hdf5
+                dtphoto = h5store.get_images_datetimes(hdf5file)
             
     change_button_state()
     plot_image(0, force_clear=True)
@@ -1383,6 +1400,10 @@ def remove_tige():
        globales: tiges_data, tige_id_mapper, base_tiges
     4- on fait un refresh des plots
     """
+
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
     
     # Récupération des ids dans le fichier hdf5
     tigeid = get_hdf5_tigeid(hdf5file, cur_tige)
@@ -1483,6 +1504,10 @@ tk_tige_offset = None
 def show_tige_options():
     global toptige, tktigeid, tk_tige_offset
 
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
+    
     # Récupération des données du fichier hdf5 et de la variable tige_id_mapper
     tname = tiges_names[cur_tige]
     id_tige_hdf = get_hdf5_tigeid(hdf5file, cur_tige)
@@ -1524,7 +1549,10 @@ def show_tige_options():
 tktigeid = None
 def show_one_tige(tige_id=None):
     global cur_tige, toptige, tktigeid, toptige
-
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
+    
     def fit_beta(xdeb, xfin):
         #Fonction pour fitter A(t), et L(t) pour calculer b =1/sin(a(t=0)) * Da/dt/Dl/dt * R
         ideb = find(tps>=xdeb)[0]
@@ -1843,6 +1871,10 @@ def show_gamma(tige_id=None, pas=0.3):
     """
     global cur_tige, toptige
 
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
+    
     def fit_gamma():
         global gamma_data
         
@@ -2186,6 +2218,10 @@ def show_gamma(tige_id=None, pas=0.3):
 
 
 def show_B(tige_id=None):
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
+    
     Nimgs = h5store.get_number_of_images(hdf5file)
     get_growth_length(tiges_data, cur_tige, image_debut=0, image_fin=Nimgs-1)
     mpl.gcf().show()
@@ -2194,31 +2230,49 @@ def show_B(tige_id=None):
     #mpl.close('Growth lenght')
 
 def plot_moyenne():
-    #Fonction pour tracer les courbes moyennes des tiges
-    #mpl.close('all')
+    """
+    Trace l'ensemble des courbes angles/tailles vs temps pour toutes
+    les tiges ainsi que la courbe moyenne
+    """
+    
 
-    if len(files_to_process) > 1:
-        #On regroupe les données dans un tableau pandas
-        #Test si on doit mapper les ids des tiges
-        if len(tige_id_mapper) == 0:
-            return None
-            #global_id=None
-            #legendtige = ["tige %i"%(i+1) for i in arange(0,len(base_tiges))]
+    if len(base_tiges) > 1:
+
+        # Creation du tableau Pandas pour stocquer les données
+        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps',
+                                         'taille', 'rayon', 'angle_0_360', 'sequence'])
+
+        # Récupérations des id des tiges dans le fichier h5
+        hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
+        tiges_names = h5store.get_tiges_names(hdf5file)
+        pictures_names = h5store.get_images_names(hdf5file)
+        scale_cmpix = h5store.get_pixelscale(hdf5file)
+        
+        # Récupère le temps
+        if get_photo_datetime.get() and dtphoto != []:
+            tps = dtphoto
         else:
-            legendtige=["tige %s"%str(tige_id_mapper[i]) for i in tige_id_mapper]
-            global_id=[tige_id_mapper]
+            tps = arange(len(pictures_names))
+            
+        # Boucle sur les tiges
+        for i in range(len(base_tiges)):
 
-        #Check if I need to change image path to local path
-        try:
-            Image.open(files_to_process[img_num])
-            change_path = lambda pname: pname['imgname']
-        except:
-            change_path = lambda pname: base_dir_path+pname['imgname'].split('/')[-1]
+            hdfid = hdf_tiges_id[i]
+            tige_x, tige_y, tige_taille, tige_angle, tige_zone, _ = load_postprocessed_data(hdf5file, hdfid)
+            tige_R = tiges_data.diam[i]/2.0
+            tname = tiges_names[i]
+                
+            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_angle,
+                                     'temps': tps, 'taille': tige_taille,
+                                     'rayon': tige_R.mean(1),
+                                     'angle_0_360': convert_angle(tige_angle),
+                                     'sequence': 0})
 
-        dataframe = extract_Angle_Length( traitement_file, None, global_tige_id=global_id,
-                                         image_path_mod=[change_path], get_time_from_photos=get_photo_datetime.get() )
+            data_out = data_out.append(data_tmp, ignore_index=True)
 
 
+        # La figure
+        legendtige=["tige %s"%str(i) for i in tiges_names]
         fig = mpl.figure(u'Série temporelles avec moyenne',figsize=(10,5))
         G = mpl.GridSpec(2,4)
         ax1 = mpl.subplot(G[0,:3])
@@ -2228,17 +2282,20 @@ def plot_moyenne():
             dataa = "angle"
 
 
-        plot_sequence(dataframe, tige_color=None, show_lims=False, ydata=dataa, tige_alpha=1)
+        plot_sequence(data_out, tige_color=tiges_colors, show_lims=False,
+                      ydata=dataa, tige_alpha=1.0)
         if not get_photo_datetime.get():
             mpl.xlabel("Number of images")
         mpl.grid()
 
         mpl.subplot(G[1,:3], sharex=ax1)
         yplot = 'taille'
-        if scale_cmpix != None:
-            dataframe['taille(cm)'] = dataframe['taille'] * scale_cmpix
+        if scale_cmpix is not None:
+            data_out['taille(cm)'] = data_out['taille'] * scale_cmpix
             yplot = 'taille(cm)'
-        plot_sequence(dataframe, tige_color=None, show_lims=False, ydata=yplot, tige_alpha=1)
+            
+        plot_sequence(data_out, tige_color=tiges_colors, show_lims=False,
+                      ydata=yplot, tige_alpha=1)
         ylims = mpl.ylim()
         mpl.ylim(ylims[0]-20, ylims[1]+20)
         if not get_photo_datetime.get():

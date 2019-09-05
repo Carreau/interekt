@@ -1411,8 +1411,8 @@ def convert_angle(angle):
     return angle % 360
 
 
-def plot_sequence(data, tige_color={1: "blue", 2: "green", 3: "red", 4: "cyan", 5: "orange", 6: "magenta", 7: "gray",
-                                    8: "black", 9: "sandybrown"}, show_lims=True, ydata='angle', tige_alpha=0.5):
+def plot_sequence(data, tige_color=None, show_lims=True,
+                  ydata='angle', tige_alpha=0.5):
     """
         Function to quickly plot sequence from pandas table
 
@@ -1423,18 +1423,24 @@ def plot_sequence(data, tige_color={1: "blue", 2: "green", 3: "red", 4: "cyan", 
     Ntige = data.tige.unique()
 
     # Automatic color
-    if tige_color == None:
+    if tige_color is None:
         tige_color = mpl.cm.Set1(linspace(0, 1, len(Ntige) + 1))
 
     for i, tige in enumerate(Ntige):
         for sec in Nsec:
+            # La couleur il faut enlever le alpha
+            tc = tige_color[i]
+                
             # Try except because number of tige may change for each sequence
             try:
-                data.query('sequence == %i and tige == %i' % (sec, tige)).plot('temps', ydata, ax=mpl.gca(),
-                                                                               color=tige_color[i], alpha=tige_alpha,
-                                                                               legend=False)
-            except:
-                pass
+                dataq = data.query('sequence == %i and tige == "%s"' % (sec, tige))
+                dataq.plot(x='temps', y=ydata, ax=mpl.gca(),
+                           color=[tc], alpha=tige_alpha, legend=False)
+                print(tige_color[i])
+            except Exception as e:
+                print("Impossible de tracer la tige %s" % tige)
+                print(e)
+                traceback.print_exc()
 
     # Plot the mean over
     ax = mpl.gca()
