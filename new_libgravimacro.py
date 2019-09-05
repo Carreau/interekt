@@ -1436,7 +1436,6 @@ def plot_sequence(data, tige_color=None, show_lims=True,
                 dataq = data.query('sequence == %i and tige == "%s"' % (sec, tige))
                 dataq.plot(x='temps', y=ydata, ax=mpl.gca(),
                            color=[tc], alpha=tige_alpha, legend=False)
-                print(tige_color[i])
             except Exception as e:
                 print("Impossible de tracer la tige %s" % tige)
                 print(e)
