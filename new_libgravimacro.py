@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 """
-Éditeur de Spyder
-
 Portagee de la detection de tige de Olivier (en matlab) vers python
 
 Regroupe les differentes fonctions pour le traitements des images de la manip

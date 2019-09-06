@@ -8,6 +8,7 @@ Petite interface graphique pour traiter les tiges ou les racines
 @author: hugo chauvet
 
 Change:
+06/09/2019: [Hugo] Fin de la première version compatible HDF5
 19/07/2019: [Felix] Ajout du calcul de gamma pour expérience sous clinostat, Hugo ajout de la fonction reset_globals_data
 04/05/2019: [Hugo] Correct bugs on export when tige_id_mapper was defined with string names for bases. Allow float in the slide to select sensitivity.
 24/09/2018: [Hugo] Remove test dectection (ne marche pas en Thread avec matplotlib!) + Correction bug pour traiter une seule image.
@@ -75,7 +76,7 @@ from ttk import Style, Button, Frame, Progressbar, Entry, Scale
 from threading import Thread
 import Queue
 
-__version__ = '19072019'
+__version__ = '06092019'
 
 ########################## GLOBAL DATA ########################################
 tiges_data = None
@@ -362,6 +363,7 @@ def load_hdf5_tiges(hdf5file):
     tiges_plot_object = [None]*Ntiges
     
     # Chargement du nom des tiges
+    display_mpl_message('Chargement des données en mémoire', ax, canvas)
     tiges_names = h5store.get_tiges_names(hdf5file)
     base_tiges = h5store.get_tiges_bases(hdf5file)
     #Recharge la colormap pour les tiges ouvertes
@@ -693,7 +695,12 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
         #Plot des bases de tiges
         image_scale = 1/float(scalefactors[0])
         plot_basetiges(ratio=image_scale)
-        tige_plot_decimation = 100 #On decime le nombre de points sur les tiges pour augmenter la vitesse d'affichage
+
+        if image_resolution > 0:
+            tige_plot_decimation = 100 #On decime le nombre de points sur les tiges pour augmenter la vitesse d'affichage
+        else:
+            tige_plot_decimation = 10 # Quand on est en fullresolution on decime moins les tiges
+            
         if tiges_data is not None:
             #Plot des tiges traitée
             for ti, tige_xyplot in enumerate(tiges_plot_object):
@@ -789,12 +796,12 @@ def _supr_all_tiges():
 def set_tiges_colormap():
     global tiges_colors
     #Fonction pour construire le vecteur des couleurs pour les tiges
-    if len(base_tiges) > 15:
+    if len(base_tiges) > 20:
         s = len(base_tiges)+1
     else:
-        s = 15
+        s = 20
         
-    tiges_colors = mpl.cm.Set1(linspace(0,1,s))
+    tiges_colors = mpl.cm.tab20(linspace(0,1,s))
 
 def plot_basetiges(force_redraw=False, ratio=1):
     """

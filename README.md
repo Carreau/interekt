@@ -9,6 +9,10 @@ This an early public release of the code, a documentation is in preparation.
 ![Screenshot](https://github.com/hchauvet/RootStemExtractor/raw/master/img/Screenshot1.png "screenshot")
 
 # ChangeLog
+* version 06092019:
+  Passage au format hdf5 pour stocker les données, nombreuses
+  amélioration et ajout de fonctions pour le phénotypage. 
+  
 * Version 24092018:
   Remove test dectection (Bug with Thread and matplotlib!)
   Correct bug when only one image is loaded, now the processing could be launched.
@@ -32,7 +36,7 @@ Their are all part of the Anaconda python distribution
 * pandas
 * matplotlib
 * scikit-image 
-
+* h5py
 * opencv (optional, but increase processing speed)
 
 # Run
