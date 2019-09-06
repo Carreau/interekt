@@ -35,6 +35,7 @@ import matplotlib.pylab as mpl
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2TkAgg
 from matplotlib.collections import LineCollection
 from matplotlib.ticker import MultipleLocator
+from matplotlib.backend_bases import cursors
 
 from numpy import (array, linspace, arctan2, sqrt, sin, cos, pi,
                    timedelta64, nonzero, arange, hstack, diff,
@@ -364,7 +365,7 @@ def load_hdf5_tiges(hdf5file):
     set_tiges_colormap()
     
     #Traitement des données
-    print("Chargement des données du fichier h5 dans la mémoire")    
+    print(u"Chargement des données du fichier h5 dans la mémoire")    
     tiges_data = h5store.get_tigesmanager(hdf5file)
             
 def load_hdf5_file(hdf5file):
@@ -435,7 +436,7 @@ def _open_files():
         
         #base_dir_path = os.path.abspath(files[0]).replace(os.path.basename(files[0]),'')
         base_dir_path =  os.path.dirname(files[0])+'/'
-
+        base_dir_path = base_dir_path.encode(sys.getfilesystemencoding()) # ENCODING POUR LES NOMS de dossiers avec de l'utf8
         #Test si c'est un fichier de traitement ou des images qui sont chargées
 
         # Si c'est un fichier en pkl (ancienne version, il faut le convertir en hdf5)
@@ -492,6 +493,8 @@ def _open_files():
                     
             if process:
                 # Chargement des nom des images
+
+                # ENCODING DUMMY
                 files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files]
                 #print files_to_process, files
                 #f.encode(sys.getfilesystemencoding())
@@ -594,7 +597,6 @@ def display_mpl_message(message, axe, img_canvas, msg_color='red'):
 # tkinter qui met a jour la figure en fullresolution et de pouvoir
 # l'annuler si on changer l'image trop vite
 update_imgid = None
-
 def plot_image_fullres():
     """
     Affiche l'image en pleine résolution. Cette fonction est lancé par
@@ -612,7 +614,7 @@ def plot_image_fullres():
 
 #global pour sauvegarde la résolution utilisée cela permet de faire
 #suivre les xlims ylims de la figure correctement
-used_scale = 1 
+used_scale = 1
 def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
     global cur_image, btige_plt, btige_text, img_object, text_object
     global update_imgid, used_scale
@@ -741,7 +743,7 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
             ax.set_ylim(oldylims)
 
     canvas.draw()
-    print('fin de mise a jour de la figure')
+    print(u'fin de mise à jour de la figure à la résolution %i' % image_resolution)
 
     # Mise a jour de la memoire de la résolution utilisée
     if img_num is not None:
@@ -772,7 +774,7 @@ def _supr_all_tiges():
     tiges_ids_hdf = h5store.get_tiges_indices(hdf5file)
 
     for idt in tiges_ids_hdf:
-        h5store.delete_tige(idt)
+        h5store.delete_tige(hdf5file, idt)
 
     # Recharge les données depuis le fichier hdf
     load_hdf5_tiges(hdf5file)
@@ -3010,6 +3012,7 @@ if __name__ == '__main__':
 
     #On affiche la première image
     plot_image(cur_image)
+    canvas._tkcanvas.config(cursor='cross')
     
     def on_key_event(event):
         print(u'you pressed %s'%event.key)
@@ -3028,7 +3031,7 @@ if __name__ == '__main__':
             if cur_image > 1:
                 plot_image(cur_image - 1, keep_zoom=True)
 
-        if event.key == 'echap':
+        if event.key == 'escape':
             #Cancel add_tige
             if add_tige:
                 add_tige = False
@@ -3036,7 +3039,7 @@ if __name__ == '__main__':
                     nbclick = 0
                     base_tiges.pop(-1)
 
-                plot_image(cur_image)
+                plot_image(cur_image, keep_zoom=True)
                 change_button_state()
 
     def onClick(event):
@@ -3053,9 +3056,8 @@ if __name__ == '__main__':
             if add_tige:
                 xy = (event.xdata,event.ydata)
                 if xy[0] != None and xy[1] != None:
-                    scalefactors = h5store.get_image_scale(hdf5file,
-                                                           resolution=1)
-                    scale = scalefactors[0]
+                    # On récupère la résolution de l'image affiché
+                    scale = used_scale
                     xyscale = [c*scale for c in xy]
                     if nbclick == 0:
                         base_tiges.append([xyscale])
@@ -3177,10 +3179,31 @@ if __name__ == '__main__':
                     popup(int(tige_id))
 
 
+    def onmousemove(evt):
+        """
+        Fonction déclancher à chaque mouvement de la souris dans le
+        canvas matplotlib
+        """
+        # print(toolbar._active)
+        if toolbar._active == 'PAN':
+            canvas._tkcanvas.config(cursor='hand2')
+
+        if toolbar._active == 'ZOOM':
+            canvas._tkcanvas.config(cursor='sizing')
+
+        if toolbar._active is None:
+            if add_tige:
+                canvas._tkcanvas.config(cursor='crosshair')
+            else:
+                canvas._tkcanvas.config(cursor='arrow')
+        #print(cursors.POINTER)
+        
+    # Connxion de fonctions retours au canvas matplotlib
     cidkey = canvas.mpl_connect('key_press_event', on_key_event)
     canvas.mpl_connect('button_press_event', onClick)
     canvas.mpl_connect('pick_event', onPick)
-
+    canvas.mpl_connect("motion_notify_event", onmousemove)
+    
     def onclose():
         root.destroy()
         mpl.close('all')

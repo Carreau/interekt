@@ -883,9 +883,9 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto",
     if isinstance(file_names, list):
         imgs = file_names
         use_h5 = False
-    elif isinstance(file_names, str):
+    elif isinstance(file_names, str) or isinstance(file_names, unicode):
         if 'h5' in os.path.splitext(file_names)[-1]:
-            print("Images obtenues à partir du fichier h5 %s" % file_names)
+            print(u"Images obtenues à partir du fichier h5 %s" % file_names)
             imgs = arange(0, h5store.get_number_of_images(file_names))
             use_h5 = True
         else:
@@ -1215,9 +1215,9 @@ def get_tiges_lines(xc, yc):
     lines = [None] * Ntige
     # boucle sur les tiges
     for i in xrange(Ntige):
+        """
         linest = []
         # boucle sur le temps
-        """
         for t in xrange(Ntime):
             linest += [zip(xc[i, t], yc[i, t])]
         lines[i] = linest
