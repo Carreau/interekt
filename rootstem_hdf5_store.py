@@ -146,7 +146,7 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
 
         if selected_resolutions is None:
             selected_resolutions = range(len(pyramid))
-            
+
         for i in selected_resolutions:
             p = pyramid[i]
             # print("Enregistrement de la résolution %ix%i" % p)
@@ -195,7 +195,7 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
             if '/resolutions' in f:
                 del f['/resolutions']
 
-            all_res = np.array(pyramid)
+            all_res = np.array([pyramid[i] for i in selected_resolutions])
             f.create_dataset('/resolutions', all_res.shape,
                              all_res.dtype,
                              data=all_res)
@@ -207,7 +207,7 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
             for i in range(max_pyramid_layers):
                 tmp_scalefact += [((i+1)*downscale_factor, (i+1)*downscale_factor)]
 
-            tmp_scalefact = np.array(tmp_scalefact)
+            tmp_scalefact = np.array([tmp_scalefact[i] for i in selected_resolutions])
             f.create_dataset('/scalefactors', tmp_scalefact.shape,
                              tmp_scalefact.dtype,
                              data=tmp_scalefact)
@@ -758,6 +758,7 @@ def get_tigesmanager(hdf5file):
                 print('Pas de données pour les tiges')
                 output = None
             else:
+                print(u'Création du tableau des tiges en mémoire')
                 output = TigesManager(len(tiges_ids), Nimg, Sshape)
 
                 #Ajout des données

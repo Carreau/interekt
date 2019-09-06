@@ -1170,7 +1170,8 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
                     di = round(1.5 * N)
                     measure_zonet += [(-(N + di), -N)]
                     # x0,y0 = tiges.xc[itige[i],t,~tiges.xc[itige[i],t].mask][0], tiges.yc[itige[i],t,~tiges.yc[itige[i],t].mask][0]
-                    linest += [zip(xt, yt)]
+                    #Ancienne version
+                    #linest += [zip(xt, yt)]
 
                     # thetab[ i, t ] = ma.mean(theta[-(N+di):-N])
                     # Reference 0 quand tige est verticale
@@ -1186,7 +1187,9 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
                     print(u"La tige %i sur image %i a merdée" % (itige[i], t))
                 measure_zonet += [(0, 0)] # sinon on a des inconsistance de taille 
 
-        lines[i] = linest
+        #lines[i] = linest
+        #version plus rapide
+        lines[i] = ma.dstack((allx[i], ally[i]))
         measure_zone += [measure_zonet]
 
     if return_estimation_zone:
@@ -1214,9 +1217,13 @@ def get_tiges_lines(xc, yc):
     for i in xrange(Ntige):
         linest = []
         # boucle sur le temps
+        """
         for t in xrange(Ntime):
             linest += [zip(xc[i, t], yc[i, t])]
         lines[i] = linest
+        """
+        # Version plus rapide
+        lines[i] = ma.dstack((xc[i], yc[i]))
         
     return lines
 

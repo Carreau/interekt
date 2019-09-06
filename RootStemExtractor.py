@@ -53,7 +53,7 @@ from matplotlib.backend_bases import key_press_handler
 from matplotlib.widgets import RectangleSelector
 from new_libgravimacro import (save_results, load_results,
                                traite_tiges2, traite_tige2,
-                               extract_Angle_Length, plot_sequence,
+                               plot_sequence,
                                convert_angle, get_photo_time, Image,
                                compute_pattern_motion, ProcessImages,
                                get_tiges_lines)
@@ -181,7 +181,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
     
     base_dir_path =  os.path.dirname(pklfile)+'/'
     
-    display_mpl_message('Ancien format de données: CONVERSION (rootstem_data.pkl -> rootstem_data.h5)',
+    display_mpl_message('Ancien format de données: CONVERSION (rootstem_data.pkl -> rootstem_data.h5)\nChargement des résultats',
                         ax, canvas)
 
     # On charge le fichier pkl
@@ -318,7 +318,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
         # Cas un peu particulier de B_data qui contient des clefs
         # avec des '/' ce qui fait des sous dossier dans le
         # fichier h5, il faut donc les changer
-        if 'B_data' in posprocess_data:
+        if 'B_data' in postprocess_data:
             if 'Lc (fit Log(A/A0))' in postprocess_data['B_data']:
                 try:
                     postprocess_data['B_data']['Lc (fit Log(A over A0))'] = postprocess_data['B_data'].pop('Lc (fit Log(A/A0))')
@@ -443,16 +443,25 @@ def _open_files():
 
             output_hdf5_file = base_dir_path + 'rootstem_data.h5'
             hdf5file = output_hdf5_file
-            
-            # TODO Tester si le fichier existe, si oui, il faut le
-            # supprimer sinon il y a une petite fuite de
-            # mémoire... bug dans h5py delete
 
-            # On lance la conversion
-            convert_pkl_to_hdf(files[0], output_hdf5_file)
+            # A t on déjà un fichier h5
+            process = True
+            if os.path.exists(hdf5file):
+                # On demande si on vuet continuer en supprimant le fichier 
+                resp = tkMessageBox.askokcancel('Un fichier de traitement rootstem_data.h5 existe',
+                                                "Le fichier rootstem_data.h5 existe déjà voulez vous continuer?\nCela supprimera le fichier rootstem_data.h5 existant")
+                
+                if resp:
+                    os.unlink(hdf5file)
+                else:
+                    process = False
+
+            if process:
+                # On lance la conversion
+                convert_pkl_to_hdf(files[0], output_hdf5_file)
             
-            # On charge le fichier créé
-            load_hdf5_file(hdf5file)
+                # On charge le fichier créé
+                load_hdf5_file(hdf5file)
 
         elif '.h5' in files[0]:
 
@@ -584,7 +593,8 @@ def display_mpl_message(message, axe, img_canvas, msg_color='red'):
 # la variable global update_imgid permets de stoquer le after de
 # tkinter qui met a jour la figure en fullresolution et de pouvoir
 # l'annuler si on changer l'image trop vite
-update_imgid = None 
+update_imgid = None
+
 def plot_image_fullres():
     """
     Affiche l'image en pleine résolution. Cette fonction est lancé par
@@ -595,20 +605,17 @@ def plot_image_fullres():
 
     # On charge l'image en petite résolution
     if cur_image is not None:
-        imtmp = h5store.open_hdf5_image(hdf5file, cur_image, resolution=0)
-
-        # On charge l'image dans matplotlib
-        img_object.set_data(imtmp)
-
-        # On force la mise a jour du canvas
-        canvas.draw()
-
+        plot_image(cur_image, keep_zoom=True, image_resolution=0)
+        
     # Remet l'id pour tk after a None
     update_imgid = None
 
-def plot_image(img_num, keep_zoom=False, force_clear=False):
+#global pour sauvegarde la résolution utilisée cela permet de faire
+#suivre les xlims ylims de la figure correctement
+used_scale = 1 
+def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
     global cur_image, btige_plt, btige_text, img_object, text_object
-    global update_imgid
+    global update_imgid, used_scale
 
     # Doit on annuler la mise a jour de l'image fullresolution
     if update_imgid is not None:
@@ -626,10 +633,10 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
     # Doit on tout nétoyer
     if force_clear:
         ax.clear()
-
-    #Reset btige
-    btige_plt = [None] * len(base_tiges)
-    btige_text = [None] * len(base_tiges)
+        
+        #Reset btige
+        btige_plt = [None] * len(base_tiges)
+        btige_text = [None] * len(base_tiges)
         
     if img_num is None:
         ax.axis('off')
@@ -646,8 +653,10 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
 
         # On charge l'image en petite résolution
         imtmp = h5store.open_hdf5_image(hdf5file, img_num,
-                                        resolution=1)
-        
+                                        resolution=image_resolution)
+
+        scalefactors = h5store.get_image_scale(hdf5file,
+                                               resolution=image_resolution)        
         # Changer le titre de la fenetre principal pour afficher la photo
         try:
             root.wm_title("RootStemExtractor | %s" % (h5store.get_images_names(hdf5file,
@@ -672,11 +681,11 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
         else:
             #print shape(imtmp)
             img_object.set_data(imtmp)
+            # Mise a jour de l'extent de l'imshow
+            img_object.set_extent((0, imtmp.shape[1], imtmp.shape[0], 0))
 
         #Plot des bases de tiges
-        scalefactors = h5store.get_image_scale(hdf5file,
-                                               resolution=2)
-        image_scale = 1/scalefactors[0]
+        image_scale = 1/float(scalefactors[0])
         plot_basetiges(ratio=image_scale)
         tige_plot_decimation = 100 #On decime le nombre de points sur les tiges pour augmenter la vitesse d'affichage
         if tiges_data is not None:
@@ -704,8 +713,8 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
                     # Mise a jour des graphiques
                     else:
                         try:
-                            tiges_plot_object[ti].set_data(tiges_data.xc[ti,int(img_num),::int(scalefactors[0])].T*image_scale,
-                                                           tiges_data.yc[ti,int(img_num),::int(scalefactors[0])].T*image_scale)
+                            tiges_plot_object[ti].set_data(tiges_data.xc[ti,int(img_num),::tige_plot_decimation].T*image_scale,
+                                                           tiges_data.yc[ti,int(img_num),::tige_plot_decimation].T*image_scale)
                         except Exception as e:
                             print(u'Erreur de mise à jour des données pour la tige %s en position %i du gui'%(tiges_names[ti], ti))
                             print(e)
@@ -714,15 +723,33 @@ def plot_image(img_num, keep_zoom=False, force_clear=False):
     
 
         if keep_zoom:
+            #print(oldxlims, oldylims)
+            # Ici on gère si c'est un grandissement
+            if used_scale > scalefactors[0]:
+                oldxlims = [l*used_scale for l in oldxlims]
+                oldylims = [l*used_scale for l in oldylims]
+
+            # Quand c'est un rétrécissement
+            if used_scale < scalefactors[0]:
+                oldxlims = [l/float(scalefactors[0]) for l in oldxlims]
+                oldylims = [l/float(scalefactors[0]) for l in oldylims]
+            
+            #print(used_scale, scalefactors[0])
+            #print(oldxlims, oldylims)
+            
             ax.set_xlim(oldxlims)
             ax.set_ylim(oldylims)
 
     canvas.draw()
     print('fin de mise a jour de la figure')
 
-    # On lance un after si pas de changement d'image
+    # Mise a jour de la memoire de la résolution utilisée
     if img_num is not None:
-        update_imgid = root.after(300, plot_image_fullres)
+        used_scale = scalefactors[0]
+    # On lance un after si pas de changement d'image et que la
+    # résolution est une résolution plus faible que l'image originale
+    if img_num is not None and image_resolution > 0:
+        update_imgid = root.after(350, plot_image_fullres)
     
 ########################### GESTION GRAPHIQUE DES TIGES #######################
 def _addtige():
@@ -1369,7 +1396,7 @@ def load_postprocessed_data(hdf5file, hdf_tige_id):
                                                    hdf_tige_id).tolist()
 
     print("Chargement fini!")
-    
+
     # Masque les données invalide qui ont une valeur de -30000
     badval = -30000
     tige_x = ma.masked_equal(tige_x, badval)
@@ -1380,8 +1407,12 @@ def load_postprocessed_data(hdf5file, hdf_tige_id):
     # Creation d'une liste de la ligne du centre de la tige compatible
     # avec matplotlib LineCollection pour afficher le squelette de la
     # tige au cours du temps
-    tige_lines = [zip(tige_x[t], tige_y[t]) for t in range(len(tige_x))]
+    # Version très lente l'ancienne version
+    # tige_lines = [zip(tige_x[t], tige_y[t]) for t in range(len(tige_x))]
 
+    # Version beaucoup plus rapide
+    tige_lines = ma.dstack((tige_x, tige_y))
+    
     return tige_x, tige_y, tige_taille, tige_angle, tige_measure_zone, tige_lines
 
 ###############################################################################
@@ -2256,6 +2287,7 @@ def plot_moyenne():
             tps = arange(len(pictures_names))
             
         # Boucle sur les tiges
+        data_tmp = [None] * len(base_tiges)
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
@@ -2263,13 +2295,13 @@ def plot_moyenne():
             tige_R = tiges_data.diam[i]/2.0
             tname = tiges_names[i]
                 
-            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_angle,
+            data_tmp[i] = pd.DataFrame({'tige': tname, 'angle': tige_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
                                      'angle_0_360': convert_angle(tige_angle),
                                      'sequence': 0})
 
-            data_out = data_out.append(data_tmp, ignore_index=True)
+        data_out = pd.concat(data_tmp, ignore_index=True)
 
 
         # La figure
@@ -2970,13 +3002,15 @@ if __name__ == '__main__':
     canvas.show()
     #canvas.get_tk_widget().pack(side=Tk.BOTTOM, fill=Tk.BOTH, expand=1)
     canvas.get_tk_widget().grid(row=1, columnspan=2, sticky=Tk.W+Tk.E+Tk.N+Tk.S)
-    plot_image(cur_image)
     tbar_frame = Tk.Frame(root)
     tbar_frame.grid(row=0, column=1, sticky="ew")
-    toolbar = NavigationToolbar2TkAgg( canvas, tbar_frame )
+    toolbar = NavigationToolbar2TkAgg(canvas, tbar_frame)
     toolbar.update()
     #canvas._tkcanvas.pack(side=Tk.BOTTOM, fill=Tk.BOTH, expand=1)
 
+    #On affiche la première image
+    plot_image(cur_image)
+    
     def on_key_event(event):
         print(u'you pressed %s'%event.key)
         key_press_handler(event, canvas, toolbar)
@@ -3020,7 +3054,7 @@ if __name__ == '__main__':
                 xy = (event.xdata,event.ydata)
                 if xy[0] != None and xy[1] != None:
                     scalefactors = h5store.get_image_scale(hdf5file,
-                                               resolution=2)
+                                                           resolution=1)
                     scale = scalefactors[0]
                     xyscale = [c*scale for c in xy]
                     if nbclick == 0:
