@@ -92,6 +92,7 @@ nbclick = 0
 base_tiges = []
 btige_plt = []
 btige_text = []
+btige_arrow = []
 tiges_colors = None
 dtphoto = []
 thread_process = None  # To store the thread that run image processing
@@ -109,13 +110,14 @@ tiges_names = [] #Contient un nom pour les tiges
 
 def reset_graph_data():
     global img_object, text_object, tiges_plot_object, End_point_plot
-    global btige_plt, btige_text, tiges_colors
+    global btige_plt, btige_text, tiges_colors, btige_arrow
 
     img_object = None
     text_object = None
     tiges_plot_object = []
     btige_plt = []
     btige_text = []
+    btige_arrow = []
     End_point_plot = {}
 
     
@@ -128,7 +130,7 @@ def reset_globals_data():
     print("Remise à zéro des données")
     
     global data_out, text_object, tige_plot_object, base_pts_out, base_dir_path
-    global cur_image, cur_tige, toptige, add_tige
+    global cur_image, cur_tige, toptige, add_tige, btige_arrow
     global nbclick, base_tiges, btige_plt, btige_text, tiges_colors
     global dtphoto, local_photo_path, thread_process, infos_traitement
     global old_step, add_dist_draw, dist_measure_pts, pixel_distance
@@ -151,6 +153,7 @@ def reset_globals_data():
     base_tiges = []
     btige_plt = []
     btige_text = []
+    btige_arrow = []
     tiges_colors = None
     dtphoto = []
     local_photo_path = False  # If true the photo path is removed
@@ -639,6 +642,7 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
         #Reset btige
         btige_plt = [None] * len(base_tiges)
         btige_text = [None] * len(base_tiges)
+
         
     if img_num is None:
         ax.axis('off')
@@ -785,7 +789,12 @@ def _supr_all_tiges():
 def set_tiges_colormap():
     global tiges_colors
     #Fonction pour construire le vecteur des couleurs pour les tiges
-    tiges_colors = mpl.cm.Set1(linspace(0,1,len(base_tiges)+1))
+    if len(base_tiges) > 15:
+        s = len(base_tiges)+1
+    else:
+        s = 15
+        
+    tiges_colors = mpl.cm.Set1(linspace(0,1,s))
 
 def plot_basetiges(force_redraw=False, ratio=1):
     """
@@ -797,13 +806,24 @@ def plot_basetiges(force_redraw=False, ratio=1):
            (permet de tracer avec des images dont la résolution a été
            diminuée)
     """
-    global btige_plt, btige_text
+    global btige_plt, btige_text, btige_arrow
 
     print('plot base tige')
     
     oldxlim = ax.get_xlim()
     oldylim = ax.get_ylim()
     to_remove = []
+
+    # On efface les arrow des tiges
+    for a in btige_arrow:
+        try:
+            a.remove()
+        except Exception as e:
+            print(u'Erreur lors de la suppression de la flèche de la base')
+            print(e)
+    # Reinitialise la list des fleches
+    btige_arrow = []
+    
     for i in range(len(base_tiges)):
         #print('Ajout de la base %i' %i)
         #check tige name
@@ -825,18 +845,19 @@ def plot_basetiges(force_redraw=False, ratio=1):
                 btige_plt[i], = ax.plot([base[0][0]*ratio,base[1][0]*ratio],
                                         [base[0][1]*ratio,base[1][1]*ratio],
                                         symb, label='base_%i'%i, lw=1.1, picker=5)
-                #Dessin de la normale
-                theta = arctan2(base[1][1]-base[0][1], base[1][0]-base[0][0])
-                L = 0.25 * sqrt((base[1][1]-base[0][1])**2 + (base[1][0]-base[0][0])**2) * ratio #Taille en pixel de la normale
-                xc = 0.5*(base[1][0]+base[0][0])*ratio
-                yc = 0.5*(base[1][1]+base[0][1])*ratio
-                xn = L * cos(theta-pi/2.)
-                yn = L * sin(theta-pi/2.)
-                ax.arrow(xc, yc, xn, yn, color=symb[0], length_includes_head=True, head_width=2)
             else:
                 btige_plt[i].set_data([base[0][0]*ratio,base[1][0]*ratio],
                                       [base[0][1]*ratio,base[1][1]*ratio])
 
+            #Dessin de la normale
+            theta = arctan2(base[1][1]-base[0][1], base[1][0]-base[0][0])
+            L = 0.25 * sqrt((base[1][1]-base[0][1])**2 + (base[1][0]-base[0][0])**2) * ratio #Taille en pixel de la normale
+            xc = 0.5*(base[1][0]+base[0][0])*ratio
+            yc = 0.5*(base[1][1]+base[0][1])*ratio
+            xn = L * cos(theta-pi/2.)
+            yn = L * sin(theta-pi/2.)
+            ar = ax.arrow(xc, yc, xn, yn, color=symb[0], length_includes_head=True, head_width=2)
+            btige_arrow += [ar]
 
             if btige_text[i] is None:
                 btige_text[i] = ax.text(base[0][0]*ratio, base[0][1]*ratio, '%s'%str(tname), color='r')
