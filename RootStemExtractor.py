@@ -763,7 +763,7 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
     # résolution est une résolution plus faible que l'image originale
     if img_num is not None and image_resolution > 0:
         update_imgid = root.after(350, plot_image_fullres)
-    
+
 ########################### GESTION GRAPHIQUE DES TIGES #######################
 def _addtige():
     """
@@ -800,7 +800,7 @@ def set_tiges_colormap():
         s = len(base_tiges)+1
     else:
         s = 20
-        
+
     try:
         tiges_colors = mpl.cm.tab20(linspace(0, 1, s))
     except Exception as e:
@@ -820,7 +820,7 @@ def plot_basetiges(force_redraw=False, ratio=1):
     global btige_plt, btige_text, btige_arrow
 
     print('plot base tige')
-    
+
     oldxlim = ax.get_xlim()
     oldylim = ax.get_ylim()
     to_remove = []
@@ -834,7 +834,7 @@ def plot_basetiges(force_redraw=False, ratio=1):
             print(e)
     # Reinitialise la list des fleches
     btige_arrow = []
-    
+
     for i in range(len(base_tiges)):
         #print('Ajout de la base %i' %i)
         #check tige name
@@ -880,7 +880,114 @@ def plot_basetiges(force_redraw=False, ratio=1):
         ax.set_xlim(oldxlim)
         ax.set_ylim(oldylim)
 
-        
+
+    if force_redraw:
+        canvas.draw()
+
+###############################################################################
+
+############### GESTION GRAPHIQUE DES MARQUES LAGRANGIENNES ###################
+def _addmark():
+    """
+    Fonction pour activer l'ajout d'une marque sur une tige avec le gui (voir la
+    gestion des clics plus bas).
+    """
+    global add_mark, nbclick, mark_plt, mark_text
+    add_mark = True
+    nbclick = 0
+    change_button_state()
+
+
+def _supr_all_marks():
+    """
+    Supression de toutes les marques dans le fichier hdf5
+    """
+    reset_graph_data()
+
+    marks_ids_hdf = h5store.get_marks_indices(hdf5file)
+
+    for idt in marks_ids_hdf:
+        h5store.delete_mark(hdf5file, idt)
+
+    # Recharge les données depuis le fichier hdf
+    load_hdf5_tiges(hdf5file)
+    #Replot the current image
+    plot_image(cur_image, force_clear=True)
+    change_button_state()
+
+def plot_marks(force_redraw=False, ratio=1):
+    """
+    Trace les marques lagrangiennes sur le graphique.
+
+    force_redraw: Si True, On force matplotlib a retracer la figure 
+    ratio: avec quelle ratio d'image doit on dessiner les tiges
+           (permet de tracer avec des images dont la résolution a été
+           diminuée)
+    """
+    global btige_plt, btige_text, btige_arrow
+
+    print('plot Lagrangian marks')
+
+    oldxlim = ax.get_xlim()
+    oldylim = ax.get_ylim()
+    to_remove = []
+
+    # On efface les arrow des tiges
+    for a in btige_arrow:
+        try:
+            a.remove()
+        except Exception as e:
+            print(u'Erreur lors de la suppression de la flèche de la base')
+            print(e)
+    # Reinitialise la list des fleches
+    btige_arrow = []
+
+    for i in range(len(base_tiges)):
+        #print('Ajout de la base %i' %i)
+        #check tige name
+        try:
+            tname = tiges_names[i]
+            base = base_tiges[i]
+        except:
+            print('No base data for %i'%i)
+            base = []
+
+        if len(base) > 1:
+            if base[0][0] < base[1][0]:
+                #Vers le haut
+                symb='r-'
+            else:
+                symb='m-'
+
+            if btige_plt[i] is None:
+                btige_plt[i], = ax.plot([base[0][0]*ratio,base[1][0]*ratio],
+                                        [base[0][1]*ratio,base[1][1]*ratio],
+                                        symb, label='base_%i'%i, lw=1.1, picker=5)
+            else:
+                btige_plt[i].set_data([base[0][0]*ratio,base[1][0]*ratio],
+                                      [base[0][1]*ratio,base[1][1]*ratio])
+
+            #Dessin de la normale
+            theta = arctan2(base[1][1]-base[0][1], base[1][0]-base[0][0])
+            L = 0.25 * sqrt((base[1][1]-base[0][1])**2 + (base[1][0]-base[0][0])**2) * ratio #Taille en pixel de la normale
+            xc = 0.5*(base[1][0]+base[0][0])*ratio
+            yc = 0.5*(base[1][1]+base[0][1])*ratio
+            xn = L * cos(theta-pi/2.)
+            yn = L * sin(theta-pi/2.)
+            ar = ax.arrow(xc, yc, xn, yn, color=symb[0], length_includes_head=True, head_width=2)
+            btige_arrow += [ar]
+
+            if btige_text[i] is None:
+                btige_text[i] = ax.text(base[0][0]*ratio, base[0][1]*ratio, '%s'%str(tname), color='r')
+            else:
+                btige_text[i].set_text('%s'%str(tname))
+                btige_text[i].set_x(base[0][0]*ratio)
+                btige_text[i].set_y(base[0][1]*ratio)
+
+        ax.set_xlim(oldxlim)
+        ax.set_ylim(oldylim)
+
+
     if force_redraw:
         canvas.draw()
 
@@ -3456,6 +3563,8 @@ if __name__ == '__main__':
     button_listimages = Button(master=buttonFrame, text="Liste d'images", command=show_image_list, state=Tk.DISABLED)
     button_addtige = Button(master=buttonFrame, text='Ajouter une base', command=_addtige, state=Tk.DISABLED)
     button_supr_all_tige = Button(master=buttonFrame, text='Supprimer les bases', command=_supr_all_tiges, state=Tk.DISABLED)
+    button_addmark = Button(master=buttonFrame, text='Ajouter une marque',
+                            command=_addmark, state=Tk.DISABLED)
     button_ouvrir = Button(master=buttonFrame, text='Ouvrir', command=_open_files)
     prog_bar = Progressbar(master=root, mode='determinate')
     #Ajout d'un bouton export to csv
@@ -3536,24 +3645,24 @@ if __name__ == '__main__':
         if event.button == 1:
             #Manage how to add a tige
             if add_tige:
-                xy = (event.xdata,event.ydata)
-                if xy[0] != None and xy[1] != None:
+                x, y = event.xdata,event.ydata
+                if x != None and y != None:
                     # On récupère la résolution de l'image affiché
                     scale = used_scale
-                    xyscale = [c*scale for c in xy]
+                    xyscale = [x*scale, y*scale]
                     if nbclick == 0:
                         base_tiges.append([xyscale])
                         nbclick += 1
-                        ax.plot(xy[0],xy[1],'r+')
+                        ax.plot(x, y, 'r+')
                         canvas.draw()
                     else:
                         base_tiges[-1].append(xyscale)
                         nbclick = 0
                         add_tige = False
 
-                        # Creation de la tige dans le fichier hdf5 On
-                        # cree un id qui est plus grand que l'id max
-                        # qui se trouve deja dans le fichier hdf5
+                        # Création de la tige dans le fichier hdf5.
+                        # On crée un id qui est plus grand que l'id max
+                        # qui se trouve déjà dans le fichier hdf5.
                         tiges_ids = h5store.get_tiges_indices(hdf5file)
                         print('ids dans le fichier hdf5' + str(tiges_ids))
                         if tiges_ids == []:
