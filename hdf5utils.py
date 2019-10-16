@@ -149,45 +149,44 @@ def dicttoh5(treedict, hdf5file, h5path='/', mode="w",
         for key in treedict:
             if isinstance(treedict[key], dict) and len(treedict[key]):
                 # non-empty group: recurse
-                dicttoh5(treedict[key], h5f, h5path + key,
+                dicttoh5(treedict[key], h5f, h5path + str(key),
                          overwrite_data=overwrite_data,
                          create_dataset_args=create_dataset_args)
 
             elif treedict[key] is None or (isinstance(treedict[key], dict) and not len(treedict[key])):
-                if (h5path + key) in h5f:
+                if (h5path + str(key)) in h5f:
                     if overwrite_data is True:
-                        del h5f[h5path + key]
+                        del h5f[h5path + str(key)]
                     else:
                         logger.warning('key (%s) already exists. '
-                                       'Not overwriting.' % (h5path + key))
+                                       'Not overwriting.' % (h5path + str(key)))
                         continue
                 # Create empty group
-                h5f.create_group(h5path + key)
+                h5f.create_group(h5path + str(key))
 
             else:
                 ds = _prepare_hdf5_dataset(treedict[key])
                 # can't apply filters on scalars (datasets with shape == () )
                 if ds.shape == () or create_dataset_args is None:
-                    if h5path + key in h5f:
+                    if h5path + str(key) in h5f:
                         if overwrite_data is True:
-                            del h5f[h5path + key]
+                            del h5f[h5path + str(key)]
                         else:
                             logger.warning('key (%s) already exists. '
-                                           'Not overwriting.' % (h5path + key))
+                                           'Not overwriting.' % (h5path + str(key)))
                             continue
 
-                    h5f.create_dataset(h5path + key,
-                                       data=ds)
+                    h5f.create_dataset(h5path + str(key), data=ds)
                 else:
-                    if h5path + key in h5f:
+                    if h5path + str(key) in h5f:
                         if overwrite_data is True:
-                            del h5f[h5path + key]
+                            del h5f[h5path + str(key)]
                         else:
                             logger.warning('key (%s) already exists. '
-                                           'Not overwriting.' % (h5path + key))
+                                           'Not overwriting.' % (h5path + str(key)))
                             continue
 
-                    h5f.create_dataset(h5path + key,
+                    h5f.create_dataset(h5path + str(key),
                                        data=ds,
                                        **create_dataset_args)
 
@@ -249,13 +248,13 @@ def h5todict(h5file, path="/", exclude_names=None):
             for key in h5f[path]:
                 if _name_contains_string_in_list(key, exclude_names):
                     continue
-                if isinstance(h5f[path + "/" + key], h5py.Group):
+                if isinstance(h5f[path + "/" + str(key)], h5py.Group):
                     ddict[key] = h5todict(h5f,
-                                          path + "/" + key,
+                                          path + "/" + str(key),
                                           exclude_names=exclude_names)
                 else:
                     # Convert HDF5 dataset to numpy array
-                    ddict[key] = h5f[path + "/" + key][...]
+                    ddict[key] = h5f[path + "/" + str(key)][...]
         else:
             if path in h5f:
                 ddict = h5f[path][...]

@@ -85,7 +85,7 @@ text_object = None
 tiges_plot_object = []
 base_pts_out = None
 base_dir_path = None
-cur_image=None
+cur_image = None
 cur_tige = None
 toptige = None
 add_tige = False
@@ -254,7 +254,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
             # charger Leur nom de variable est le même que la clef du
             # dico, on utilise la fonction eval pour créer la variable
             # Expl: scale_cmpix = datapkl['scale_cmpix']
-            for dname in ('scale_cmpix', 'B_data', 'Beta_data',
+            for dname in ('scale_cmpix', 'L_data', 'G_data', 'B_data', 'Beta_data',
                           'gamma_data', 'End_point_data', 'Tiges_seuil_offset'):
                 
                 if dname in datapkl:
@@ -277,7 +277,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
     # pour les enregistrer ensuite dans le fichier hdf5
     Traite_data(save_to_hdf5=True)
 
-    # Pour l'echelle de l'image
+    # Pour l'échelle de l'image
     scale_cmpix = None
     
     # Chargement des données du traitement dans le fichier hdf5
@@ -307,7 +307,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
 
         # On boucle sur les autres données du post-processing leur nom
         # est le même que le nom de la variable
-        for dname in ('B_data', 'Beta_data',
+        for dname in ('L_data', 'G_data', 'B_data', 'Beta_data',
                       'gamma_data', 'End_point_data', 'Tiges_seuil_offset'):
             try:
                 postprocess_data[dname] = eval('%s[%i]' % (dname, id_tige))
@@ -315,13 +315,13 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
                 print('No postprocessing data %s for tige %i' % (dname, id_tige))
                 print(e)
 
-            # On enregistre la valeur de l'echelle pour la sauvegarder
-            # dans la H5 une seul fois à la fin
+            # On enregistre la valeur de l'échelle pour la sauvegarder
+            # dans la H5 une seule fois à la fin
             if 'scale_cmpix' in postprocess_data:
                 scale_cmpix = postprocess_data['scale_cmpix']
 
         # Cas un peu particulier de B_data qui contient des clefs
-        # avec des '/' ce qui fait des sous dossier dans le
+        # avec des '/' ce qui fait des sous-dossiers dans le
         # fichier h5, il faut donc les changer
         if 'B_data' in postprocess_data:
             if 'Lc (fit Log(A/A0))' in postprocess_data['B_data']:
@@ -338,7 +338,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
                 
         h5store.save_tige_dict_to_hdf(hdf5file, id_tige, postprocess_data)
 
-    # Sauvegarde de l'echelle
+    # Sauvegarde de l'échelle
     h5store.save_pixelscale(hdf5file, scale_cmpix)
     
 def load_hdf5_tiges(hdf5file):
@@ -423,7 +423,7 @@ def _open_files():
     """
     global base_dir_path, data_out, imgs_out, base_tiges
     global btige_plt, btige_text, dtphoto, cidkey
-    global  hdf5file, tiges_data
+    global hdf5file, tiges_data
     
     reset_graph_data()
 
@@ -598,19 +598,19 @@ def display_mpl_message(message, axe, img_canvas, msg_color='red'):
             transform=axe.transAxes)
     img_canvas.draw()
 
-# la variable global update_imgid permets de stoquer le after de
+# La variable globale update_imgid permet de stocker le after de
 # tkinter qui met a jour la figure en fullresolution et de pouvoir
-# l'annuler si on changer l'image trop vite
+# l'annuler si on change l'image trop vite.
 update_imgid = None
 def plot_image_fullres():
     """
-    Affiche l'image en pleine résolution. Cette fonction est lancé par
-    la méthode after de tkinter pour amélioré la résolution de l'image
+    Affiche l'image en pleine résolution. Cette fonction est lancée par
+    la méthode after de tkinter pour améliorer la résolution de l'image
     quand on reste dessus.
     """
     global img_object, update_imgid
 
-    # On charge l'image en petite résolution
+    # On charge l'image en basse résolution
     if cur_image is not None:
         plot_image(cur_image, keep_zoom=True, image_resolution=0)
         
@@ -801,7 +801,11 @@ def set_tiges_colormap():
     else:
         s = 20
         
-    tiges_colors = mpl.cm.tab20(linspace(0,1,s))
+    try:
+        tiges_colors = mpl.cm.tab20(linspace(0, 1, s))
+    except Exception as e:
+        print(e, "Mets à jour Matplotlib !")
+        tiges_colors = mpl.cm.hsv(linspace(0, 1, s))
 
 def plot_basetiges(force_redraw=False, ratio=1):
     """
@@ -1575,8 +1579,8 @@ def show_tige_options():
     id_tige_hdf = get_hdf5_tigeid(hdf5file, cur_tige)
     seuil = h5store.get_postprocessing(hdf5file, 'Tiges_seuil_offset',
                                        id_tige_hdf)
-    
-    #Ajout d'une boite tk pour l'export
+
+    # Ajout d'une boite tk pour l'export
     toptige = Tk.Toplevel(master=root)
     toptige.title("Réglage des option pour la tige: tige%i du fichier hdf"%id_tige_hdf)
 
@@ -1608,98 +1612,292 @@ def show_tige_options():
     tigebutton_export.pack(side=Tk.BOTTOM)
 
 
-tktigeid = None
-def show_one_tige(tige_id=None):
-    global cur_tige, toptige, tktigeid, toptige
+Lgz = 0 # global variable for the length of the growth zone, L_gz
+def show_growth_length():
+    """Estimation interactive de la longueur de la zone de croissance, L_gz.
+    """
     global floatmenuisopen
     # Force la fermeture du menu popup dans tk
     floatmenuisopen = False
+
+    # Recup l'id de la tige dans le fichier h5
+    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
+
+    # Les données enregistrées dans L_data
+    L_data = h5store.get_postprocessing(hdf5file, 'L_data', hdf_tige_id)
+    # L'échelle si elle a été définie
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
     
-    def fit_beta(xdeb, xfin):
-        #Fonction pour fitter A(t), et L(t) pour calculer b =1/sin(a(t=0)) * Da/dt/Dl/dt * R
-        ideb = find(tps>=xdeb)[0]
-        ifin = find(tps>=xfin)[0]
+    if L_data is not None and 'num_img_fit' in L_data:
+        cur_tps = L_data['num_img_fit'] #Temps (ou photo) sur laquel on prend la forme finale
+    else:
+        cur_tps = -1
 
-        good_tps = tps[ideb:ifin]
-        good_A = A[ideb:ifin]
-        good_L = tige_taille[ideb:ifin]
+    def Curve_zone(ds_start, Arad, cur_tps):
+        s = cumsum(sqrt(sdx[cur_tps]**2 + sdy[cur_tps]**2))
 
-        #Need init time tige data
-        ti_xc, ti_yc = tiges_data.xc[cur_tige,0], tiges_data.yc[cur_tige,0] #raw tige xc,yc
-        dx, dy = diff(ti_xc,1), diff(-ti_yc,1)
-        Atotti = ma.arctan2( -dx, dy )
+        if scale_cmpix is not None:
+            s *= scale_cmpix
 
-        fitA = ma.polyfit(good_tps, good_A, 1)
-        fitL = ma.polyfit(good_tps, good_L, 1)
+        Atest = Arad[cur_tps]
 
-        xfit = linspace(xdeb, xfin)
-        plfitA.set_data(xfit, fitA[0]*xfit+fitA[1])
+        Sc = s[ds_start:] - s[ds_start]
 
-        if scale_cmpix is None:
-            plfitL.set_data(xfit, fitL[0]*xfit+fitL[1] )
+        AA0 = Arad[cur_tps, ds_start:] / Arad[cur_tps, ds_start]
+        #Prise en compte des données non masquées
+        Sc = Sc[~AA0.mask]
+        signal = ma.log(AA0[:len(Sc)])
+
+        return Sc, AA0, signal
+
+    def fit_As(Sc, signal, cur_tps):
+        global Lgz
+
+        min_func = lambda p, x, y: sum(sqrt((x*p[0] - y)**2))
+        min_func_exp = lambda p, x, y: sum(sqrt((ma.exp(- x / p[0]) - y)**2))
+        #p0 = signal.std()/Sc[~signal.mask].std()
+        #print(p0)
+
+        opt_params = fmin(min_func, [1.], args=(Sc[~signal.mask], signal[~signal.mask]))
+        opt_params_exp = fmin(min_func_exp, [1.],
+                              args=(Sc[~signal.mask], ma.exp(signal[~signal.mask])))
+        #fitA = poly1d( ma.polyfit(Sc, log(AA0), 1) )
+        #print(opt_params)
+        #print(opt_params_exp)
+        #print(fitA)
+
+        Lc = - 1 / opt_params[0]
+        Lgz = Sc.max()
+        Si = sinit - sinit[0]
+        Lo = Si.max()
+        Lgz = min((Lgz, Lo))
+        if cur_tps == -1:
+            print_tps = dx.shape[0]
         else:
-            plfitL.set_data(xfit, scale_cmpix*(fitL[0]*xfit+fitL[1]) )
+            print_tps = cur_tps
 
-        figt.canvas.draw_idle()
+        length_scale='pix'
+        if scale_cmpix != None:
+            length_scale = 'cm'
 
-        DADT = abs(deg2rad(fitA[0]))
-        DLDT = fitL[0]
-        Ainit = abs(Atotti.mean()) #Angle moyen de la tige au temps 0 (deja en radiant)
+        text_infos.set_text("Img: %i, unit: %s, Lgz=%0.2f, Ltot=%0.2f"%(
+                            print_tps, length_scale, Lgz, Lo))
 
-        R = tiges_data.diam[cur_tige].mean()/2.
-        Runit = R
-        DLDTunit = DLDT
-        lscale = 'pix'
-        if scale_cmpix == None:
-            printR = r'$R=%0.2f$ (pix)'%R
-        else:
-            printR = r'$R=%0.2f$ (cm)'%(R*scale_cmpix)
-            Runit *= scale_cmpix
-            DLDTunit *= scale_cmpix
-            lscale = 'cm'
+    def OnPick(evt):
+        #Connect dragable lines
+        dlines.on_press(evt)
 
-        Betat = R/sin(Ainit) * (DADT/DLDT)
-        print("R=%0.2f (%s), sin(Ainit)=%0.2f, DADT=%0.3f (rad/min), DLDT=%0.3f (%s/min), DADT/DLDT=%0.3f,  Betatilde=%0.4f"%(Runit, lscale, sin(Ainit), DADT, DLDTunit, lscale, DADT/DLDT, Betat))
-        textB.set_text('$\\tilde{\\beta} = %0.4f$\n%s'%(Betat,printR))
+    def OnMotion(evt):
+        dlines.on_motion(evt)
 
-        # Sauvegarde des données dans le fichier hdf5
-        
-        # Attention pas de / dans les clefs car sinon ça créer un sous
-        # groupe dans le fichier hdf5 car '/toto/tata/tutu' veut dire
-        # groupe toto puis groupe tata et datatset tutu
-        datadict = {"Beta_data":{'ideb':ideb, 'ifin':ifin, 'R':Runit,
-                                 'Ainit(rad)':Ainit,'DADT(rad.min-1)':DADT,
-                                 'DLDT(lenght unit.min-1)':DLDTunit,
-                                 'Betatilde':Betat}}
+    def On_close(evt):
+        global L_data
 
+        #Save the data to tige_id_map.pkl
+        is_start = find(sinit >= pl_seuil_tps.get_data()[0][0])[0]
+        icur_img = int(pl_curv_img.get_data()[1][0])
+
+        #Check if it is possible
+        if icur_img >= dx.shape[0]-1:
+            icur_img = dx.shape[0]-1
+
+        unit='pix'
+        if scale_cmpix != None:
+            unit = 'cm'
+
+        L_data[cur_tige] = {'s0': is_start, 'num_img_fit': icur_img, 'Lgz': Lgz,
+                            'unit': unit}
+
+        save_tige_idmapper()
+        print(L_data[cur_tige])
+
+    def OnRelease(evt):
+
+        dlines.on_release(evt)
+
+        if dlines.changed:
+            dlines.changed = False
+            #Update final position of both lines
+            #pl_seuil_tps.set_xdata([evt.xdata]*2)
+            #pl_seuil_tps2.set_xdata([evt.xdata]*2)
+
+            cur_tps = int(pl_curv_img.get_data()[1][0])
+            if cur_tps >= dx.shape[0]:
+                cur_tps = -1
+
+            ds_start = find(sinit >= pl_seuil_tps.get_data()[0][0])[0]
+            pl_seuil_pts.set_data(tiges_data.xc[cur_tige, 0, ds_start] - imgxmi,
+                                  tiges_data.yc[cur_tige, 0, ds_start] - imgymi)
+
+            Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
+            fit_As(Sc, signal, cur_tps)
+
+            scur = cumsum(sqrt(sdx[cur_tps]**2 + sdy[cur_tps]**2))
+
+            if scale_cmpix != None:
+                scur *= scale_cmpix
+
+            if cur_tps == -1:
+                print_tps = dx.shape[0]-1
+            else:
+                print_tps = cur_tps
+
+            pl_average.set_data(scur[~A[cur_tps, :].mask],
+                                A[cur_tps, ~A[cur_tps, :].mask] - A[cur_tps, 0])
+            pl_average.set_label('Img %i'%print_tps)
+            ax2.legend(loc=0, prop={'size': 10})
+            pl_photo_cur_tige.set_data(tiges_data.xc[cur_tige, cur_tps] - imgxmi,
+                                       tiges_data.yc[cur_tige, cur_tps] - imgymi)
+            fig.canvas.draw()
+
+    #Need init time tige data
+    ti_xc, ti_yc = tiges_data.xc[cur_tige, 0], tiges_data.yc[cur_tige, 0] #raw tige xc,yc
+
+    xmax = max(tiges_data.xc[cur_tige, :].flat)
+    xmin = min(tiges_data.xc[cur_tige, :].flat)
+    ymax = max(tiges_data.yc[cur_tige, :].flat)
+    ymin = min(tiges_data.yc[cur_tige, :].flat)
+
+    imgxma = int(xmax + 0.02*xmax)
+    imgxmi = int(xmin - 0.02*xmin)
+    imgyma = int(ymax + 0.02*ymax)
+    imgymi = int(ymin - 0.02*ymin)
+
+    #print((imgxmi, imgymi, imgxma-imgxmi, imgyma-imgymi))
+    fig = mpl.figure('Estimation of the growth length for organ %i'%(cur_tige),
+                     figsize=(12, 10))
+
+    G = mpl.GridSpec(2, 4)
+
+    ax1 = mpl.subplot(G[:2, 2:])
+
+    Nimgs = h5store.get_number_of_images(hdf5file)
+    image_debut, image_fin = 0, Nimgs - 1
+
+    tmpi = h5store.open_hdf5_image(hdf5file, image_debut, 0)
+    imgi = tmpi[imgymi:imgyma, imgxmi:imgxma]
+    ax1.imshow(imgi, 'gray')
+
+    tmpf = h5store.open_hdf5_image(hdf5file, image_fin, 0)
+    imgf = tmpf[imgymi:imgyma, imgxmi:imgxma]
+    ax1.imshow(imgf, 'gray', alpha=0.5)
+
+    ax1.plot(tiges_data.xc[cur_tige, 0] - imgxmi,
+             tiges_data.yc[cur_tige, 0] - imgymi, 'g-', lw=2)
+
+    pl_photo_cur_tige, = ax1.plot(tiges_data.xc[cur_tige,cur_tps] - imgxmi,
+                                  tiges_data.yc[cur_tige,cur_tps] - imgymi, 'm--', lw=2)
+    ax1.axis('equal')
+    ax1.axis('off')
+
+    # Calcul du spatio-temporel
+    cutoff = 5
+    xt, yt = tiges_data.xc[cur_tige, :, :-cutoff], tiges_data.yc[cur_tige, :, :-cutoff]
+    lx, ly = xt.shape
+    dx, dy = diff(xt, 1), diff(-yt, 1)
+
+    sdx, sdy = zeros_like(dx) - 3000, zeros_like(dy) - 3000
+    W = int(round((tiges_data.diam[cur_tige].mean() / 2.) / PAS_TRAITEMENT) * 2.0)
+
+    wind = ones(W, 'd')
+    for i in xrange(dx.shape[0]):
+        dxT = ma.hstack([dx[i, W-1:0:-1], dx[i,:], dx[i, -1:-W:-1]])
+        dyT = ma.hstack([dy[i, W-1:0:-1], dy[i,:], dy[i, -1:-W:-1]])
+        cx = convolve(wind / wind.sum(), dxT, mode='valid')[(W/2 - 1):-W/2 - 1]
+        cy = convolve(wind / wind.sum(), dyT, mode='valid')[(W/2 - 1):-W/2 - 1]
+        sdx[i, :len(cx)] = cx
+        sdy[i, :len(cy)] = cy
+
+    sdx = ma.masked_less_equal(sdx, -100.)
+    sdy = ma.masked_less_equal(sdy, -100.)
+
+    Arad = ma.arctan2(-sdx, sdy)
+    A = rad2deg(Arad)
+
+    sinit = cumsum(sqrt(sdx[0]**2 + sdy[0]**2))
+    sfinal = cumsum(sqrt(sdx[-1]**2 + sdy[-1]**2))
+    scur = cumsum(sqrt(sdx[cur_tps]**2 + sdy[cur_tps]**2))
+
+    lscale = 'pix'
+    if scale_cmpix != None:
+        sinit *= scale_cmpix
+        scur *= scale_cmpix
+        lscale = 'cm'
+
+    ax2 = mpl.subplot(G[0,:2])
+    if cur_tps == -1:
+        print_tps = dx.shape[0] - 1
+    else:
+        print_tps = cur_tps
+
+#     ax2.plot(scur[~A[-1, :].mask], A[-1, ~A[-1, :].mask]-A[-1, 0], 'gray', label='Last')
+    pl_average, = ax2.plot(scur, A[cur_tps, :] - A[cur_tps, 0],
+                           'm', label='Img %i'%print_tps)
+    pl_first, = ax2.plot(sinit, A[0, :] - A[0, 0], 'g', label='First')
+    seuil = (A[0, :len(A[0][~A[0].mask])/2] - A[0, 0]).mean()
+    xlims = ax2.get_xlim()
+    pl_seuil_A, = ax2.plot(xlims, [seuil]*2, 'r--')
+    mpl.xlabel('s (%s)'%lscale)
+    mpl.ylabel(r'Angle $A - A(s=0)$ (deg)')
+
+    # Find intersection with an offset
+    if L_data is not None and 's0' in B_data:
+        ds_start = B_data['s0']
+    else:
         try:
-            print('Sauvegarde de Beta')
-            h5store.save_tige_dict_to_hdf(hdf5file, tige_hdf_id,
-                                          datadict)
-        except Exception as e:
-            print('Erreur dans la sauvegarde de Beta:')
-            print(e)
-            
-        #textB.set_x(xfin)
+            ds_start = len(A.mean(0)) - find(abs((A.mean(0) - A.mean(0)[0]) - seuil)[::-1] < 5.0)[0]
+        except:
+            ds_start = 0
 
-    def init_fit():
-        # Récupération des données dans le fichier hdf5
-        Beta_data = h5store.get_postprocessing(hdf5file, "Beta_data",
-                                               tige_hdf_id)
-        
-        if Beta_data is not None:
-            xdeb = tps[Beta_data['ideb']]
-            xfin = tps[Beta_data['ifin']]
-            try:
-                fit_beta(xdeb, xfin)
-                select_deb.set_xdata((xdeb,xdeb))
-                select_fin.set_xdata((xfin,xfin))
-            except:
-                print('Error in init_fit')
-                print(xdeb, xfin)
-                xdeb = tps[5]
-                xfin = tps[-5]
+    # Check if the value is possible otherwise put the value to the half of s
+    if ds_start >= len(sinit[~sinit.mask]):
+        ds_start = int(len(sinit[~sinit.mask])/2)
 
+    pl_seuil_tps, = ax2.plot([sinit[ds_start]]*2, ax2.get_ylim(), 'k--', picker=10)
+    pl_seuil_pts, = ax1.plot(tiges_data.xc[cur_tige, 0, ds_start] - imgxmi,
+                             tiges_data.yc[cur_tige, 0, ds_start] - imgymi, 'ro', ms=12)
+    ax2.legend(loc=0, prop={'size': 10})
+
+    ax3 = mpl.subplot(G[1, :2], sharex=ax2)
+    print(sfinal, type(sfinal), sfinal.shape)
+    print(dx.shape[0])
+    colorm = ax3.pcolormesh(sfinal[~sfinal.mask], arange(dx.shape[0]), A[:, ~sfinal.mask])
+    ax3.set_ylim(0, dx.shape[0])
+    cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
+    cbar.ax.tick_params(labelsize=10)
+    pl_seuil_tps2, = ax3.plot([sinit[ds_start]]*2, ax3.get_ylim(), 'k--', picker=10)
+    if cur_tps == -1:
+        tmpy = dx.shape[0] - 1
+    else:
+        tmpy = cur_tps
+
+    pl_curv_img, = ax3.plot(ax3.get_xlim(), [tmpy]*2, 'm--', picker=10)
+    mpl.ylabel('Num Photo')
+    mpl.xlabel('s (%s)'%lscale)
+
+    text_infos = mpl.figtext(.5, 0.01, '', fontsize=11, ha='center', color='Red')
+
+    # Plot the growth zone (i.e. the one that is curved)
+    Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
+    fit_As(Sc, signal, cur_tps)
+
+    dlines = DraggableLines([pl_seuil_tps, pl_seuil_tps2, pl_curv_img],
+                            linked=[pl_seuil_tps,pl_seuil_tps2])
+    fig.canvas.mpl_connect('pick_event', OnPick)
+    fig.canvas.mpl_connect('button_release_event', OnRelease)
+    fig.canvas.mpl_connect('motion_notify_event', OnMotion)
+    fig.canvas.mpl_connect('close_event', On_close)
+
+    mpl.tight_layout()
+    mpl.gcf().show()
+
+
+tktigeid = None
+def show_one_tige(tige_id=None):
+    global cur_tige, toptige
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
 
     if tige_id is not None:
         #print(tige_id)
@@ -1710,26 +1908,25 @@ def show_one_tige(tige_id=None):
     # Le nom de la tige
     tname = h5store.get_tiges_names(hdf5file, tige_hdf_id)
 
-    # La mise a l'echelle 
+    # La mise à l'échelle
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
-    # Recuperation des données dont on a besoin
-    tige_x, tige_y, tige_taille, tige_angle, tige_measure_zone, tige_lines = load_postprocessed_data(hdf5file,
-                                                                                                     tige_hdf_id)
+    # Récuperation des données dont on a besoin
+    tige_x, tige_y, tige_taille, tige_angle, tige_measure_zone, tige_lines =\
+            load_postprocessed_data(hdf5file, tige_hdf_id)
 
-    # Creation de la figure avec le nom de la tige
-    figt = mpl.figure('tige %s'%str(tname), figsize=(10,6))
+    # Création de la figure avec le nom de la tige
+    figt = mpl.figure('tige %s'%str(tname), figsize=(10, 6))
 
-    G = mpl.GridSpec(5, 3, wspace=.7, hspace=1)
+    G = mpl.GridSpec(4, 3, wspace=.7, hspace=1)
 
-    # Gestion de l'axe du temps (a-t-on des temps ou des numéros
-    # d'image)
+    # Gestion de l'axe du temps (a-t-on des temps ou des numéros d'image)
     dtps = arange(len(tige_taille))
     if get_photo_datetime.get() and dtphoto != []:
         tps = dtphoto
-        #Temps en dt (min)
-        tps = array([(t-tps[0]).total_seconds() for t in tps])/60.
-        xlabel='dt (min)'
+        #Temps en min
+        tps = array([(t - tps[0]).total_seconds() for t in tps]) / 60.
+        xlabel = 'Temps (min)'
     else:
         tps = dtps
         xlabel = 'N photos'
@@ -1751,7 +1948,7 @@ def show_one_tige(tige_id=None):
     yt = tige_y[0, ~tige_y[0].mask]
     istart = int(tige_measure_zone[0][0])
     istop = int(tige_measure_zone[0][1])
-        
+
     try:    
         xlims = [xt[istart], xt[istop]]
         ylims = [yt[istart], yt[istop]]
@@ -1762,125 +1959,61 @@ def show_one_tige(tige_id=None):
         print(e)
         print(istart, istop)
 
-
     # Creation des subplot
-    tax2 = figt.add_subplot(G[3:,1:])
-    tax3 = figt.add_subplot(G[1:3,1:], sharex=tax2)
-    tax4 = figt.add_subplot(G[0,1:], sharex=tax2)
+    tax2 = figt.add_subplot(G[2:, 1:])
+    tax3 = figt.add_subplot(G[:2, 1:], sharex=tax2)
+
+    graduation = 60   # une graduation par 60 minutes
+    tax2.grid(True)
+    tax2.xaxis.set_major_locator(MultipleLocator(graduation))
+    tax3.grid(True)
+    tax3.xaxis.set_major_locator(MultipleLocator(graduation))
+
     #Affiche les timeseries Angle au bout et Taille
     if len(tps) > 1:
-        #tax2 = figt.add_subplot(G[2:,1:])
         if scale_cmpix == None:
-            tax2.plot(tps, tige_taille, '+-',
-                      color=tiges_colors[cur_tige], lw=2 )
+            tax2.plot(tps, tige_taille, '+-', color=tiges_colors[cur_tige], lw=2)
             tax2.set_ylabel('Taille (pix)')
         else:
             tax2.plot(tps, tige_taille*scale_cmpix, '+-',
                       color=tiges_colors[cur_tige], lw=2 )
             tax2.set_ylabel('Taille (cm)')
 
-        plfitL, = tax2.plot([],[],'m', lw=1.5)
         tax2.set_xlabel(xlabel)
-        l1, = tax2.plot([tps[0],tps[0]],tax2.get_ylim(),'k--',lw=1.5)
 
-        #tax3 = figt.add_subplot(G[:2,1:],sharex=tax2)
         if angle_0_360.get():
             A = convert_angle(tige_angle)
         else:
             A = tige_angle
 
-        #A = tiges_angles[tige_id]
         tax3.plot(tps, A, '+-',  color=tiges_colors[cur_tige], lw=2 )
         tax3.set_ylabel('Tip angle (deg)')
         tax3.set_xlabel(xlabel)
-        l2, = tax3.plot([tps[0],tps[0]],tax3.get_ylim(),'k--',lw=1.5)
-        try:
-            select_deb, = tax4.plot([tps[5]]*2, [0,1],'m', lw=3, picker=5)
-            select_fin, = tax4.plot([tps[-5]]*2, [0,1],'m', lw=3, picker=5)
-        except:
-            print('Not enouth images for estimation of beta')
-            select_deb, = tax4.plot([tps[0]]*2, [0,1],'m', lw=3, picker=5)
-            select_fin, = tax4.plot([tps[0]]*2, [0,1],'m', lw=3, picker=5)
-            
-        plfitA, = tax3.plot([],[],'m', lw=1.5)
-        dlines = DraggableLines([select_deb, select_fin])
-        #tax4.set_xticks([])
-        tax4.set_yticks([])
-        textB = tax4.text(tps[-2], 0.5, '', va='center', ha='right')
-        init_fit()
+ 
     else:
         #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
-        tsmoothx, tsmoothy, tangle, ts, tN = traite_tige2(tiges_data.xc[cur_tige,0], tiges_data.yc[cur_tige,0], 
-                                                          tiges_data.diam[cur_tige,0]/2.0, pas=PAS_TRAITEMENT)
+        tsmoothx, tsmoothy, tangle, ts, tN \
+                = traite_tige2(tiges_data.xc[cur_tige, 0], tiges_data.yc[cur_tige, 0],
+                               tiges_data.diam[cur_tige, 0] /2., pas=PAS_TRAITEMENT)
         #Recentre tout entre 0 et 2pi (le 0 est verticale et rotation anti-horraire)
-        #tangle[tangle<0] += 2*pi
         tangle = rad2deg(tangle)
         if angle_0_360.get():
             tangle = convert_angle(tangle)
 
         if scale_cmpix is None:
-            tax2.plot(ts, tangle, color=tiges_colors[cur_tige], lw=2 )
-            tax3.plot(ts[:-5], diff(tangle[:-4])/diff(ts[:-4]),
+            tax2.plot(ts, tangle, color=tiges_colors[cur_tige], lw=2)
+            tax3.plot(ts[:-5], diff(tangle[:-4]) / diff(ts[:-4]),
                       color=tiges_colors[cur_tige], lw=2)
             tax3.set_xlabel('Abscice curviligne, s (pix)')
             tax3.set_ylabel('Courbure (deg/pix)')
         else:
             tax2.plot(ts*scale_cmpix, tangle, color=tiges_colors[cur_tige], lw=2)
-            tax3.plot(ts[:-5]*scale_cmpix,
-                      diff(tangle[:-4])/diff(ts[:-4]*scale_cmpix),
+            tax3.plot(ts[:-5]*scale_cmpix, diff(tangle[:-4])/diff(ts[:-4]*scale_cmpix),
                       color=tiges_colors[cur_tige], lw=2)
             tax3.set_xlabel('Abscice curviligne, s (cm)')
             tax3.set_ylabel('Courbure (deg/cm)')
 
         tax2.set_ylabel('Angle (deg)')
-        tax4.axis('off')
-
-    def OnPick(e):
-        dlines.on_press(e)
-
-    def OnMotion(e):
-        dlines.on_motion(e)
-
-    def OnRelease(e):
-        dlines.on_release(e)
-
-        if tax4.contains(e)[0]:
-            #Update fillbetween_x
-            xa = select_deb.get_xdata()[0]
-            xb = select_fin.get_xdata()[0]
-            xdeb = min(xa,xb)
-            xfin = max(xa,xb)
-            #print(xdeb, xfin)
-            fit_beta(xdeb, xfin)
-
-    def OnClick(event):
-
-        if event.xdata is not None and (tax3.contains(event)[0] or tax2.contains(event)[0]):
-
-            t = int(round(event.xdata))
-            #Min distance to clicked point
-            t = ((tps - event.xdata)**2).argmin()
-            if len(tps) > 1:
-                xt = tige_x[t, ~tige_x[t].mask]
-                yt = tige_y[t, ~tige_y[t].mask]
-                try:
-                    xlims = [xt[int(tige_measure_zone[t][0])],
-                             xt[int(tige_measure_zone[t][1])]]
-                    ylims = [yt[int(tige_measure_zone[t][0])],
-                             yt[int(tige_measure_zone[t][1])]]
-                    colortige.set_data(xt,yt)
-                    lims.set_data(xlims,ylims)
-                except Exception as e:
-                    print(e)
-
-                l1.set_xdata([tps[t],tps[t]])
-                l2.set_xdata([tps[t],tps[t]])
-
-                #redraw figure
-                figt.canvas.draw()
-
-                #Change figure on main frame
-                plot_image(t, keep_zoom=True)
 
     def on_close(event):
         global toptige
@@ -1894,11 +2027,7 @@ def show_one_tige(tige_id=None):
         mpl.close('tige %s'%str(tname))
 
     #Add click event for the figure
-    figt.canvas.mpl_connect('button_press_event', OnClick)
     figt.canvas.mpl_connect('close_event', on_close)
-    figt.canvas.mpl_connect('pick_event', OnPick)
-    figt.canvas.mpl_connect('button_release_event', OnRelease)
-    figt.canvas.mpl_connect('motion_notify_event', OnMotion)
 
     #Show the figure
     figt.show()
@@ -1924,7 +2053,7 @@ def show_gamma(tige_id=None, pas=0.3):
     exponentielle (phase de graviception pure) est semi-manuelle. Une plage est inférée
     automatiquement et peut être affinée manuellement à l'aide de taquets mobiles.
 
-    Pouir obtenir gamma_tilde, issu du modèle ACĖ (Bastien et al. 2014 Frontiers), il faut
+    Pour obtenir gamma_tilde, issu du modèle ACĖ (Bastien et al. 2014 Frontiers), il faut
     le taux relatif d'élongation (Relative Elongation Rate, RER). Il est obtenu à partir
     de la courbe de croissance.
 
@@ -2018,9 +2147,14 @@ def show_gamma(tige_id=None, pas=0.3):
         gamma_data['ideb_croissance'] = ideb_taille
         gamma_data['ifin_croissance'] = ifin_taille
  
-        text_gamma.set_text("""$\\gamma = %0.4f h^{-1}$\n$\\tilde{\\gamma} = %0.4f$ $\\dot{E} =
-%0.4f h^{-1}$\n$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
-                                 gamma_data['R2']))
+        text_gamma.set_text(r"""$\gamma = %0.4f h^{-1}$"""
+                            """\n"""
+                            r"""$\tilde{\gamma} = %0.4f$"""
+                            """\n"""
+                            r"""$\dot{E} = %0.4f h^{-1}$"""
+                            """\n"""
+                            r"""$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
+                                                  gamma_data['R2']))
 
         fig_gamma.canvas.draw_idle()
 
@@ -2279,11 +2413,308 @@ def show_gamma(tige_id=None, pas=0.3):
     fig_gamma.show()
 
 
+tktigeid = None
+def show_beta(tige_id=None):
+    global cur_tige, toptige, tktigeid, toptige
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
+
+    def fit_beta(xdeb, xfin):
+        #Fonction pour fitter A(t), et L(t) pour calculer b =1/sin(a(t=0)) * Da/dt/Dl/dt * R
+        ideb = find(tps>=xdeb)[0]
+        ifin = find(tps>=xfin)[0]
+
+        good_tps = tps[ideb:ifin]
+        good_A = A[ideb:ifin]
+        good_L = tige_taille[ideb:ifin]
+
+        #Need init time tige data
+        ti_xc, ti_yc = tiges_data.xc[cur_tige,0], tiges_data.yc[cur_tige,0] #raw tige xc,yc
+        dx, dy = diff(ti_xc,1), diff(-ti_yc,1)
+        Atotti = ma.arctan2( -dx, dy )
+
+        fitA = ma.polyfit(good_tps, good_A, 1)
+        fitL = ma.polyfit(good_tps, good_L, 1)
+
+        xfit = linspace(xdeb, xfin)
+        plfitA.set_data(xfit, fitA[0]*xfit+fitA[1])
+
+        if scale_cmpix is None:
+            plfitL.set_data(xfit, fitL[0]*xfit+fitL[1] )
+        else:
+            plfitL.set_data(xfit, scale_cmpix*(fitL[0]*xfit+fitL[1]) )
+
+        figt.canvas.draw_idle()
+
+        DADT = abs(deg2rad(fitA[0]))
+        DLDT = fitL[0]
+        Ainit = abs(Atotti.mean()) #Angle moyen de la tige au temps 0 (deja en radiant)
+
+        R = tiges_data.diam[cur_tige].mean()/2.
+        Runit = R
+        DLDTunit = DLDT
+        lscale = 'pix'
+        if scale_cmpix == None:
+            printR = r'$R=%0.2f$ (pix)'%R
+        else:
+            printR = r'$R=%0.2f$ (cm)'%(R*scale_cmpix)
+            Runit *= scale_cmpix
+            DLDTunit *= scale_cmpix
+            lscale = 'cm'
+
+        Betat = R/sin(Ainit) * (DADT/DLDT)
+        print("""R=%0.2f (%s), sin(Ainit)=%0.2f, DADT=%0.3f (rad/min),"""
+              """DLDT=%0.3f (%s/min), DADT/DLDT=%0.3f, Betatilde=%0.4f"""%(
+                  Runit, lscale, sin(Ainit), DADT, DLDTunit, lscale, DADT/DLDT, Betat))
+        textB.set_text(r"""$\tilde{\beta} = %0.4f$"""
+                       """\n"""
+                       r"""%s"""%(Betat, printR))
+
+        # Sauvegarde des données dans le fichier hdf5
+
+        # Attention pas de / dans les clefs car sinon ça créer un sous
+        # groupe dans le fichier hdf5 car '/toto/tata/tutu' veut dire
+        # groupe toto puis groupe tata et datatset tutu
+        datadict = {"Beta_data":{'ideb':ideb, 'ifin':ifin, 'R':Runit,
+                                 'Ainit(rad)':Ainit,'DADT(rad.min-1)':DADT,
+                                 'DLDT(lenght unit.min-1)':DLDTunit,
+                                 'Betatilde':Betat}}
+
+        try:
+            print('Sauvegarde de Beta')
+            h5store.save_tige_dict_to_hdf(hdf5file, tige_hdf_id, datadict)
+        except Exception as e:
+            print('Erreur dans la sauvegarde de Beta:')
+            print(e)
+
+        #textB.set_x(xfin)
+
+    def init_fit():
+        # Récupération des données dans le fichier hdf5
+        Beta_data = h5store.get_postprocessing(hdf5file, "Beta_data",
+                                               tige_hdf_id)
+        
+        if Beta_data is not None:
+            xdeb = tps[Beta_data['ideb']]
+            xfin = tps[Beta_data['ifin']]
+            try:
+                fit_beta(xdeb, xfin)
+                select_deb.set_xdata((xdeb,xdeb))
+                select_fin.set_xdata((xfin,xfin))
+            except:
+                print('Error in init_fit')
+                print(xdeb, xfin)
+                xdeb = tps[5]
+                xfin = tps[-5]
+
+
+    if tige_id is not None:
+        #print(tige_id)
+        cur_tige = int(tige_id)
+
+    # On choppe l'id de la tige dans le fichier hdf5
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    # Le nom de la tige
+    tname = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+
+    # La mise à l'échelle
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+
+    # Récuperation des données dont on a besoin
+    tige_x, tige_y, tige_taille, tige_angle, tige_measure_zone, tige_lines = load_postprocessed_data(hdf5file,
+                                                                                                     tige_hdf_id)
+    # Création de la figure avec le nom de la tige
+    figt = mpl.figure('tige %s'%str(tname), figsize=(10,6))
+
+    G = mpl.GridSpec(4, 3, wspace=.7, hspace=1)
+
+    # Gestion de l'axe du temps (a-t-on des temps ou des numéros d'image)
+    dtps = arange(len(tige_taille))
+    if get_photo_datetime.get() and dtphoto != []:
+        tps = dtphoto
+        #Temps en dt (min)
+        tps = array([(t-tps[0]).total_seconds() for t in tps])/60.
+        xlabel='dt (min)'
+    else:
+        tps = dtps
+        xlabel = 'N photos'
+
+    #A = convert_angle(tiges_angles[cur_tige])
+    tax1 = figt.add_subplot(G[:,0])
+    lcollec = LineCollection(tige_lines, linewidth=(2,), color='gray')
+    lcollec.set_array(dtps)
+    tax1.add_collection(lcollec)
+    tax1.set_xlim((tige_x.min(), tige_x.max()))
+    tax1.set_ylim((tige_y.min(), tige_y.max()))
+    tax1.set_xlabel('x-x0 (pix)')
+    tax1.set_ylabel('y-y0 (pix)')
+    tax1.axis('equal')
+
+    #Affiche les zones de calcul de l'angle moyen
+    #colors = cm.jet(linspace(0,1,len(tps)))
+    xt = tige_x[0, ~tige_x[0].mask]
+    yt = tige_y[0, ~tige_y[0].mask]
+    istart = int(tige_measure_zone[0][0])
+    istop = int(tige_measure_zone[0][1])
+
+    try:
+        xlims = [xt[istart], xt[istop]]
+        ylims = [yt[istart], yt[istop]]
+        colortige, = tax1.plot(xt, yt, 'k', lw=2.5)
+        lims, = tax1.plot(xlims, ylims,'o', color='m', ms=10)
+    except Exception as e:
+        print('Erreur dans le "plot" de la forme de la tige')
+        print(e)
+        print(istart, istop)
+
+
+    # Creation des subplot
+    tax2 = figt.add_subplot(G[3:,1:])
+    tax3 = figt.add_subplot(G[1:3,1:], sharex=tax2)
+    tax4 = figt.add_subplot(G[0,1:], sharex=tax2)
+    #Affiche les timeseries Angle au bout et Taille
+    if len(tps) > 1:
+        #tax2 = figt.add_subplot(G[2:,1:])
+        if scale_cmpix == None:
+            tax2.plot(tps, tige_taille, '+-',
+                      color=tiges_colors[cur_tige], lw=2 )
+            tax2.set_ylabel('Taille (pix)')
+        else:
+            tax2.plot(tps, tige_taille*scale_cmpix, '+-',
+                      color=tiges_colors[cur_tige], lw=2 )
+            tax2.set_ylabel('Taille (cm)')
+
+        plfitL, = tax2.plot([],[],'m', lw=1.5)
+        tax2.set_xlabel(xlabel)
+        l1, = tax2.plot([tps[0],tps[0]],tax2.get_ylim(),'k--',lw=1.5)
+
+        #tax3 = figt.add_subplot(G[:2,1:],sharex=tax2)
+        if angle_0_360.get():
+            A = convert_angle(tige_angle)
+        else:
+            A = tige_angle
+
+        #A = tiges_angles[tige_id]
+        tax3.plot(tps, A, '+-',  color=tiges_colors[cur_tige], lw=2 )
+        tax3.set_ylabel('Tip angle (deg)')
+        tax3.set_xlabel(xlabel)
+        l2, = tax3.plot([tps[0], tps[0]], tax3.get_ylim(), 'k--', lw=1.5)
+        try:
+            select_deb, = tax4.plot([tps[5]]*2, [0,1],'m', lw=3, picker=5)
+            select_fin, = tax4.plot([tps[-5]]*2, [0,1],'m', lw=3, picker=5)
+        except:
+            print('Not enouth images for estimation of beta')
+            select_deb, = tax4.plot([tps[0]]*2, [0,1],'m', lw=3, picker=5)
+            select_fin, = tax4.plot([tps[0]]*2, [0,1],'m', lw=3, picker=5)
+
+        plfitA, = tax3.plot([],[], 'm', lw=1.5)
+        dlines = DraggableLines([select_deb, select_fin])
+        #tax4.set_xticks([])
+        tax4.set_yticks([])
+        textB = tax4.text(tps[-2], 0.5, '', va='center', ha='right')
+        init_fit()
+    else:
+        #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
+        tsmoothx, tsmoothy, tangle, ts, tN = traite_tige2(tiges_data.xc[cur_tige,0], tiges_data.yc[cur_tige,0], 
+                                                          tiges_data.diam[cur_tige,0]/2.0, pas=PAS_TRAITEMENT)
+        #Recentre tout entre 0 et 2pi (le 0 est verticale et rotation anti-horraire)
+        #tangle[tangle<0] += 2*pi
+        tangle = rad2deg(tangle)
+        if angle_0_360.get():
+            tangle = convert_angle(tangle)
+
+        if scale_cmpix is None:
+            tax2.plot(ts, tangle, color=tiges_colors[cur_tige], lw=2 )
+            tax3.plot(ts[:-5], diff(tangle[:-4])/diff(ts[:-4]),
+                      color=tiges_colors[cur_tige], lw=2)
+            tax3.set_xlabel('Abscice curviligne, s (pix)')
+            tax3.set_ylabel('Courbure (deg/pix)')
+        else:
+            tax2.plot(ts*scale_cmpix, tangle, color=tiges_colors[cur_tige], lw=2)
+            tax3.plot(ts[:-5]*scale_cmpix,
+                      diff(tangle[:-4])/diff(ts[:-4]*scale_cmpix),
+                      color=tiges_colors[cur_tige], lw=2)
+            tax3.set_xlabel('Abscice curviligne, s (cm)')
+            tax3.set_ylabel('Courbure (deg/cm)')
+
+        tax2.set_ylabel('Angle (deg)')
+        tax4.axis('off')
+
+    def OnPick(e):
+        dlines.on_press(e)
+
+    def OnMotion(e):
+        dlines.on_motion(e)
+
+    def OnRelease(e):
+        dlines.on_release(e)
+
+        if tax4.contains(e)[0]:
+            #Update fillbetween_x
+            xa = select_deb.get_xdata()[0]
+            xb = select_fin.get_xdata()[0]
+            xdeb = min(xa,xb)
+            xfin = max(xa,xb)
+            #print(xdeb, xfin)
+            fit_beta(xdeb, xfin)
+
+    def OnClick(event):
+
+        if event.xdata is not None and (tax3.contains(event)[0] or tax2.contains(event)[0]):
+
+            t = int(round(event.xdata))
+            #Min distance to clicked point
+            t = ((tps - event.xdata)**2).argmin()
+            if len(tps) > 1:
+                xt = tige_x[t, ~tige_x[t].mask]
+                yt = tige_y[t, ~tige_y[t].mask]
+                try:
+                    xlims = [xt[int(tige_measure_zone[t][0])],
+                             xt[int(tige_measure_zone[t][1])]]
+                    ylims = [yt[int(tige_measure_zone[t][0])],
+                             yt[int(tige_measure_zone[t][1])]]
+                    colortige.set_data(xt,yt)
+                    lims.set_data(xlims,ylims)
+                except Exception as e:
+                    print(e)
+
+                l1.set_xdata([tps[t],tps[t]])
+                l2.set_xdata([tps[t],tps[t]])
+
+                #redraw figure
+                figt.canvas.draw()
+
+                #Change figure on main frame
+                plot_image(t, keep_zoom=True)
+
+    def on_close(event):
+        global toptige
+        # Gestion fermeture de la figure
+        try:
+            toptige.destroy()
+            toptige = None
+        except:
+            pass
+
+        mpl.close('tige %s'%str(tname))
+
+    #Add click event for the figure
+    figt.canvas.mpl_connect('button_press_event', OnClick)
+    figt.canvas.mpl_connect('close_event', on_close)
+    figt.canvas.mpl_connect('pick_event', OnPick)
+    figt.canvas.mpl_connect('button_release_event', OnRelease)
+    figt.canvas.mpl_connect('motion_notify_event', OnMotion)
+
+    #Show the figure
+    figt.show()
+
+
 def show_B(tige_id=None):
     global floatmenuisopen
     # Force la fermeture du menu popup dans tk
     floatmenuisopen = False
-    
+
     Nimgs = h5store.get_number_of_images(hdf5file)
     get_growth_length(tiges_data, cur_tige, image_debut=0, image_fin=Nimgs-1)
     mpl.gcf().show()
@@ -2392,6 +2823,8 @@ def save_tige_idmapper():
     with open(base_dir_path+'tige_id_map.pkl','wb') as f:
         pkl.dump({'tige_id_mapper':tige_id_mapper,
                   'scale_cmpix':scale_cmpix,
+                  'L_data': L_data,
+                  'G_data': G_data,
                   'B_data': B_data,
                   'Beta_data': Beta_data,
                   'gamma_data': gamma_data,
@@ -2419,7 +2852,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
 
     # Les données enregistrées dans B_data
     B_data = h5store.get_postprocessing(hdf5file, 'B_data', hdf_tige_id)
-    # L'echelle si elle a été définie
+    # L'échelle si elle a été définie
     scale_cmpix = h5store.get_pixelscale(hdf5file)
     
     if B_data is not None and 'num_img_fit' in B_data:
@@ -2501,15 +2934,15 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
 
         Rlogexp = compute_R(ma.exp(-Sc[~signal.mask]/Lc), ma.exp(signal[~signal.mask]))
         Rexp = compute_R(ma.exp(-Sc[~signal.mask]/opt_params_exp[0]), ma.exp(signal[~signal.mask]))
-        fit4log.set_label('$R^2 = %0.3f$'%Rlogexp)
-        fit4exp.set_label('$R^2 = %0.3f$'%Rexp)
+        fit4log.set_label(r'$R^2 = %0.3f$'%Rlogexp)
+        fit4exp.set_label(r'$R^2 = %0.3f$'%Rexp)
         ax4.legend(loc=0,prop={'size':10})
 
         xtmp = linspace(0,max(mpl.gca().get_xlim()))
         fit5.set_data(xtmp, -xtmp/Lc)
 
         Rlog = compute_R(-Sc[~signal.mask]/Lc, signal[~signal.mask])
-        fit5.set_label('$R^2 = %0.3f$'%Rlog)
+        fit5.set_label(r'$R^2 = %0.3f$'%Rlog)
         ax5.legend(loc=0,prop={'size':10})
 
 
@@ -2864,20 +3297,23 @@ def _export_tige_id_mapper_to_csv():
     if len(outfileName) > 0:
 
         # On récupère les données dans le fichier hdf5
+        L_data = h5store.get_postprocessing(hdf5file, 'L_data')
+        G_data = h5store.get_postprocessing(hdf5file, 'G_data')
         B_data = h5store.get_postprocessing(hdf5file, 'B_data')
         Beta_data = h5store.get_postprocessing(hdf5file, 'Beta_data')
         gamma_data = h5store.get_postprocessing(hdf5file, 'gamma_data')
         tiges_names = h5store.get_tiges_names(hdf5file)
         hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
 
-        # Il faut trouver les clefs des données standart pour chaque
-        # dico
+        # Il faut trouver les clés des données standards pour chaque dico
+        L_keys = trouve_dict_subkeys(L_data)
+        G_keys = trouve_dict_subkeys(G_data)
         B_keys = trouve_dict_subkeys(B_data)
         Beta_keys = trouve_dict_subkeys(Beta_data)
         gamma_keys = trouve_dict_subkeys(gamma_data)
-        
+
         scale_cmpix = h5store.get_pixelscale(hdf5file)
-        
+
         ntiges = len(base_tiges)
         output = pd.DataFrame()
         try:
@@ -2888,12 +3324,27 @@ def _export_tige_id_mapper_to_csv():
                 tmp_out['tige_name'] = tiges_names[i]
 
                 hdf_id = hdf_tiges_id[i]
+
+                if hdf_id in L_data:
+                    for key in L_keys:
+                        if L_data[hdf_id] is None:
+                            tmp_out["L_%s" % key] = None
+                        else:
+                            tmp_out["L_%s" % key] = L_data[hdf_id][key]
+
+                if hdf_id in G_data:
+                    for key in G_keys:
+                        if G_data[hdf_id] is None:
+                            tmp_out["G_%s" % key] = None
+                        else:
+                            tmp_out["G_%s" % key] = G_data[hdf_id][key]
+
                 if hdf_id in B_data:
                     for key in B_keys:
                         if B_data[hdf_id] is None:
                             tmp_out["B_%s" % key] = None
                         else:
-                            tmp_out["B_%s" % key] = B_data[hdf_id][key]                        
+                            tmp_out["B_%s" % key] = B_data[hdf_id][key]
 
                 if hdf_id in Beta_data:
                     for key in Beta_keys:
@@ -2973,8 +3424,11 @@ if __name__ == '__main__':
     floatmenu = Tk.Menu(root, tearoff=0)
     #floatmenu.add_command(label="Inverser la base", command=_reverse_tige)
     floatmenu.add_command(label="Réglages", command=show_tige_options)
-    floatmenu.add_command(label="Série temporelle", command=show_one_tige)
+    floatmenu.add_command(label="Séries temporelles", command=show_one_tige)
+#    floatmenu.add_command(label="Obtenir la longueur de croissance",
+#                          command=show_growth_length)
     floatmenu.add_command(label="Obtenir gamma", command=show_gamma)
+    floatmenu.add_command(label="Obtenir beta", command=show_beta)
     floatmenu.add_command(label="Obtenir B", command=show_B)
     floatmenu.add_command(label="Suprimer la base", command=remove_tige)
     floatmenuisopen = False
