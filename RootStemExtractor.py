@@ -549,17 +549,18 @@ def _open_files():
 def change_button_state():
 
     if len(base_tiges) > 0:
-        for bt in [button_supr_all_tige, button_traiter]:
+        for bt in [button_supr_all_tige, button_traiter, button_addmark]:
             bt.config(state=Tk.NORMAL)
     else:
-        for bt in [button_supr_all_tige, button_traiter]:
+        for bt in [button_supr_all_tige, button_traiter, button_addmark]:
             bt.config(state=Tk.DISABLED)
 
     if len(h5store.get_images_names(hdf5file)) > 0:
         for bt in [button_addtige, button_listimages]:
             bt.config(state=Tk.NORMAL)
     else:
-        for bt in [button_addtige, button_supr_all_tige, button_traiter, button_listimages]:
+        for bt in [button_addtige, button_supr_all_tige, button_traiter, button_addmark,
+                   button_listimages]:
             bt.config(state=Tk.DISABLED)
 
 
@@ -902,8 +903,6 @@ def _supr_all_marks():
     """
     Supression de toutes les marques dans le fichier hdf5
     """
-    reset_graph_data()
-
     marks_ids_hdf = h5store.get_marks_indices(hdf5file)
 
     for idt in marks_ids_hdf:
@@ -924,7 +923,7 @@ def plot_marks(force_redraw=False, ratio=1):
            (permet de tracer avec des images dont la résolution a été
            diminuée)
     """
-    global btige_plt, btige_text, btige_arrow
+    global mark_plt, mark_text
 
     print('plot Lagrangian marks')
 
@@ -932,19 +931,7 @@ def plot_marks(force_redraw=False, ratio=1):
     oldylim = ax.get_ylim()
     to_remove = []
 
-    # On efface les arrow des tiges
-    for a in btige_arrow:
-        try:
-            a.remove()
-        except Exception as e:
-            print(u'Erreur lors de la suppression de la flèche de la base')
-            print(e)
-    # Reinitialise la list des fleches
-    btige_arrow = []
-
-    for i in range(len(base_tiges)):
-        #print('Ajout de la base %i' %i)
-        #check tige name
+    for i in range(len(marks)):
         try:
             tname = tiges_names[i]
             base = base_tiges[i]
@@ -3583,6 +3570,7 @@ if __name__ == '__main__':
     button_addtige.grid(row=0, column=2)
     button_supr_all_tige.grid(row=0, column=3)
     button_traiter.grid(row=0, column=4)
+    button_addmark.grid(row=0, column=5)
     prog_bar.grid(row=2, columnspan=2, sticky=Tk.E+Tk.W)
     
     #button_export.pack(side=Tk.LEFT)
@@ -3606,11 +3594,11 @@ if __name__ == '__main__':
     canvas._tkcanvas.config(cursor='cross')
     
     def on_key_event(event):
+        global nbclick, add_tige, add_mark
         print(u'you pressed %s'%event.key)
         key_press_handler(event, canvas, toolbar)
 
         if event.key == '+':
-            global add_tige, nbclick
             add_tige = True
             nbclick = 0
 
@@ -3623,13 +3611,20 @@ if __name__ == '__main__':
                 plot_image(cur_image - 1, keep_zoom=True)
 
         if event.key == 'escape':
-            #Cancel add_tige
+            # Cancel add_tige
             if add_tige:
                 add_tige = False
                 if nbclick == 1:
                     nbclick = 0
                     base_tiges.pop(-1)
-
+                plot_image(cur_image, keep_zoom=True)
+                change_button_state()
+            # Cancel add_mark
+            elif add_mark:
+                add_mark = False
+                if nbclick == 1:
+                    nbclick = 0
+                    marks.pop(-1)
                 plot_image(cur_image, keep_zoom=True)
                 change_button_state()
 
@@ -3659,6 +3654,63 @@ if __name__ == '__main__':
                         base_tiges[-1].append(xyscale)
                         nbclick = 0
                         add_tige = False
+
+                        # Création de la tige dans le fichier hdf5.
+                        # On crée un id qui est plus grand que l'id max
+                        # qui se trouve déjà dans le fichier hdf5.
+                        tiges_ids = h5store.get_tiges_indices(hdf5file)
+                        print('ids dans le fichier hdf5' + str(tiges_ids))
+                        if tiges_ids == []:
+                            # c'est la première base
+                            new_tige_id = 0
+                        else:
+                            # On ajoute 1 au max
+                            new_tige_id = max(tiges_ids) + 1
+
+                        print('nouvel id pour la tige dans hdf' + str(new_tige_id))
+                        h5store.create_tige_in_hdf(hdf5file, new_tige_id)
+
+                        # Besoin de sauvegarder les points de base de la tige
+                        h5store.save_base_tige(hdf5file, new_tige_id,
+                                               base_tiges[-1])
+                        
+                        # Besoin de crée un nom pour la tige (ancien
+                        # role du tige_id_mapper). On lui donne le nom
+                        # qui correspond a son tige_id
+                        h5store.save_tige_name(hdf5file,
+                                               new_tige_id,
+                                               str(new_tige_id))
+
+                        # On efface la figure
+                        reset_graph_data()
+                        
+                        # On recharge les données des tiges dans le GUI
+                        load_hdf5_tiges(hdf5file)
+
+                        # Recharge l'image complètement
+                        plot_image(cur_image, force_clear=True)
+                        
+                    change_button_state()
+
+            elif add_mark:
+                x, y = event.xdata,event.ydata
+                if x != None and y != None:
+                    # On récupère la résolution de l'image affiché
+                    scale = used_scale
+                    xyscale = [x*scale, y*scale]
+                    if nbclick == 0:
+                        mark = {"image": cur_image, start: xyscale}
+                        marks.append(mark)
+                        nbclick += 1
+                        ax.plot(x, y, 'r+')
+                        canvas.draw()
+                    else:
+                        mark = marks[-1]
+                        mark["end"] = xyscale
+                        if put_mark_on_tige(mark):
+
+                        nbclick = 0
+                        add_mark = False
 
                         # Création de la tige dans le fichier hdf5.
                         # On crée un id qui est plus grand que l'id max
@@ -3728,6 +3780,9 @@ if __name__ == '__main__':
 
                 plot_image(cur_image)
                 change_button_state()
+
+            #Cancel add_mark
+            elif add_mark:
 
 
     def onPick(event):
