@@ -95,6 +95,10 @@ btige_plt = []
 btige_text = []
 btige_arrow = []
 tiges_colors = None
+add_mark = False
+marks = []
+mark_plt = []
+mark_text = []
 dtphoto = []
 thread_process = None  # To store the thread that run image processing
 infos_traitement = None
@@ -110,8 +114,9 @@ PAS_TRAITEMENT = 0.3
 tiges_names = [] #Contient un nom pour les tiges 
 
 def reset_graph_data():
-    global img_object, text_object, tiges_plot_object, End_point_plot
-    global btige_plt, btige_text, tiges_colors, btige_arrow
+    global img_object, text_object, tiges_plot_object
+    global btige_plt, btige_text, btige_arrow
+    global mark_plt, mark_text
 
     img_object = None
     text_object = None
@@ -119,7 +124,8 @@ def reset_graph_data():
     btige_plt = []
     btige_text = []
     btige_arrow = []
-    End_point_plot = {}
+    mark_plt = []
+    mark_text = []
 
     
 def reset_globals_data():
@@ -133,6 +139,7 @@ def reset_globals_data():
     global data_out, text_object, tige_plot_object, base_pts_out, base_dir_path
     global cur_image, cur_tige, toptige, add_tige, btige_arrow
     global nbclick, base_tiges, btige_plt, btige_text, tiges_colors
+    global marks, mark_plt, mark_text
     global dtphoto, local_photo_path, thread_process, infos_traitement
     global old_step, add_dist_draw, dist_measure_pts, pixel_distance
     global cm_distance, tk_list_images, tk_toplevel_listimages
@@ -156,6 +163,10 @@ def reset_globals_data():
     btige_text = []
     btige_arrow = []
     tiges_colors = None
+    add_mark = False
+    marks = []
+    mark_plt = []
+    mark_text = []
     dtphoto = []
     local_photo_path = False  # If true the photo path is removed
     thread_process = None  # To store the thread that run image processing
@@ -622,7 +633,7 @@ def plot_image_fullres():
 #suivre les xlims ylims de la figure correctement
 used_scale = 1
 def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
-    global cur_image, btige_plt, btige_text, img_object, text_object
+    global cur_image, btige_plt, btige_text, mark_plt, mark_text, img_object, text_object
     global update_imgid, used_scale
 
     # Doit on annuler la mise a jour de l'image fullresolution
@@ -638,14 +649,17 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
         oldxlims = ax.get_xlim()
         oldylims = ax.get_ylim()
 
-    # Doit on tout nétoyer
+    # Doit-on tout nettoyer
     if force_clear:
         ax.clear()
         
-        #Reset btige
+        # Reset btige
         btige_plt = [None] * len(base_tiges)
         btige_text = [None] * len(base_tiges)
 
+        # Reset marks
+        mark_plt = [None] * len(marks)
+        mark_text = [None] * len(marks)
         
     if img_num is None:
         ax.axis('off')
@@ -665,7 +679,8 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
                                         resolution=image_resolution)
 
         scalefactors = h5store.get_image_scale(hdf5file,
-                                               resolution=image_resolution)        
+                                               resolution=image_resolution)
+
         # Changer le titre de la fenetre principal pour afficher la photo
         try:
             root.wm_title("RootStemExtractor | %s" % (h5store.get_images_names(hdf5file,
@@ -693,9 +708,10 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
             # Mise a jour de l'extent de l'imshow
             img_object.set_extent((0, imtmp.shape[1], imtmp.shape[0], 0))
 
-        #Plot des bases de tiges
+        # Plot des bases de tige et des marques lagrangiennes
         image_scale = 1/float(scalefactors[0])
         plot_basetiges(ratio=image_scale)
+        plot_marks(ratio=image_scale)
 
         if image_resolution > 0:
             tige_plot_decimation = 100 #On decime le nombre de points sur les tiges pour augmenter la vitesse d'affichage
@@ -734,7 +750,7 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
                             print(e)
         else:
             print("Aucune tige n'a de données")                
-    
+
 
         if keep_zoom:
             #print(oldxlims, oldylims)
@@ -747,10 +763,10 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
             if used_scale < scalefactors[0]:
                 oldxlims = [l/float(scalefactors[0]) for l in oldxlims]
                 oldylims = [l/float(scalefactors[0]) for l in oldylims]
-            
+
             #print(used_scale, scalefactors[0])
             #print(oldxlims, oldylims)
-            
+
             ax.set_xlim(oldxlims)
             ax.set_ylim(oldylims)
 
@@ -777,7 +793,7 @@ def _addtige():
     change_button_state()
 
 
-def _supr_all_tiges():
+def _suppr_all_tiges():
     """
     Supression de toutes les tiges dans le fichier hdf5
     """
@@ -790,7 +806,7 @@ def _supr_all_tiges():
 
     # Recharge les données depuis le fichier hdf
     load_hdf5_tiges(hdf5file)
-    #Replot the current image
+    # Replot the current image
     plot_image(cur_image, force_clear=True)
     change_button_state()
 
@@ -822,9 +838,8 @@ def plot_basetiges(force_redraw=False, ratio=1):
 
     print('plot base tige')
 
-    oldxlim = ax.get_xlim()
-    oldylim = ax.get_ylim()
-    to_remove = []
+    oldxlims = ax.get_xlim()
+    oldylims = ax.get_ylim()
 
     # On efface les arrow des tiges
     for a in btige_arrow:
@@ -878,8 +893,8 @@ def plot_basetiges(force_redraw=False, ratio=1):
                 btige_text[i].set_x(base[0][0]*ratio)
                 btige_text[i].set_y(base[0][1]*ratio)
 
-        ax.set_xlim(oldxlim)
-        ax.set_ylim(oldylim)
+        ax.set_xlim(oldxlims)
+        ax.set_ylim(oldylims)
 
 
     if force_redraw:
@@ -899,7 +914,7 @@ def _addmark():
     change_button_state()
 
 
-def _supr_all_marks():
+def _suppr_all_marks():
     """
     Supression de toutes les marques dans le fichier hdf5
     """
@@ -911,14 +926,19 @@ def _supr_all_marks():
     # Recharge les données depuis le fichier hdf
     load_hdf5_tiges(hdf5file)
     #Replot the current image
-    plot_image(cur_image, force_clear=True)
+    plot_image(cur_image, force_clear=True, keep_zoom=True)
     change_button_state()
+
+
+def put_mark_on_tige(mark):
+    return True
+
 
 def plot_marks(force_redraw=False, ratio=1):
     """
     Trace les marques lagrangiennes sur le graphique.
 
-    force_redraw: Si True, On force matplotlib a retracer la figure 
+    force_redraw: Si True, On force matplotlib à retracer la figure 
     ratio: avec quelle ratio d'image doit on dessiner les tiges
            (permet de tracer avec des images dont la résolution a été
            diminuée)
@@ -927,53 +947,33 @@ def plot_marks(force_redraw=False, ratio=1):
 
     print('plot Lagrangian marks')
 
-    oldxlim = ax.get_xlim()
-    oldylim = ax.get_ylim()
-    to_remove = []
+#     oldxlims = ax.get_xlim()
+#     oldylims = ax.get_ylim()
 
-    for i in range(len(marks)):
-        try:
-            tname = tiges_names[i]
-            base = base_tiges[i]
-        except:
-            print('No base data for %i'%i)
-            base = []
+    for i, mark in enumerate(marks):
+        tige = mark.get('tige')
+        image = mark['image']
+        start = mark['start']
+        end = mark['end']
 
-        if len(base) > 1:
-            if base[0][0] < base[1][0]:
-                #Vers le haut
-                symb='r-'
-            else:
-                symb='m-'
+        if mark_plt[i] is None:
+            mark_plt[i], = ax.plot([start[0] * ratio, end[0] * ratio],
+                                   [start[1] * ratio, end[1] * ratio],
+                                   'b-', label='mark_%i'%i, lw=1.1, picker=5)
+        else:
+            mark_plt[i].set_data([start[0] * ratio, end[0] * ratio],
+                                 [start[1] * ratio, end[1] * ratio])
 
-            if btige_plt[i] is None:
-                btige_plt[i], = ax.plot([base[0][0]*ratio,base[1][0]*ratio],
-                                        [base[0][1]*ratio,base[1][1]*ratio],
-                                        symb, label='base_%i'%i, lw=1.1, picker=5)
-            else:
-                btige_plt[i].set_data([base[0][0]*ratio,base[1][0]*ratio],
-                                      [base[0][1]*ratio,base[1][1]*ratio])
+        text = "%i\nN=%i"%(i, image)
+        if mark_text[i] is None:
+            mark_text[i] = ax.text(start[0]*ratio, start[1]*ratio, text, color='b')
+        else:
+            mark_text[i].set_text(text)
+            mark_text[i].set_x(start[0] * ratio)
+            mark_text[i].set_y(start[1] * ratio)
 
-            #Dessin de la normale
-            theta = arctan2(base[1][1]-base[0][1], base[1][0]-base[0][0])
-            L = 0.25 * sqrt((base[1][1]-base[0][1])**2 + (base[1][0]-base[0][0])**2) * ratio #Taille en pixel de la normale
-            xc = 0.5*(base[1][0]+base[0][0])*ratio
-            yc = 0.5*(base[1][1]+base[0][1])*ratio
-            xn = L * cos(theta-pi/2.)
-            yn = L * sin(theta-pi/2.)
-            ar = ax.arrow(xc, yc, xn, yn, color=symb[0], length_includes_head=True, head_width=2)
-            btige_arrow += [ar]
-
-            if btige_text[i] is None:
-                btige_text[i] = ax.text(base[0][0]*ratio, base[0][1]*ratio, '%s'%str(tname), color='r')
-            else:
-                btige_text[i].set_text('%s'%str(tname))
-                btige_text[i].set_x(base[0][0]*ratio)
-                btige_text[i].set_y(base[0][1]*ratio)
-
-        ax.set_xlim(oldxlim)
-        ax.set_ylim(oldylim)
-
+#     ax.set_xlim(oldxlims)
+#     ax.set_ylim(oldylims)
 
     if force_redraw:
         canvas.draw()
@@ -1569,9 +1569,9 @@ def remove_tige():
     tigeid = get_hdf5_tigeid(hdf5file, cur_tige)
     tname = h5store.get_tiges_names(hdf5file, tigeid)
     
-    print('Suppresion de la tige %s (gui: %i, h5:tige%i)'%(str(tname), cur_tige, tigeid))
+    print('Suppression de la tige %s (gui: %i, h5:tige%i)'%(str(tname), cur_tige, tigeid))
     
-    # Suppresion de la tige dans le fichier hdf5
+    # Suppression de la tige dans le fichier hdf5
     h5store.delete_tige(hdf5file, tigeid)
 
     # remet a zero les tracés sur la figure
@@ -1654,9 +1654,8 @@ def save_tige_options():
     # Rechargement des données des tiges a partir du hdf5
     load_hdf5_tiges(hdf5file)
     
-    #Replot the main image
-    plot_image(cur_image, keep_zoom=True,
-               force_clear=True)
+    # Replot the main image
+    plot_image(cur_image, keep_zoom=True, force_clear=True)
 
 
 toptige = None
@@ -3549,7 +3548,8 @@ if __name__ == '__main__':
     button_traiter = Button(master=buttonFrame, text='Traiter', command=launch_process, state=Tk.DISABLED)
     button_listimages = Button(master=buttonFrame, text="Liste d'images", command=show_image_list, state=Tk.DISABLED)
     button_addtige = Button(master=buttonFrame, text='Ajouter une base', command=_addtige, state=Tk.DISABLED)
-    button_supr_all_tige = Button(master=buttonFrame, text='Supprimer les bases', command=_supr_all_tiges, state=Tk.DISABLED)
+    button_supr_all_tige = Button(master=buttonFrame, text='Supprimer les bases',
+                                  command=_suppr_all_tiges, state=Tk.DISABLED)
     button_addmark = Button(master=buttonFrame, text='Ajouter une marque',
                             command=_addmark, state=Tk.DISABLED)
     button_ouvrir = Button(master=buttonFrame, text='Ouvrir', command=_open_files)
@@ -3611,6 +3611,7 @@ if __name__ == '__main__':
                 plot_image(cur_image - 1, keep_zoom=True)
 
         if event.key == 'escape':
+            
             # Cancel add_tige
             if add_tige:
                 add_tige = False
@@ -3619,6 +3620,7 @@ if __name__ == '__main__':
                     base_tiges.pop(-1)
                 plot_image(cur_image, keep_zoom=True)
                 change_button_state()
+            
             # Cancel add_mark
             elif add_mark:
                 add_mark = False
@@ -3629,18 +3631,18 @@ if __name__ == '__main__':
                 change_button_state()
 
     def onClick(event):
-        global base_tiges, nbclick, add_tige, btige_plt, btige_text
+        global base_tiges, marks, nbclick, add_tige, add_mark
         global floatmenuisopen
-        global plt_measure, add_dist_draw, dist_measure_pts, pixel_distance
+        global plt_measure, add_dist_draw, dist_measure_pts, pixel_distance, used_scale
         #print event
 
-        #Restore focus on the current canvas
+        # Restore focus on the current canvas
         canvas.get_tk_widget().focus_force()
 
         if event.button == 1:
-            #Manage how to add a tige
+            # Manage how to add a tige
             if add_tige:
-                x, y = event.xdata,event.ydata
+                x, y = event.xdata, event.ydata
                 if x != None and y != None:
                     # On récupère la résolution de l'image affiché
                     scale = used_scale
@@ -3673,7 +3675,7 @@ if __name__ == '__main__':
                         # Besoin de sauvegarder les points de base de la tige
                         h5store.save_base_tige(hdf5file, new_tige_id,
                                                base_tiges[-1])
-                        
+
                         # Besoin de crée un nom pour la tige (ancien
                         # role du tige_id_mapper). On lui donne le nom
                         # qui correspond a son tige_id
@@ -3681,72 +3683,90 @@ if __name__ == '__main__':
                                                new_tige_id,
                                                str(new_tige_id))
 
+                        oldxlims = ax.get_xlim()
+                        oldylims = ax.get_ylim()
+
                         # On efface la figure
                         reset_graph_data()
-                        
+
                         # On recharge les données des tiges dans le GUI
                         load_hdf5_tiges(hdf5file)
 
                         # Recharge l'image complètement
                         plot_image(cur_image, force_clear=True)
-                        
+
+                        scalefactors = h5store.get_image_scale(hdf5file, resolution=1)
+
+                        # Ici on gère si c'est un grandissement
+                        if used_scale > scalefactors[0]:
+                            oldxlims = [l*used_scale for l in oldxlims]
+                            oldylims = [l*used_scale for l in oldylims]
+
+                        # Quand c'est un rétrécissement
+                        if used_scale < scalefactors[0]:
+                            oldxlims = [l/float(scalefactors[0]) for l in oldxlims]
+                            oldylims = [l/float(scalefactors[0]) for l in oldylims]
+
+                        ax.set_xlim(oldxlims)
+                        ax.set_ylim(oldylims)
+
                     change_button_state()
 
             elif add_mark:
-                x, y = event.xdata,event.ydata
+                x, y = event.xdata, event.ydata
                 if x != None and y != None:
                     # On récupère la résolution de l'image affiché
                     scale = used_scale
-                    xyscale = [x*scale, y*scale]
+                    xyscale = scale * array([x, y])
                     if nbclick == 0:
-                        mark = {"image": cur_image, start: xyscale}
+                        mark = {"image": cur_image, "start": xyscale}
                         marks.append(mark)
                         nbclick += 1
-                        ax.plot(x, y, 'r+')
+                        ax.plot(x, y, 'b+')
                         canvas.draw()
                     else:
                         mark = marks[-1]
                         mark["end"] = xyscale
-                        if put_mark_on_tige(mark):
-
+                        if not put_mark_on_tige(mark):
+                            marks.pop()
                         nbclick = 0
                         add_mark = False
 
-                        # Création de la tige dans le fichier hdf5.
+                        # Création de la marque dans le fichier hdf5.
                         # On crée un id qui est plus grand que l'id max
                         # qui se trouve déjà dans le fichier hdf5.
-                        tiges_ids = h5store.get_tiges_indices(hdf5file)
-                        print('ids dans le fichier hdf5' + str(tiges_ids))
-                        if tiges_ids == []:
-                            # c'est la première base
-                            new_tige_id = 0
-                        else:
-                            # On ajoute 1 au max
-                            new_tige_id = max(tiges_ids) + 1
-
-                        print('nouvel id pour la tige dans hdf' + str(new_tige_id))
-                        h5store.create_tige_in_hdf(hdf5file, new_tige_id)
-
-                        # Besoin de sauvegarder les points de base de la tige
-                        h5store.save_base_tige(hdf5file, new_tige_id,
-                                               base_tiges[-1])
-                        
-                        # Besoin de crée un nom pour la tige (ancien
-                        # role du tige_id_mapper). On lui donne le nom
-                        # qui correspond a son tige_id
-                        h5store.save_tige_name(hdf5file,
-                                               new_tige_id,
-                                               str(new_tige_id))
+#                         tiges_ids = h5store.get_tiges_indices(hdf5file)
+#                         print('ids dans le fichier hdf5' + str(tiges_ids))
+#                         if tiges_ids == []:
+#                             # c'est la première base
+#                             new_tige_id = 0
+#                         else:
+#                             # On ajoute 1 au max
+#                             new_tige_id = max(tiges_ids) + 1
+# 
+#                         print('nouvel id pour la tige dans hdf' + str(new_tige_id))
+#                         h5store.create_tige_in_hdf(hdf5file, new_tige_id)
+# 
+#                         # Besoin de sauvegarder les points de base de la tige
+#                         h5store.save_base_tige(hdf5file, new_tige_id,
+#                                                base_tiges[-1])
+#                         
+#                         # Besoin de crée un nom pour la tige (ancien
+#                         # role du tige_id_mapper). On lui donne le nom
+#                         # qui correspond a son tige_id
+#                         h5store.save_tige_name(hdf5file,
+#                                                new_tige_id,
+#                                                str(new_tige_id))
 
                         # On efface la figure
                         reset_graph_data()
-                        
+
                         # On recharge les données des tiges dans le GUI
                         load_hdf5_tiges(hdf5file)
 
                         # Recharge l'image complètement
                         plot_image(cur_image, force_clear=True)
-                        
+
                     change_button_state()
 
             if add_dist_draw:
@@ -3771,18 +3791,24 @@ if __name__ == '__main__':
                 floatmenuisopen = False
 
         if event.button == 3:
-            #Cancel add_tige
+            
+            # Cancel add_tige
             if add_tige:
                 add_tige = False
                 if nbclick == 1:
                     nbclick = 0
                     base_tiges.pop(-1)
-
-                plot_image(cur_image)
+                plot_image(cur_image, keep_zoom=True, force_clear=True)
                 change_button_state()
 
-            #Cancel add_mark
+            # Cancel add_mark
             elif add_mark:
+                add_mark = False
+                if nbclick == 1:
+                    nbclick = 0
+                    marks.pop(-1)
+                plot_image(cur_image, keep_zoom=True, force_clear=True)
+                change_button_state()
 
 
     def onPick(event):
