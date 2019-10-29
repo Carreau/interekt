@@ -15,7 +15,7 @@ Change:
 08/06/2018: [Hugo] Correct queue.qsize() bug in osX (car marche pas sur cette plateforme
 18/04/2018: [Hugo] correct datetime bug. Set percentdiam to 1.4 in MethodOlivier (previous 0.9). Windows system can now use thread
 22/10/2017: [Hugo] Optimisation du positionnement du GUI, utilisation de Tk.grid a la place de Tk.pack
-16/10/2015: [Hugo] Ajout de divers options pour la tige (supression etc..) avec menu click droit
+16/10/2015: [Hugo] Ajout de divers options pour la tige (suppression etc..) avec menu click droit
                    +Refactorisation de plot_image et de la gestion du global_tige_id_mapper (pour gerer les suppressions)
 
 30/07/2015: [Hugo] Correction bugs pour les racines dans libgravimacro + Ajout visu position de la moyenne de l'ange + Ajout d'options pour le temps des photos
@@ -352,7 +352,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
     # Sauvegarde de l'échelle
     h5store.save_pixelscale(hdf5file, scale_cmpix)
     
-def load_hdf5_tiges(hdf5file):
+def load_hdf5_tiges(hdf5file, display_message=True):
     """
     Fonction pour recharger toutes les tiges depuis le fichier hdf5
     vers les variables globales de rootstem
@@ -374,7 +374,8 @@ def load_hdf5_tiges(hdf5file):
     tiges_plot_object = [None]*Ntiges
     
     # Chargement du nom des tiges
-    display_mpl_message('Chargement des données en mémoire', ax, canvas)
+    if display_message:
+        display_mpl_message('Chargement des données en mémoire', ax, canvas)
     tiges_names = h5store.get_tiges_names(hdf5file)
     base_tiges = h5store.get_tiges_bases(hdf5file)
     #Recharge la colormap pour les tiges ouvertes
@@ -559,18 +560,23 @@ def _open_files():
 
 def change_button_state():
 
+    if len(marks) > 0:
+        button_suppr_all_marks.config(state=Tk.NORMAL)
+    else:
+        button_suppr_all_marks.config(state=Tk.DISABLED)
+
     if len(base_tiges) > 0:
-        for bt in [button_supr_all_tige, button_traiter, button_addmark]:
+        for bt in [button_suppr_all_tiges, button_traiter, button_addmark]:
             bt.config(state=Tk.NORMAL)
     else:
-        for bt in [button_supr_all_tige, button_traiter, button_addmark]:
+        for bt in [button_suppr_all_tiges, button_traiter, button_addmark]:
             bt.config(state=Tk.DISABLED)
 
     if len(h5store.get_images_names(hdf5file)) > 0:
         for bt in [button_addtige, button_listimages]:
             bt.config(state=Tk.NORMAL)
     else:
-        for bt in [button_addtige, button_supr_all_tige, button_traiter, button_addmark,
+        for bt in [button_addtige, button_suppr_all_tiges, button_traiter, button_addmark,
                    button_listimages]:
             bt.config(state=Tk.DISABLED)
 
@@ -714,12 +720,14 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
         plot_marks(ratio=image_scale)
 
         if image_resolution > 0:
-            tige_plot_decimation = 100 #On decime le nombre de points sur les tiges pour augmenter la vitesse d'affichage
+            # On decime le nombre de points sur les tiges pour augmenter la vitesse d'affichage
+            tige_plot_decimation = 100
         else:
-            tige_plot_decimation = 10 # Quand on est en fullresolution on decime moins les tiges
+            # Quand on est en fullresolution on decime moins les tiges
+            tige_plot_decimation = 10
             
         if tiges_data is not None:
-            #Plot des tiges traitée
+            # Plot des tiges traitée
             for ti, tige_xyplot in enumerate(tiges_plot_object):
                 # On teste d'abord si il y a des données 
                 tigeh5id = get_hdf5_tigeid(hdf5file, ti)
@@ -728,7 +736,7 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
                     
                     # Creation des graphiques
                     if tige_xyplot is None:
-                        # Les tiges sont tracé avec une décimation définit
+                        # Les tiges sont tracées avec une décimation définie
                         # avec le scalefactor
                         try:
                             tmp, = ax.plot(tiges_data.xc[ti,int(img_num),::tige_plot_decimation].T*image_scale,
@@ -795,7 +803,7 @@ def _addtige():
 
 def _suppr_all_tiges():
     """
-    Supression de toutes les tiges dans le fichier hdf5
+    Suppression de toutes les tiges dans le fichier hdf5
     """
     reset_graph_data()
 
@@ -868,6 +876,11 @@ def plot_basetiges(force_redraw=False, ratio=1):
             else:
                 symb='m-'
 
+            if len(btige_plt) <= i:
+                btige_plt += [None]
+            if len(btige_text) <= i:
+                btige_text += [None]
+
             if btige_plt[i] is None:
                 btige_plt[i], = ax.plot([base[0][0]*ratio,base[1][0]*ratio],
                                         [base[0][1]*ratio,base[1][1]*ratio],
@@ -896,7 +909,6 @@ def plot_basetiges(force_redraw=False, ratio=1):
         ax.set_xlim(oldxlims)
         ax.set_ylim(oldylims)
 
-
     if force_redraw:
         canvas.draw()
 
@@ -916,17 +928,22 @@ def _addmark():
 
 def _suppr_all_marks():
     """
-    Supression de toutes les marques dans le fichier hdf5
+    Suppression de toutes les marques dans le fichier hdf5.
     """
-    marks_ids_hdf = h5store.get_marks_indices(hdf5file)
+    global marks
+    marks = []
+    reset_graph_data()
+#     marks_ids_hdf = h5store.get_marks_indices(hdf5file)
 
-    for idt in marks_ids_hdf:
-        h5store.delete_mark(hdf5file, idt)
+#     for idt in marks_ids_hdf:
+#         h5store.delete_mark(hdf5file, idt)
 
     # Recharge les données depuis le fichier hdf
     load_hdf5_tiges(hdf5file)
-    #Replot the current image
-    plot_image(cur_image, force_clear=True, keep_zoom=True)
+
+    # Replot the current image
+    plot_image(cur_image, force_clear=True)
+
     change_button_state()
 
 
@@ -947,14 +964,16 @@ def plot_marks(force_redraw=False, ratio=1):
 
     print('plot Lagrangian marks')
 
-#     oldxlims = ax.get_xlim()
-#     oldylims = ax.get_ylim()
-
     for i, mark in enumerate(marks):
         tige = mark.get('tige')
         image = mark['image']
         start = mark['start']
         end = mark['end']
+
+        if len(mark_plt) <= i:
+            mark_plt += [None]
+        if len(mark_text) <= i:
+            mark_text += [None]
 
         if mark_plt[i] is None:
             mark_plt[i], = ax.plot([start[0] * ratio, end[0] * ratio],
@@ -964,16 +983,21 @@ def plot_marks(force_redraw=False, ratio=1):
             mark_plt[i].set_data([start[0] * ratio, end[0] * ratio],
                                  [start[1] * ratio, end[1] * ratio])
 
-        text = "%i\nN=%i"%(i, image)
+        text = "%i\n"%(i+1)
+        if get_photo_datetime.get() and dtphoto != []:
+            # Temps en min
+            tps = int((dtphoto[image] - dtphoto[0]).total_seconds() / 60.)
+            text += "%im"%tps
+        else:
+            # Numéro d'image
+            text += "i%i"%(image+1)
+
         if mark_text[i] is None:
             mark_text[i] = ax.text(start[0]*ratio, start[1]*ratio, text, color='b')
         else:
             mark_text[i].set_text(text)
             mark_text[i].set_x(start[0] * ratio)
             mark_text[i].set_y(start[1] * ratio)
-
-#     ax.set_xlim(oldxlims)
-#     ax.set_ylim(oldylims)
 
     if force_redraw:
         canvas.draw()
@@ -3523,7 +3547,7 @@ if __name__ == '__main__':
     floatmenu.add_command(label="Obtenir gamma", command=show_gamma)
     floatmenu.add_command(label="Obtenir beta", command=show_beta)
     floatmenu.add_command(label="Obtenir B", command=show_B)
-    floatmenu.add_command(label="Suprimer la base", command=remove_tige)
+    floatmenu.add_command(label="Supprimer la base", command=remove_tige)
     floatmenuisopen = False
 
 
@@ -3548,29 +3572,24 @@ if __name__ == '__main__':
     button_traiter = Button(master=buttonFrame, text='Traiter', command=launch_process, state=Tk.DISABLED)
     button_listimages = Button(master=buttonFrame, text="Liste d'images", command=show_image_list, state=Tk.DISABLED)
     button_addtige = Button(master=buttonFrame, text='Ajouter une base', command=_addtige, state=Tk.DISABLED)
-    button_supr_all_tige = Button(master=buttonFrame, text='Supprimer les bases',
-                                  command=_suppr_all_tiges, state=Tk.DISABLED)
+    button_suppr_all_tiges = Button(master=buttonFrame, text='Supprimer les bases',
+                                   command=_suppr_all_tiges, state=Tk.DISABLED)
     button_addmark = Button(master=buttonFrame, text='Ajouter une marque',
                             command=_addmark, state=Tk.DISABLED)
+    button_suppr_all_marks = Button(master=buttonFrame, text='Supprimer les marques',
+                                   command=_suppr_all_marks, state=Tk.DISABLED)
     button_ouvrir = Button(master=buttonFrame, text='Ouvrir', command=_open_files)
     prog_bar = Progressbar(master=root, mode='determinate')
     #Ajout d'un bouton export to csv
     #button_export = Tk.Button(master=buttonFrame, text=u'Exporter série vers (csv)', command=_export_to_csv, state=Tk.DISABLED)
 
-    """
-    button_ouvrir.pack(side=Tk.LEFT)
-    button_listimages.pack(side=Tk.LEFT)
-    button_addtige.pack(side=Tk.LEFT)
-    button_supr_all_tige.pack(side=Tk.LEFT)
-    button_traiter.pack(side=Tk.LEFT)
-    prog_bar.pack(side=Tk.LEFT, padx=10)
-    """
     button_ouvrir.grid(row=0, column=0)
     button_listimages.grid(row=0, column=1)
     button_addtige.grid(row=0, column=2)
-    button_supr_all_tige.grid(row=0, column=3)
+    button_suppr_all_tiges.grid(row=0, column=3)
     button_traiter.grid(row=0, column=4)
     button_addmark.grid(row=0, column=5)
+    button_suppr_all_marks.grid(row=0, column=6)
     prog_bar.grid(row=2, columnspan=2, sticky=Tk.E+Tk.W)
     
     #button_export.pack(side=Tk.LEFT)
@@ -3673,42 +3692,18 @@ if __name__ == '__main__':
                         h5store.create_tige_in_hdf(hdf5file, new_tige_id)
 
                         # Besoin de sauvegarder les points de base de la tige
-                        h5store.save_base_tige(hdf5file, new_tige_id,
-                                               base_tiges[-1])
+                        h5store.save_base_tige(hdf5file, new_tige_id, base_tiges[-1])
 
                         # Besoin de crée un nom pour la tige (ancien
                         # role du tige_id_mapper). On lui donne le nom
                         # qui correspond a son tige_id
-                        h5store.save_tige_name(hdf5file,
-                                               new_tige_id,
-                                               str(new_tige_id))
-
-                        oldxlims = ax.get_xlim()
-                        oldylims = ax.get_ylim()
-
-                        # On efface la figure
-                        reset_graph_data()
+                        h5store.save_tige_name(hdf5file, new_tige_id, str(new_tige_id))
 
                         # On recharge les données des tiges dans le GUI
-                        load_hdf5_tiges(hdf5file)
+                        load_hdf5_tiges(hdf5file, display_message=False)
 
-                        # Recharge l'image complètement
-                        plot_image(cur_image, force_clear=True)
-
-                        scalefactors = h5store.get_image_scale(hdf5file, resolution=1)
-
-                        # Ici on gère si c'est un grandissement
-                        if used_scale > scalefactors[0]:
-                            oldxlims = [l*used_scale for l in oldxlims]
-                            oldylims = [l*used_scale for l in oldylims]
-
-                        # Quand c'est un rétrécissement
-                        if used_scale < scalefactors[0]:
-                            oldxlims = [l/float(scalefactors[0]) for l in oldxlims]
-                            oldylims = [l/float(scalefactors[0]) for l in oldylims]
-
-                        ax.set_xlim(oldxlims)
-                        ax.set_ylim(oldylims)
+                        # Tracé des bases de tiges
+                        plot_basetiges(force_redraw=True)
 
                     change_button_state()
 
@@ -3758,14 +3753,11 @@ if __name__ == '__main__':
 #                                                new_tige_id,
 #                                                str(new_tige_id))
 
-                        # On efface la figure
-                        reset_graph_data()
-
                         # On recharge les données des tiges dans le GUI
-                        load_hdf5_tiges(hdf5file)
+#                         load_hdf5_tiges(hdf5file, display_mpl_message=False)
 
-                        # Recharge l'image complètement
-                        plot_image(cur_image, force_clear=True)
+                        # Tracé des marques
+                        plot_marks(force_redraw=True)
 
                     change_button_state()
 
@@ -3798,7 +3790,7 @@ if __name__ == '__main__':
                 if nbclick == 1:
                     nbclick = 0
                     base_tiges.pop(-1)
-                plot_image(cur_image, keep_zoom=True, force_clear=True)
+                plot_image(cur_image, keep_zoom=True, force_clear=False)
                 change_button_state()
 
             # Cancel add_mark
@@ -3807,7 +3799,7 @@ if __name__ == '__main__':
                 if nbclick == 1:
                     nbclick = 0
                     marks.pop(-1)
-                plot_image(cur_image, keep_zoom=True, force_clear=True)
+                plot_image(cur_image, keep_zoom=True, force_clear=False)
                 change_button_state()
 
 
