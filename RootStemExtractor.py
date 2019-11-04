@@ -41,7 +41,8 @@ from matplotlib.backend_bases import cursors
 from numpy import (array, linspace, arctan2, sqrt, sin, cos, pi,
                    timedelta64, nonzero, arange, hstack, diff,
                    rad2deg, deg2rad, mean, argmin, zeros_like, zeros,
-                   ma, cumsum, convolve, ones, exp, log)
+                   ma, cumsum, convolve, ones, exp, log, argsort)
+from numpy.linalg import norm
 
 
 from pylab import find
@@ -58,7 +59,8 @@ from new_libgravimacro import (save_results, load_results,
                                plot_sequence,
                                convert_angle, get_photo_time, Image,
                                compute_pattern_motion, ProcessImages,
-                               get_tiges_lines)
+                               get_tiges_lines,
+                               do_intersect)
 
 import rootstem_hdf5_store as h5store
 
@@ -947,18 +949,41 @@ def _suppr_all_marks():
     change_button_state()
 
 
-def put_mark_on_tige(mark):
-    return True
+def mark_tige_intersection(mark):
+    """
+    """
+    image = mark['image']
+    A, B = mark["start"], mark["end"]
+    mark_center = (A + B) / 2
+
+    tige_midpoints = []
+    for tige in len(tiges_data.xc):
+        xc, yc = tiges_data.xc[tige, image], tiges_data.yc[tige, image]
+        mezo = len(xc) // 2
+        tige_midpoints.append(array([xc[mezo], yc[mezo]]))
+
+    distances = [norm(tige_midpoint - mark_center) for tige_midpoint in tige_midpoints]
+    tige_order = argsort(distances)
+
+    for tige in tige_order:
+        xc, yc = tiges_data.xc[tige, image], tiges_data.yc[tige, image]
+        tige_points = [np.array([x, y]) for x, y in zip(xc, yc)]
+        for C, D in zip(tige_points, tige_points[1:]):
+            if do_intersect(A, B, C, D):
+                mark["tige"] = tige
+                inter
+                return True
+
+    return False
 
 
 def plot_marks(force_redraw=False, ratio=1):
     """
     Trace les marques lagrangiennes sur le graphique.
 
-    force_redraw: Si True, On force matplotlib à retracer la figure 
-    ratio: avec quelle ratio d'image doit on dessiner les tiges
-           (permet de tracer avec des images dont la résolution a été
-           diminuée)
+    force_redraw: Si True, on force matplotlib à retracer la figure 
+    ratio: avec quel ratio d'image doit on dessiner les tiges
+           (permet de tracer avec des images dont la résolution a été diminuée)
     """
     global mark_plt, mark_text
 
@@ -967,8 +992,7 @@ def plot_marks(force_redraw=False, ratio=1):
     for i, mark in enumerate(marks):
         tige = mark.get('tige')
         image = mark['image']
-        start = mark['start']
-        end = mark['end']
+        start, end = mark["start"], mark["end"]
 
         if len(mark_plt) <= i:
             mark_plt += [None]
@@ -993,7 +1017,7 @@ def plot_marks(force_redraw=False, ratio=1):
             text += "i%i"%(image+1)
 
         if mark_text[i] is None:
-            mark_text[i] = ax.text(start[0]*ratio, start[1]*ratio, text, color='b')
+            mark_text[i] = ax.text(start[0] * ratio, start[1] * ratio, text, color='b')
         else:
             mark_text[i].set_text(text)
             mark_text[i].set_x(start[0] * ratio)
@@ -3722,7 +3746,7 @@ if __name__ == '__main__':
                     else:
                         mark = marks[-1]
                         mark["end"] = xyscale
-                        if not put_mark_on_tige(mark):
+                        if not mark_tige_intersection(mark):
                             marks.pop()
                         nbclick = 0
                         add_mark = False

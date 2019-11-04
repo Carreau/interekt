@@ -1609,19 +1609,27 @@ def compute_pattern_motion(images_names, pattern, pattern_center, output_data=No
 #                    TRAITEMENT DES MARQUES LAGRANGIENNES                     #
 ###############################################################################
 
-https://www.geeksforgeeks.org/check-if-two-given-line-segments-intersect/
+# https://www.geeksforgeeks.org/check-if-two-given-line-segments-intersect/
+# https://stackoverflow.com/questions/563198/how-do-you-detect-where-two-line-segments-intersect/565282
 
-def orientation(p, q, r):
-    return sign((q[1] - p[1]) * (r[0] - q[0])
-                - (q[0] - p[0]) * (r[1] - q[1]))
+def orientation(A, B, C):
+    """Return the orientation of the triedron ABC.
 
-# Return true if line segments AB and CD intersect
-def intersect(A, B, C, D):
+    Returns
+      * 1 if the orientation is positive;
+      * -1 if the orientation is negative;
+      * 0 if the points are colinear.
+    """
+    return sign((B[1] - A[1]) * (C[0] - B[0])
+                - (B[0] - A[0]) * (C[1] - B[1]))
+
+def do_intersect(A, B, C, D):
+    """Return True if the line segments AB and CD intersect."""
     return orientation(A, C, D) != orientation(B, C, D) \
             and orientation(A, B, C) != orientation(A, B, D)
 
 
-https://stackoverflow.com/questions/563198/how-do-you-detect-where-two-line-segments-intersect/565282
+
 
 def find_intersection_point(p0, p1, p2, p3):
 
