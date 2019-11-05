@@ -1195,6 +1195,66 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
     else:
         return allx, ally, L, thetab, lines
 
+
+def get_differential_arc_length_for_one_image(tiges_data, tige, image, cutoff=5, pas=0.3):
+    """Return the differential arc length of a tige, for a given image.
+
+    'tiges_data' is a TigesManager instance.
+    """
+    xt, yt = tiges_data.xc[tige, image, :-cutoff], tiges_data.yc[tige, image, :-cutoff]
+    dx, dy = diff(xt, 1), diff(-yt, 1)
+    sdx, sdy = zeros_like(dx) - 3000, zeros_like(dy) - 3000
+
+    # smoothing through convolution
+    W = int(round((tiges_data.diam[tige].mean() / 2.) / pas) * 2)
+    wind = ones(W, 'd')
+    dxT = ma.hstack([dx[W-1:0:-1], dx, dx[-1:-W:-1]])
+    dyT = ma.hstack([dy[W-1:0:-1], dy[:], dy[-1:-W:-1]])
+    cx = convolve(wind / wind.sum(), dxT, mode='valid')[(W/2 - 1):-W/2 - 1]
+    cy = convolve(wind / wind.sum(), dyT, mode='valid')[(W/2 - 1):-W/2 - 1]
+    sdx[:len(cx)] = cx
+    sdy[:len(cy)] = cy
+    sdx = ma.masked_less_equal(sdx, -100.)
+    sdy = ma.masked_less_equal(sdy, -100.)
+
+    return sdx, sdy
+
+
+def get_differential_arc_length(tiges_data, tige, cutoff=5, pas=0.3):
+    """Return the differential arc length of a tige, for all images.
+
+    'tiges_data' is a TigesManager instance.
+    """
+    xt, yt = tiges_data.xc[tige, :, :-cutoff], tiges_data.yc[tige, :, :-cutoff]
+    dx, dy = diff(xt, 1), diff(-yt, 1)
+    sdx, sdy = zeros_like(dx) - 3000, zeros_like(dy) - 3000
+
+    for i in xrange(dx.shape[0]):
+        sdxi, sdyi = get_differential_arc_length_for_one_image(tiges_data, tige, i,
+                                                               cutoff=cutoff, pas=pas)
+        sdx[i], sdy[i] = sdxi, sdyi
+
+    return sdx, sdy
+
+
+def get_arc_length(sdx, sdy, image, scale=None):
+    """Return the arc length of a tige, for a given image.
+
+    Parameters
+    ----------
+    - sdx (ndarray): x-components of the differential arc length
+    - sdy (ndarray): y-components of the differential arc length
+    - image (int): image number
+    - scale (float): conversion factor between pixels and a unit (optional)
+    """
+    s = cumsum(sqrt(sdx[image]**2 + sdy[image]**2))
+
+    if scale is not None:
+        s *= scale
+
+    return s
+
+
 def get_tiges_lines(xc, yc):
     """
     Fonction qui retourne un liste pour chaque tiges une liste de

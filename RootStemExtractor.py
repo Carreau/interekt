@@ -39,9 +39,9 @@ from matplotlib.ticker import MultipleLocator
 from matplotlib.backend_bases import cursors
 
 from numpy import (array, linspace, arctan2, sqrt, sin, cos, pi,
-                   timedelta64, nonzero, arange, hstack, diff,
+                   timedelta64, nonzero, arange, hstack, diff, NaN, isnan,
                    rad2deg, deg2rad, mean, argmin, zeros_like, zeros,
-                   ma, cumsum, convolve, ones, exp, log, argsort)
+                   ma, ones, exp, log, argsort)
 from numpy.linalg import norm
 
 
@@ -56,6 +56,9 @@ from matplotlib.backend_bases import key_press_handler
 from matplotlib.widgets import RectangleSelector
 from new_libgravimacro import (save_results, load_results,
                                traite_tiges2, traite_tige2,
+                               get_differential_arc_length,
+                               get_differential_arc_length_for_one_image,
+                               get_arc_length,
                                plot_sequence,
                                convert_angle, get_photo_time, Image,
                                compute_pattern_motion, ProcessImages,
@@ -949,7 +952,7 @@ def _suppr_all_marks():
     change_button_state()
 
 
-def mark_tige_intersection(mark):
+def mark_intersects_tige(mark):
     """
     """
     image = mark['image']
@@ -957,7 +960,7 @@ def mark_tige_intersection(mark):
     mark_center = (A + B) / 2
 
     tige_midpoints = []
-    for tige in len(tiges_data.xc):
+    for tige in range(len(tiges_data.xc)):
         xc, yc = tiges_data.xc[tige, image], tiges_data.yc[tige, image]
         mezo = len(xc) // 2
         tige_midpoints.append(array([xc[mezo], yc[mezo]]))
@@ -967,11 +970,13 @@ def mark_tige_intersection(mark):
 
     for tige in tige_order:
         xc, yc = tiges_data.xc[tige, image], tiges_data.yc[tige, image]
-        tige_points = [np.array([x, y]) for x, y in zip(xc, yc)]
+        tige_points = [array([x, y]) for x, y in zip(xc, yc)]
         for C, D in zip(tige_points, tige_points[1:]):
+            if any(isnan(C)) or any(isnan(D)):
+                continue
             if do_intersect(A, B, C, D):
                 mark["tige"] = tige
-                inter
+                print("Intersects tige {} between {} and {}.".format(tiges_names[tige], C, D))
                 return True
 
     return False
@@ -3011,11 +3016,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
         return R
 
     def Curve_zone(ds_start, Arad, cur_tps):
-        s = cumsum(sqrt(sdx[cur_tps]**2 + sdy[cur_tps]**2))
-        
-        if scale_cmpix is not None:
-            s *= scale_cmpix
-
+        s = get_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
         Atest = Arad[cur_tps]
         Sc = s[ds_start:] - s[ds_start]
         AA0 = Arad[cur_tps, ds_start:] / Arad[cur_tps, ds_start]
@@ -3059,7 +3060,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
         Lcexp = opt_params_exp[0]
         Bexp = GoodL/Lcexp
         if cur_tps == -1:
-            print_tps = dx.shape[0]
+            print_tps = sdx.shape[0]
         else:
             print_tps = cur_tps
 
@@ -3102,8 +3103,8 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
         icur_img = int(pl_curv_img.get_data()[1][0])
 
         #Check if it is possible
-        if icur_img >= dx.shape[0]-1:
-            icur_img = dx.shape[0]-1
+        if icur_img >= sdx.shape[0] - 1:
+            icur_img = sdx.shape[0] - 1
 
         unit='pix'
         if scale_cmpix is not None:
@@ -3123,7 +3124,6 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
 
     def OnRelease(evt):
 
-
         dlines.on_release(evt)
 
         if dlines.changed:
@@ -3133,7 +3133,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
             #pl_seuil_tps2.set_xdata([evt.xdata]*2)
 
             cur_tps = int(pl_curv_img.get_data()[1][0])
-            if cur_tps >= dx.shape[0]:
+            if cur_tps >= sdx.shape[0]:
                 cur_tps = -1
 
             ds_start = find(sinit >= pl_seuil_tps.get_data()[0][0])[0]
@@ -3142,13 +3142,10 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
 
             Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
             fit_As(Sc, signal, cur_tps)
-            scur = cumsum(sqrt( sdx[cur_tps]**2 + sdy[cur_tps]**2 ))
-
-            if scale_cmpix is not None:
-                scur *= scale_cmpix
+            scur = get_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
 
             if cur_tps == -1:
-                print_tps = dx.shape[0]-1
+                print_tps = sdx.shape[0]-1
             else:
                 print_tps = cur_tps
 
@@ -3159,15 +3156,11 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
                                        tiges.yc[cur_tige,cur_tps]-imgymi)
             fig.canvas.draw()
 
-    #print(cur_tige)
-
     #Need init time tige data
     ti_xc, ti_yc = tiges.xc[cur_tige,0], tiges.yc[cur_tige,0] #raw tige xc,yc
-    #print(diff(ti_s)[::20])
 
     #Need last time tige data
     tf_xc, tf_yc = tiges.xc[cur_tige,-1], tiges.yc[cur_tige,-1]
-    #print(diff(tf_s)[::20])
 
     xmax = max((ti_xc.max(), tf_xc.max()))
     xmin = min((ti_xc.min(), tf_xc.min()))
@@ -3179,13 +3172,10 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     imgyma = int(ymax+0.02*ymax)
     imgymi = int(ymin-0.02*ymin)
 
-    #print((imgxmi, imgymi, imgxma-imgxmi, imgyma-imgymi))
     fig = mpl.figure('B for organ %i'%(cur_tige), figsize=(12,10))
-
 
     G = mpl.GridSpec(3,4)
     ax1 = mpl.subplot(G[:2,2:])
-
     
     tmpi = h5store.open_hdf5_image(hdf5file, image_debut, 0)
     imgi = tmpi[imgymi:imgyma, imgxmi:imgxma]
@@ -3196,52 +3186,29 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
         imgf = tmpf[imgymi:imgyma, imgxmi:imgxma]
         ax1.imshow(imgf, 'gray', alpha=0.5)
 
-    ax1.plot(tiges.xc[cur_tige,0]-imgxmi, tiges.yc[cur_tige,0]-imgymi,
-             'g-', lw=2)
+    ax1.plot(tiges.xc[cur_tige,0]-imgxmi, tiges.yc[cur_tige,0]-imgymi, 'g-', lw=2)
     pl_photo_cur_tige, = ax1.plot(tiges.xc[cur_tige,cur_tps]-imgxmi,
                                   tiges.yc[cur_tige,cur_tps]-imgymi, 'm--', lw=2)
     ax1.axis('equal')
     ax1.axis('off')
 
-    #Caclul du spatio-temporel
-    coupe_end = 5
-    xt, yt = tiges.xc[cur_tige,:,:-coupe_end], tiges.yc[cur_tige,:,:-coupe_end]
-    lx, ly = xt.shape
-    dx, dy = diff(xt,1), diff(-yt,1)
+    # Calcul du spatio-temporel
+    sdx, sdy = get_differential_arc_length(tiges, cur_tige, cutoff=5, pas=pas)
 
-    sdx, sdy = zeros_like(dx) - 3000, zeros_like(dy) - 3000
-    W = int(round( (tiges.diam[cur_tige].mean()/2.)/pas ) * 2.0)
-
-    wind = ones( W, 'd' )
-    for i in xrange(dx.shape[0]):
-        dxT = ma.hstack( [ dx[i, W-1:0:-1], dx[i,:], dx[i,-1:-W:-1] ] )
-        dyT = ma.hstack( [ dy[i, W-1:0:-1], dy[i,:], dy[i,-1:-W:-1] ] )
-        cx=convolve(wind/wind.sum(), dxT, mode='valid')[(W/2-1):-(W/2)-1]
-        cy=convolve(wind/wind.sum(), dyT, mode='valid')[(W/2-1):-(W/2)-1]
-        sdx[i,:len(cx)] = cx
-        sdy[i,:len(cy)] = cy
-        
-    sdx = ma.masked_less_equal(sdx, -100.0)
-    sdy = ma.masked_less_equal(sdy, -100.0)
-
-    Arad = ma.arctan2( -sdx, sdy )
-    A = rad2deg( Arad )
-
+    Arad = ma.arctan2(-sdx, sdy)
+    A = rad2deg(Arad)
     
-    sinit = cumsum( sqrt( sdx[0]**2 + sdy[0]**2 ) )
-    sfinal = cumsum( sqrt( sdx[-1]**2 + sdy[-1]**2 ) )
-    scur = cumsum( sqrt( sdx[cur_tps]**2 + sdy[cur_tps]**2 ) )
+    sinit = get_arc_length(sdx, sdy, 0, scale=scale_cmpix)
+    sfinal = get_arc_length(sdx, sdy, -1, scale=scale_cmpix)
+    scur = get_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
     
     lscale = 'pix'
     if scale_cmpix is not None:
-        sinit *= scale_cmpix
-        scur *= scale_cmpix
-        sfinal *= scale_cmpix
         lscale = 'cm'
 
     ax2 = mpl.subplot(G[0,:2])
     if cur_tps == -1:
-        print_tps = dx.shape[0] - 1
+        print_tps = sdx.shape[0] - 1
     else:
         print_tps = cur_tps
 
@@ -3267,8 +3234,6 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     if ds_start >= len(sinit[~sinit.mask]):
         ds_start = int(len(sinit[~sinit.mask])/2)
 
-
-
     pl_seuil_tps, = ax2.plot([sinit[ds_start]]*2, ax2.get_ylim(), 'k--', picker=5)
     pl_seuil_pts, = ax1.plot(tiges.xc[cur_tige,0,ds_start]-imgxmi, tiges.yc[cur_tige,0,ds_start]-imgymi, 'ro', ms=12)
     ax2.legend(loc=0,prop={'size':10})
@@ -3276,13 +3241,13 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     ax3 = mpl.subplot(G[1,:2], sharex=ax2)
     #print(sfinal, type(sfinal), sfinal.shape)
     #print(dx.shape[0])
-    colorm = ax3.pcolormesh(sfinal[~sfinal.mask], arange(dx.shape[0]), A[:,~sfinal.mask])
-    ax3.set_ylim(0, dx.shape[0])
+    colorm = ax3.pcolormesh(sfinal[~sfinal.mask], arange(sdx.shape[0]), A[:,~sfinal.mask])
+    ax3.set_ylim(0, sdx.shape[0])
     cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
     cbar.ax.tick_params(labelsize=10)
     pl_seuil_tps2, = ax3.plot([sinit[ds_start]]*2, ax3.get_ylim(), 'k--', picker=5)
     if cur_tps == -1:
-        tmpy = dx.shape[0] - 1
+        tmpy = sdx.shape[0] - 1
     else:
         tmpy = cur_tps
 
@@ -3308,7 +3273,6 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     #Plot the growth zone (i.e. the one that curve)
     Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
     fit_As(Sc, signal, cur_tps)
-
 
     dlines = DraggableLines([pl_seuil_tps,pl_seuil_tps2, pl_curv_img],
                             linked=[pl_seuil_tps,pl_seuil_tps2])
@@ -3746,7 +3710,7 @@ if __name__ == '__main__':
                     else:
                         mark = marks[-1]
                         mark["end"] = xyscale
-                        if not mark_tige_intersection(mark):
+                        if not mark_intersects_tige(mark):
                             marks.pop()
                         nbclick = 0
                         add_mark = False
@@ -3836,10 +3800,13 @@ if __name__ == '__main__':
             #ydata = thisline.get_ydata()
             tige_id = thisline.get_label()
             
-            # Besoin de savoir si c'est la base ou la tige qui a été pické
-            # Pour éviter les ouverture à répétition de la même fenetre
+            # Besoin de savoir si c'est la base ou la tige qui a été pickéa
+            # pour éviter les ouvertures à répétition de la même fenêtre.
+            # Si c'est une marque, on arrête tout.
 
-            if 'base_' in tige_id:
+            if 'mark_' in tige_id:
+                return None
+            elif 'base_' in tige_id:
                 isbase = True
                 tige_id = tige_id.replace('base_','')
             else:
