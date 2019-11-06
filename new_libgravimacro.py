@@ -1237,8 +1237,9 @@ def get_differential_arc_length(tiges_data, tige, cutoff=5, pas=0.3):
     return sdx, sdy
 
 
-def get_arc_length(sdx, sdy, image, scale=None):
-    """Return the arc length of a tige, for a given image.
+def integrate_diff_arc_length(sdx, sdy, image, scale=None):
+    """
+    Integrate the differential arc length of a tige, for a given image.
 
     Parameters
     ----------
@@ -1248,6 +1249,24 @@ def get_arc_length(sdx, sdy, image, scale=None):
     - scale (float): conversion factor between pixels and a unit (optional)
     """
     s = cumsum(sqrt(sdx[image]**2 + sdy[image]**2))
+    s -= s[0]   # arc length starts from 0
+
+    if scale is not None:
+        s *= scale
+
+    return s
+
+
+def get_arc_length(tiges_data, tige, image, cutoff=5, pas=0.3, scale=None):
+    """Return the arc length of a tige, for a given image.
+
+    'tiges_data' is a TigesManager instance.
+    """
+    sdx, sdy = get_differential_arc_length_for_one_image(
+            tiges_data, tige, image, cutoff=cutoff, pas=pas)
+
+    s = cumsum(sqrt(sdx**2 + sdy**2))
+    s -= s[0]   # arc length starts from 0
 
     if scale is not None:
         s *= scale

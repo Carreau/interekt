@@ -58,7 +58,7 @@ from new_libgravimacro import (save_results, load_results,
                                traite_tiges2, traite_tige2,
                                get_differential_arc_length,
                                get_differential_arc_length_for_one_image,
-                               get_arc_length,
+                               integrate_diff_arc_length, get_arc_length,
                                plot_sequence,
                                convert_angle, get_photo_time, Image,
                                compute_pattern_motion, ProcessImages,
@@ -281,8 +281,8 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
     else:
         tige_id_mapper = {}            
 
-    # Creation des dossiers des tiges et du tige_id_mapper si il n'a
-    # pas été definit dans le fichier tige_id_map.pkl
+    # Création des dossiers des tiges et du tige_id_mapper si il n'a
+    # pas été defini dans le fichier tige_id_map.pkl
     for it in range(len(base_tiges)):
         h5store.create_tige_in_hdf(hdf5file, it)
         if it not in tige_id_mapper:
@@ -952,12 +952,20 @@ def _suppr_all_marks():
     change_button_state()
 
 
-def mark_intersects_tige(mark):
-    """
+def find_mark_tige_intersection(mark):
+    """Find whether the mark intersects a tige.
+
+    If an intersection is found, returns True, else return False.
+
+    In case of intersection, the mark dictionary is completed with the intersected tige
+    and the arc length of the closest tige point toward the base,
     """
     image = mark['image']
     A, B = mark["start"], mark["end"]
     mark_center = (A + B) / 2
+
+    # First, the tiges are sorted according to their distance to the midpoint of the mark,
+    # so that tiges more likely to intersect the mark are checked first.
 
     tige_midpoints = []
     for tige in range(len(tiges_data.xc)):
@@ -968,15 +976,20 @@ def mark_intersects_tige(mark):
     distances = [norm(tige_midpoint - mark_center) for tige_midpoint in tige_midpoints]
     tige_order = argsort(distances)
 
+    # Second, tige-mark intersection is actually checked for.
+
     for tige in tige_order:
         xc, yc = tiges_data.xc[tige, image], tiges_data.yc[tige, image]
         tige_points = [array([x, y]) for x, y in zip(xc, yc)]
-        for C, D in zip(tige_points, tige_points[1:]):
+        for i, (C, D) in enumerate(zip(tige_points, tige_points[1:])):
             if any(isnan(C)) or any(isnan(D)):
                 continue
             if do_intersect(A, B, C, D):
                 mark["tige"] = tige
-                print("Intersects tige {} between {} and {}.".format(tiges_names[tige], C, D))
+                s = get_arc_length(tiges_data, tige, image, cutoff=5, pas=PAS_TRAITEMENT)
+                mark["s"] = s[i]
+                print("Mark {} intersects tige {} between {} and {}, at arc length {}.".format(
+                    mark["name"], tiges_names[tige], C, D, mark["s"]))
                 return True
 
     return False
@@ -994,8 +1007,12 @@ def plot_marks(force_redraw=False, ratio=1):
 
     print('plot Lagrangian marks')
 
+    # Scaling factor (conversion from pixels to cm)
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+
     for i, mark in enumerate(marks):
-        tige = mark.get('tige')
+        name = mark["name"]
+        tige = mark['tige']
         image = mark['image']
         start, end = mark["start"], mark["end"]
 
@@ -1004,15 +1021,16 @@ def plot_marks(force_redraw=False, ratio=1):
         if len(mark_text) <= i:
             mark_text += [None]
 
+        color = 'blue'
         if mark_plt[i] is None:
             mark_plt[i], = ax.plot([start[0] * ratio, end[0] * ratio],
-                                   [start[1] * ratio, end[1] * ratio],
-                                   'b-', label='mark_%i'%i, lw=1.1, picker=5)
+                                   [start[1] * ratio, end[1] * ratio], color=color,
+                                   linestyle='-', label='mark_%i'%name, lw=1.1, picker=5)
         else:
             mark_plt[i].set_data([start[0] * ratio, end[0] * ratio],
                                  [start[1] * ratio, end[1] * ratio])
 
-        text = "%i\n"%(i+1)
+        text = "%i\n"%(name)
         if get_photo_datetime.get() and dtphoto != []:
             # Temps en min
             tps = int((dtphoto[image] - dtphoto[0]).total_seconds() / 60.)
@@ -1021,8 +1039,16 @@ def plot_marks(force_redraw=False, ratio=1):
             # Numéro d'image
             text += "i%i"%(image+1)
 
+        # Arc length of the mark along the tige
+        s = mark['s']
+        if scale_cmpix is None:
+            text += "\n{:.2f}px".format(s)
+        else:
+            s *= scale_cmpix
+            text += "\n{:.2f}cm".format(s)
+
         if mark_text[i] is None:
-            mark_text[i] = ax.text(start[0] * ratio, start[1] * ratio, text, color='b')
+            mark_text[i] = ax.text(start[0] * ratio, start[1] * ratio, text, color=color)
         else:
             mark_text[i].set_text(text)
             mark_text[i].set_x(start[0] * ratio)
@@ -2351,7 +2377,7 @@ def show_gamma(tige_id=None, pas=0.3):
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
     # Le nom de la tige
     tname = h5store.get_tiges_names(hdf5file, hdf_tige_id)
-    # Récupération des données du scalecmpix dans le fichier hdf5
+    # Récupération des données du scale_cmpix dans le fichier hdf5
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Recup des données utiles pour le traitement
@@ -2866,7 +2892,10 @@ def show_B(tige_id=None):
     mpl.gcf().show()
 
 
-    #mpl.close('Growth lenght')
+def show_curvature_around_mark(mark_number):
+    pass
+
+
 
 def plot_moyenne():
     """
@@ -3016,7 +3045,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
         return R
 
     def Curve_zone(ds_start, Arad, cur_tps):
-        s = get_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
+        s = integrate_diff_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
         Atest = Arad[cur_tps]
         Sc = s[ds_start:] - s[ds_start]
         AA0 = Arad[cur_tps, ds_start:] / Arad[cur_tps, ds_start]
@@ -3142,14 +3171,15 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
 
             Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
             fit_As(Sc, signal, cur_tps)
-            scur = get_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
+            scur = integrate_diff_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
 
             if cur_tps == -1:
                 print_tps = sdx.shape[0]-1
             else:
                 print_tps = cur_tps
 
-            pl_average.set_data(scur[~A[cur_tps,:].mask], A[cur_tps,~A[cur_tps,:].mask]-A[cur_tps,0])
+            pl_average.set_data(scur[~A[cur_tps, :].mask],
+                                A[cur_tps, ~A[cur_tps, :].mask] - A[cur_tps, 0])
             pl_average.set_label('Img %i'%print_tps)
             ax2.legend(loc=0,prop={'size':10})
             pl_photo_cur_tige.set_data(tiges.xc[cur_tige,cur_tps]-imgxmi,
@@ -3198,9 +3228,9 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     Arad = ma.arctan2(-sdx, sdy)
     A = rad2deg(Arad)
     
-    sinit = get_arc_length(sdx, sdy, 0, scale=scale_cmpix)
-    sfinal = get_arc_length(sdx, sdy, -1, scale=scale_cmpix)
-    scur = get_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
+    sinit = integrate_diff_arc_length(sdx, sdy, 0, scale=scale_cmpix)
+    sfinal = integrate_diff_arc_length(sdx, sdy, -1, scale=scale_cmpix)
+    scur = integrate_diff_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
     
     lscale = 'pix'
     if scale_cmpix is not None:
@@ -3702,7 +3732,9 @@ if __name__ == '__main__':
                     scale = used_scale
                     xyscale = scale * array([x, y])
                     if nbclick == 0:
-                        mark = {"image": cur_image, "start": xyscale}
+                        mark = {"name": len(marks) + 1,
+                                "image": cur_image,
+                                "start": xyscale}
                         marks.append(mark)
                         nbclick += 1
                         ax.plot(x, y, 'b+')
@@ -3710,7 +3742,7 @@ if __name__ == '__main__':
                     else:
                         mark = marks[-1]
                         mark["end"] = xyscale
-                        if not mark_intersects_tige(mark):
+                        if not find_mark_tige_intersection(mark):
                             marks.pop()
                         nbclick = 0
                         add_mark = False
@@ -3751,14 +3783,17 @@ if __name__ == '__main__':
 
             if add_dist_draw:
                 if dist_measure_pts == []:
-                    plt_measure, = ax.plot(event.xdata,event.ydata,'yo-', label='measure', zorder=10)
-                    dist_measure_pts += [event.xdata,event.ydata]
+                    plt_measure, = ax.plot(event.xdata,event.ydata, 'yo-',
+                                           label='measure', zorder=10)
+                    dist_measure_pts += [event.xdata, event.ydata]
                     canvas.draw_idle()
                 else:
-                    plt_measure.set_data( (dist_measure_pts[0], event.xdata), (dist_measure_pts[1],event.ydata) )
+                    plt_measure.set_data((dist_measure_pts[0], event.xdata),
+                                         (dist_measure_pts[1], event.ydata))
                     canvas.draw_idle()
                     if pixel_distance != None:
-                        tmpd = sqrt( (dist_measure_pts[0]-event.xdata)**2 + (dist_measure_pts[1]-event.ydata)**2 )
+                        tmpd = sqrt((dist_measure_pts[0] - event.xdata)**2
+                                    + (dist_measure_pts[1] - event.ydata)**2)
                         pixel_distance.delete(0, Tk.END)
                         pixel_distance.insert(0, str('%0.2f'%tmpd))
 
@@ -3796,42 +3831,43 @@ if __name__ == '__main__':
         if isinstance(event.artist, mpl.Line2D):
             #print event.mouseevent
             thisline = event.artist
-            #xdata = thisline.get_xdata()
-            #ydata = thisline.get_ydata()
-            tige_id = thisline.get_label()
+            label = thisline.get_label()
             
-            # Besoin de savoir si c'est la base ou la tige qui a été pickéa
+            # Besoin de savoir si c'est la base ou la tige qui a été pickée
             # pour éviter les ouvertures à répétition de la même fenêtre.
             # Si c'est une marque, on arrête tout.
 
             if 'mark_' in tige_id:
-                return None
+                line_type = "mark"
             elif 'base_' in tige_id:
-                isbase = True
-                tige_id = tige_id.replace('base_','')
+                line_type = "base"
+                label = label.replace('base_','')
             else:
-                isbase = False
+                line_type = "tige"
 
-            tige_id_hdf = get_hdf5_tigeid(hdf5file, int(tige_id))
-            
-            #print('onpick1 line:', zip(take(xdata, ind), take(ydata, ind)))
-            try:
-                print(u'Selection de la tige %s' % tiges_names[int(tige_id)])
-                print(u'Enregistrée dans le fichier hdf sous tige%i ' % tige_id_hdf)
-                print(u'Position dans la liste du gui %i' % int(tige_id))
-            except:
-                print(u'Selection de la tige %i du gui'%(int(tige_id)))
-                print(u'Enregistrée sous le nom tige%i dans le fichier hdf' % tige_id_hdf)
+            if line_type == "base" or line_type == "tige":
+                tige_id = int(label)
+                tige_id_hdf = get_hdf5_tigeid(hdf5file, tige_id)
+                try:
+                    print(u'Selection de la tige %s' % tiges_names[tige_id])
+                    print(u'Enregistrée dans le fichier hdf sous tige%i ' % tige_id_hdf)
+                    print(u'Position dans la liste du gui %i' % tige_id)
+                except:
+                    print(u'Selection de la tige %i du gui'%(tige_id))
+                    print(u'Enregistrée sous le nom tige%i dans le fichier hdf' % tige_id_hdf)
 
             if event.mouseevent.button == 1:
-                if not isbase:
+                if line_type == "tige":
                     print('run show tige')
-                    show_one_tige(tige_id=int(tige_id))
+                    show_one_tige(tige_id=tige_id)
+                elif line_type == "mark":
+                    mark_number = int(label.split("_")[-1])
+                    show_curvature_around_mark(mark_number)
                 
             if event.mouseevent.button == 3:
-                if not floatmenuisopen:
+                if not floatmenuisopen and (line_type == "tige" or line_type == "base"):
                     print('open float menu')
-                    popup(int(tige_id))
+                    popup(tige_id)
 
 
     def onmousemove(evt):
