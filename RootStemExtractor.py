@@ -389,6 +389,14 @@ def load_hdf5_tiges(hdf5file, display_message=True):
     #Traitement des données
     print(u"Chargement des données du fichier h5 dans la mémoire")    
     tiges_data = h5store.get_tigesmanager(hdf5file)
+
+    # For each tige, let's check whether useful data have been stored by 'Traite_data'
+    for tige_id in range(Ntiges):
+        # Let's get the id of the tige in the hdf5 file
+        hdf_tige_id = get_hdf5_tigeid(hdf5file, tige_id)
+        angle = h5store.get_postprocessing(hdf5file, 'angle', hdf_tige_id)
+        if angle is None:
+            Traite_data(save_to_hdf5=True)
             
 def load_hdf5_file(hdf5file):
     """
@@ -1160,14 +1168,15 @@ def _export_to_csv():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_taille, tige_angle, tige_zone, _ = load_postprocessed_data(hdf5file, hdfid)
+            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
+                    _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
             tname = tiges_names[i]
                 
-            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_angle,
+            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
-                                     'angle_0_360': convert_angle(tige_angle)})
+                                     'angle_0_360': convert_angle(tige_tip_angle)})
 
             data_out = data_out.append(data_tmp, ignore_index=True)
 
@@ -1232,17 +1241,18 @@ def _export_xytemps_to_csv():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_taille, tige_angle, tige_zone, _ = load_postprocessed_data(hdf5file, hdfid)
+            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
+                    _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
             tname = tiges_names[i]
                 
-            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_angle,
+            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
                                      'x': tige_x.tolist(),
                                      'y': tige_y.tolist(),
                                      'nom photo': pictures_names,
-                                     'angle_0_360': convert_angle(tige_angle)})
+                                     'angle_0_360': convert_angle(tige_tip_angle)})
 
             data_out = data_out.append(data_tmp, ignore_index=True)
 
@@ -1285,14 +1295,15 @@ def _export_mean_to_csv():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_taille, tige_angle, tige_zone, _ = load_postprocessed_data(hdf5file, hdfid)
+            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
+                    _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
             tname = tiges_names[i]
                 
-            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_angle,
+            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
-                                     'angle_0_360': convert_angle(tige_angle)})
+                                     'angle_0_360': convert_angle(tige_tip_angle)})
 
             data_out = data_out.append(data_tmp, ignore_index=True)
             
@@ -1341,14 +1352,15 @@ def _export_meandata_for_each_tiges():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_taille, tige_angle, tige_zone, _ = load_postprocessed_data(hdf5file, hdfid)
+            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
+                    _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
             tname = tiges_names[i]
                 
-            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_angle,
+            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
-                                     'angle_0_360': convert_angle(tige_angle)})
+                                     'angle_0_360': convert_angle(tige_tip_angle)})
 
             data_out = data_out.append(data_tmp, ignore_index=True)
             
@@ -1516,9 +1528,7 @@ def launch_process():
                                          tiges_seuil_offset=Tiges_seuil_offset,
                                          output_function=none_print)
 
-
-                tiges_x, tiges_y, tiges_tailles, tiges_angles, tiges_lines,  = traite_tiges2(pre_data[0]['tiges_data'],
-                                                                                             pas=PAS_TRAITEMENT)
+                tiges_x = traite_tiges2(pre_data[0]['tiges_data'], pas=PAS_TRAITEMENT)[0]
                 #print(tiges_tailles/0.3)
                 #print(tiges_x.shape)
                 max_array_size = tiges_x.shape[2] + 100
@@ -1566,22 +1576,25 @@ def Traite_data(save_to_hdf5=False):
     long du profil de la tige ou l'on fait la moyenne de l'angle au
     bout ("tiges_measure_zone", dimension Ntiges x Nimages)
     """
-    tiges_x, tiges_y, tiges_tailles, tiges_angles, tiges_lines, tiges_measure_zone = traite_tiges2(tiges_data, pas=PAS_TRAITEMENT,
-                                                                                                   return_estimation_zone=True)
+    tiges_x, tiges_y, tiges_s, tiges_tailles, tiges_angles, tiges_tip_angles, \
+            tiges_lines, tiges_measure_zone = traite_tiges2(tiges_data, pas=PAS_TRAITEMENT,
+                                               return_estimation_zone=True)
 
     if save_to_hdf5:
         for id_tige in range(len(tiges_x)):
             data_tmp = {"smooth_xc": tiges_x[id_tige],
                         "smooth_yc": tiges_y[id_tige],
+                        "smooth_s": tiges_s[id_tige],
                         "taille": tiges_tailles[id_tige],
-                        "angle_au_bout": tiges_angles[id_tige],
+                        "angle": tiges_angles[id_tige],
+                        "angle_au_bout": tiges_tip_angles[id_tige],
                         "angle_zone_de_mesure": tiges_measure_zone[id_tige]}
 
             tigeidhdf = get_hdf5_tigeid(hdf5file, id_tige)
-            h5store.save_tige_dict_to_hdf(hdf5file, tigeidhdf,
-                                          data_tmp)
+            h5store.save_tige_dict_to_hdf(hdf5file, tigeidhdf, data_tmp)
     else:
-        return tiges_x, tiges_y, tiges_tailles, tiges_angles, tiges_lines, tiges_measure_zone    
+        return (tiges_x, tiges_y, tiges_s, tiges_tailles, tiges_angles,
+                tiges_tip_angles, tiges_lines, tiges_measure_zone)
 
 
 def load_postprocessed_data(hdf5file, hdf_tige_id):
@@ -1597,8 +1610,10 @@ def load_postprocessed_data(hdf5file, hdf_tige_id):
     # Recuperation des données dont on a besoin
     tige_x = h5store.get_postprocessing(hdf5file, 'smooth_xc', hdf_tige_id)
     tige_y = h5store.get_postprocessing(hdf5file, 'smooth_yc', hdf_tige_id)
+    tige_s = h5store.get_postprocessing(hdf5file, 'smooth_s', hdf_tige_id)
     tige_taille = h5store.get_postprocessing(hdf5file, 'taille', hdf_tige_id)
-    tige_angle = h5store.get_postprocessing(hdf5file, 'angle_au_bout', hdf_tige_id)
+    tige_angle = h5store.get_postprocessing(hdf5file, 'angle', hdf_tige_id)
+    tige_tip_angle = h5store.get_postprocessing(hdf5file, 'angle_au_bout', hdf_tige_id)
     tige_measure_zone = h5store.get_postprocessing(hdf5file, 'angle_zone_de_mesure',
                                                    hdf_tige_id).tolist()
 
@@ -1608,8 +1623,10 @@ def load_postprocessed_data(hdf5file, hdf_tige_id):
     badval = -30000
     tige_x = ma.masked_equal(tige_x, badval)
     tige_y = ma.masked_equal(tige_y, badval)
+    tige_s = ma.masked_equal(tige_s, badval)
     tige_taille = ma.masked_equal(tige_taille, badval)
     tige_angle = ma.masked_equal(tige_angle, badval)
+    tige_tip_angle = ma.masked_equal(tige_tip_angle, badval)
 
     # Creation d'une liste de la ligne du centre de la tige compatible
     # avec matplotlib LineCollection pour afficher le squelette de la
@@ -1620,7 +1637,8 @@ def load_postprocessed_data(hdf5file, hdf_tige_id):
     # Version beaucoup plus rapide
     tige_lines = ma.dstack((tige_x, tige_y))
     
-    return tige_x, tige_y, tige_taille, tige_angle, tige_measure_zone, tige_lines
+    return (tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle,
+            tige_measure_zone, tige_lines)
 
 ###############################################################################
 
@@ -1685,9 +1703,8 @@ def export_one_tige():
         #Creation du tableau avec pandas
         tx = tiges_data.xc[cur_tige,cur_image]
         ty = tiges_data.yc[cur_tige,cur_image]
-        tsmoothx, tsmoothy, tangle, ts, tN = traite_tige2(tx, ty,
-                                                          tiges_data.diam[cur_tige,cur_image]/2.0,
-                                                          pas=PAS_TRAITEMENT)
+        tsmoothx, tsmoothy, tangle, ts, tW = traite_tige2(
+                tx, ty, tiges_data.diam[cur_tige, cur_image]/2.0, pas=PAS_TRAITEMENT)
         tsmoothx = tsmoothx[:-1]
         tsmoothy = tsmoothy[:-1]
         tcourbure = diff(tangle)/diff(ts)
@@ -1749,8 +1766,7 @@ def show_tige_options():
     # Récupération des données du fichier hdf5 et de la variable tige_id_mapper
     tname = tiges_names[cur_tige]
     id_tige_hdf = get_hdf5_tigeid(hdf5file, cur_tige)
-    seuil = h5store.get_postprocessing(hdf5file, 'Tiges_seuil_offset',
-                                       id_tige_hdf)
+    seuil = h5store.get_postprocessing(hdf5file, 'Tiges_seuil_offset', id_tige_hdf)
 
     # Ajout d'une boite tk pour l'export
     toptige = Tk.Toplevel(master=root)
@@ -2084,8 +2100,8 @@ def show_one_tige(tige_id=None):
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Récuperation des données dont on a besoin
-    tige_x, tige_y, tige_taille, tige_angle, tige_measure_zone, tige_lines =\
-            load_postprocessed_data(hdf5file, tige_hdf_id)
+    tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_measure_zone,\
+            tige_lines = load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Création de la figure avec le nom de la tige
     figt = mpl.figure('tige %s'%str(tname), figsize=(10, 6))
@@ -2103,7 +2119,6 @@ def show_one_tige(tige_id=None):
         tps = dtps
         xlabel = 'N photos'
 
-    #A = convert_angle(tiges_angles[cur_tige])
     tax1 = figt.add_subplot(G[:,0])
     lcollec = LineCollection(tige_lines, linewidth=(2,), color='gray')
     lcollec.set_array(dtps)
@@ -2154,9 +2169,9 @@ def show_one_tige(tige_id=None):
         tax2.set_xlabel(xlabel)
 
         if angle_0_360.get():
-            A = convert_angle(tige_angle)
+            A = convert_angle(tige_tip_angle)
         else:
-            A = tige_angle
+            A = tige_tip_angle
 
         tax3.plot(tps, A, '+-',  color=tiges_colors[cur_tige], lw=2 )
         tax3.set_ylabel('Tip angle (deg)')
@@ -2164,7 +2179,7 @@ def show_one_tige(tige_id=None):
  
     else:
         #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
-        tsmoothx, tsmoothy, tangle, ts, tN \
+        tsmoothx, tsmoothy, tangle, ts, tW \
                 = traite_tige2(tiges_data.xc[cur_tige, 0], tiges_data.yc[cur_tige, 0],
                                tiges_data.diam[cur_tige, 0] /2., pas=PAS_TRAITEMENT)
         #Recentre tout entre 0 et 2pi (le 0 est verticale et rotation anti-horraire)
@@ -2176,7 +2191,7 @@ def show_one_tige(tige_id=None):
             tax2.plot(ts, tangle, color=tiges_colors[cur_tige], lw=2)
             tax3.plot(ts[:-5], diff(tangle[:-4]) / diff(ts[:-4]),
                       color=tiges_colors[cur_tige], lw=2)
-            tax3.set_xlabel('Abscice curviligne, s (pix)')
+            tax3.set_xlabel('Abscisse curviligne, s (pix)')
             tax3.set_ylabel('Courbure (deg/pix)')
         else:
             tax2.plot(ts*scale_cmpix, tangle, color=tiges_colors[cur_tige], lw=2)
@@ -2251,31 +2266,31 @@ def show_gamma(tige_id=None, pas=0.3):
         ifin = find(tps >= xfin)[0]
 
         # Tableaux pour le fit de la différence d'angle
-        tps_plage = tps[ideb:ifin]
-        A_ecart_plage = A_ecart[ideb:ifin]
-        log_A_ecart_plage = log_A_ecart[ideb:ifin]
+        tps_range = tps[ideb:ifin]
+        A_dev_range = angle_deviation[ideb:ifin]
+        log_A_dev_range = log_A_dev[ideb:ifin]
 
         # La stratégie consiste à passer au log pour se ramener à une régression
         # linéaire. Ce passage pose cependabt un problème du point de vue de la théorie
         # de la régression linéaire. Il y a un biais en faveur des petites valeurs de
-        # A_ecart. Le moyen propre d'y remédier est d'ajouter une pondération sous la
-        # forme de l'argument 'w=ma.sqrt(A_ecart_plage)' dans l'appel à polyfit.
+        # angle_deviation. Le moyen propre d'y remédier est d'ajouter une pondération
+        # sous la forme de l'argument 'w=ma.sqrt(A_ecart_plage)' dans l'appel à polyfit.
         # Sources :
         #   - http://mathworld.wolfram.com/LeastSquaresFittingExponential.html
         #   - https://stackoverflow.com/questions/3433486/how-to-do-exponential-and-logarithmic-curve-fitting-in-python-i-found-only-poly
-        weights = ma.sqrt(A_ecart_plage)
-        fit_log_A_ecart, res, _, _, _ = ma.polyfit(tps_plage, log_A_ecart_plage, 1,
+        weights = ma.sqrt(A_dev_range)
+        fit_log_A_dev, res, _, _, _ = ma.polyfit(tps_range, log_A_dev_range, 1,
                                                    w=weights, full=True)
 
-        weighted_mean = mean(weights * log_A_ecart_plage)
-        S_res, S_tot = res[0], ma.sum((weights * log_A_ecart_plage - weighted_mean)**2)
+        weighted_mean = mean(weights * log_A_dev_range)
+        S_res, S_tot = res[0], ma.sum((weights * log_A_dev_range - weighted_mean)**2)
         R2 = 1 - S_res / S_tot
 
-        log_A_ecart_fitted = fit_log_A_ecart[0] * tps + fit_log_A_ecart[1]
-        plfit_log_A_ecart.set_data(tps_plage, log_A_ecart_fitted[ideb:ifin])
-        plfit_A_ecart.set_data(tps[ideb:], exp(log_A_ecart_fitted[ideb:]))
+        log_A_dev_fitted = fit_log_A_dev[0] * tps + fit_log_A_dev[1]
+        plfit_log_A_dev.set_data(tps_range, log_A_dev_fitted[ideb:ifin])
+        plfit_A_dev.set_data(tps[ideb:], exp(log_A_dev_fitted[ideb:]))
 
-        gamma = -fit_log_A_ecart[0] * 60  # Unité : h¯¹
+        gamma = -fit_log_A_dev[0] * 60  # Unité : h¯¹
         gamma_data = {'ideb':ideb, 'ifin':ifin, 'gamma':gamma, 'R2':R2}
         compute_gamma_tilde()
         
@@ -2297,15 +2312,11 @@ def show_gamma(tige_id=None, pas=0.3):
             # Extrêmités affinées manuellement
             ideb_taille = find(tps >= xdeb_taille)[0]
             ifin_taille = find(tps >= xfin_taille)[0]
-            taille_deb = tige_taille[ideb_taille]
-            taille_fin = tige_taille[ifin_taille]
+            taille_deb = taille[ideb_taille]
+            taille_fin = taille[ifin_taille]
 
         # Tracé de l'interpolation
-        if scale_cmpix is None:
-            pl_taille_line.set_data([xdeb_taille, xfin_taille], [taille_deb, taille_fin])
-        else:
-            pl_taille_line.set_data([xdeb_taille, xfin_taille],
-                                    [scale_cmpix * taille_deb, scale_cmpix * taille_fin])
+        pl_taille_line.set_data([xdeb_taille, xfin_taille], [taille_deb, taille_fin])
 
         # On veut un Relative Elongation Rate en h¯¹, d'où la multiplication par 60.
         DLDT = 60 * (taille_fin - taille_deb) / (tps[ifin_taille] - tps[ideb_taille])
@@ -2332,9 +2343,8 @@ def show_gamma(tige_id=None, pas=0.3):
 
         # Sauvegarde du gamma_data dans le fichier hdf5
         print('Sauvegarde de gamma_data')
-        h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id,
-                                      {'gamma_data': gamma_data})
-        
+        h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'gamma_data': gamma_data})
+
     def init_fit():
         # Récupération de gamma_data dans le fichier hdf5
         tigeid = get_hdf5_tigeid(hdf5file, cur_tige)
@@ -2348,9 +2358,9 @@ def show_gamma(tige_id=None, pas=0.3):
         else:
             # Placement automatique des bornes pour l'ajustement
             try:
-                ideb = A_ecart.argmax() + 2
-                if any(A_ecart[ideb:] <= 0):
-                    ifin = ideb + nonzero(A_ecart[ideb:] <= 0)[0][0] - 3
+                ideb = angle_deviation.argmax() + 2
+                if any(angle_deviation [ideb:] <= 0):
+                    ifin = ideb + nonzero(angle_deviation[ideb:] <= 0)[0][0] - 3
                 else:
                     ifin = -5
                 xdeb, xfin = tps[ideb], tps[ifin]
@@ -2359,6 +2369,7 @@ def show_gamma(tige_id=None, pas=0.3):
                 print("""Échec de l'ajustement automatique.\nSélectionnez les bornes
                          manuellement.""")
                 ideb, ifin = 0, -1
+                xdeb, xfin = tps[ideb], tps[ifin]
         try:
             select_deb.set_xdata((xdeb, xdeb))
             select_fin.set_xdata((xfin, xfin))
@@ -2381,13 +2392,21 @@ def show_gamma(tige_id=None, pas=0.3):
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Recup des données utiles pour le traitement
-    tige_x, tige_y, tige_taille, tige_angle, tige_measure_zone, tige_lines = load_postprocessed_data(hdf5file,
-                                                                                                     hdf_tige_id)
+    x, y, s, taille, angle, tip_angle, measure_zone, lines =\
+            load_postprocessed_data(hdf5file, hdf_tige_id)
     
+    unit = "(pix)"
+    if scale_cmpix is not None:
+        unit = "(cm)"
+        x *= scale_cmpix
+        y *= scale_cmpix
+        s *= scale_cmpix
+        taille *= scale_cmpix
+
     fig_gamma = mpl.figure('Estimation de gamma sur la tige %s'%str(tname), figsize=(10, 8))
 
     G = mpl.GridSpec(6, 3, wspace=.7, hspace=1)
-    dtps = arange(len(tige_taille))
+    dtps = arange(len(taille))
     if get_photo_datetime.get() and dtphoto != []:
         tps = dtphoto
         #Temps en dt (min)
@@ -2399,20 +2418,20 @@ def show_gamma(tige_id=None, pas=0.3):
 
     # Affiche les profiles de tige
     gaxProfiles = fig_gamma.add_subplot(G[:,0])
-    lcollec = LineCollection(tige_lines, linewidth=(2,), color='gray')
+    lcollec = LineCollection(lines, linewidth=(2,), color='gray')
     lcollec.set_array(dtps)
     gaxProfiles.add_collection(lcollec)
-    gaxProfiles.set_xlim((tige_x.min(), tige_x.max()))
-    gaxProfiles.set_ylim((tige_y.min(), tige_y.max()))
-    gaxProfiles.set_xlabel('x-x0 (pix)')
-    gaxProfiles.set_ylabel('y-y0 (pix)')
+    gaxProfiles.set_xlim((x.min(), x.max()))
+    gaxProfiles.set_ylim((y.min(), y.max()))
+    gaxProfiles.set_xlabel("x - x0 %s"%unit)
+    gaxProfiles.set_ylabel("y - y0 %s"%unit)
     gaxProfiles.axis('equal')
 
     #Affiche les zones de calcul de l'angle moyen
     #colors = cm.jet(linspace(0,1,len(tps)))
     for t in [0]:
-        xt = tige_x[t, ~tige_x[t].mask]
-        yt = tige_y[t, ~tige_y[t].mask]
+        xt = x[t, ~x[t].mask]
+        yt = y[t, ~y[t].mask]
         try:
             xlims = [xt[tige_measure_zone[t][0]],
                      xt[tige_measure_zone[t][1]]]
@@ -2442,50 +2461,42 @@ def show_gamma(tige_id=None, pas=0.3):
     gaxLogAngle.xaxis.set_major_locator(MultipleLocator(graduation))
 
     # Les tailles min et max sont resp. le min/max sur les 5 premiers/derniers points.
-    taille_min = min(tige_taille[:5])
-    taille_max = max(tige_taille[-5:])
+    taille_min = min(taille[:5])
+    taille_max = max(taille[-5:])
 
     if len(tps) > 1:
         # Tracé de la taille en fonction du temps
-        moyenne = (taille_min + taille_max) / 2
-        etendue = 300
-        if scale_cmpix == None:
-            gaxTaille.plot(tps, tige_taille, '+-',
-                           color=tiges_colors[cur_tige], lw=2)
-            gaxTaille.set_ylim((moyenne - etendue/2, moyenne + etendue/2))
-            gaxTaille.set_ylabel('Taille (pix)')
-        else:
-            gaxTaille.plot(tps, tige_taille*scale_cmpix, '+-',
-                           color=tiges_colors[cur_tige], lw=2)
-            moyenne *= scale_cmpix
-            etendue *= scale_cmpix
-            gaxTaille.set_ylim((moyenne - etendue/2, moyenne + etendue/2))
-            gaxTaille.set_ylabel('Taille (cm)')
+        taille_mean = (taille_min + taille_max) / 2
+        span = 300
+        if scale_cmpix is not None:
+            span *= scale_cmpix
+        gaxTaille.plot(tps, taille, '+-', color=tiges_colors[cur_tige], lw=2)
+        gaxTaille.set_ylim((taille_mean - span/2, taille_mean + span/2))
+        gaxTaille.set_ylabel("Taille %s"%unit)
 
         pl_taille_line, = gaxTaille.plot([], [], 'b', lw=1.5)
         gaxTaille.set_xlabel(xlabel)
 
+        print("Angle: {}".format(tip_angle))
+        angle = rad2deg(angle)
+
         if angle_0_360.get():
-            A = convert_angle(tige_angle)
-        else:
-            A = tige_angle
+            angle = convert_angle(angle)
+            tip_angle = convert_angle(tip_angle)
+
+        print("Tip angle: {}".format(tip_angle))
 
         # Il faut soustraire l'angle en début de tige A(s = 0)
-        xc, yc = tiges_data.xc[cur_tige], tiges_data.yc[cur_tige]
-        dx, dy = diff(xc, 1), diff(-yc, 1)
-        A_s = rad2deg(ma.arctan2(-dx, dy))
-        A_s_mean = A_s.mean(axis=0)   # moyenne temporelle
-        A_s0_mean = ma.mean(A_s_mean[:10])    # moyenne spatiale en début de tige
-        A_ecart = A - A_s0_mean
+        angle_mean = angle.mean(axis=0)   # moyenne temporelle
+        angle_mean_s0 = ma.mean(angle_mean[:10])    # moyenne spatiale en début de tige
+        angle_deviation = tip_angle - angle_mean_s0   # angle deviation from base to tip
 
-        log_A_ecart = log(A_ecart)
-        gaxLogAngle.plot(tps, log_A_ecart, '+-',
-                         color=tiges_colors[cur_tige], lw=2)
+        log_A_dev = log(angle_deviation)
+        gaxLogAngle.plot(tps, log_A_dev, '+-', color=tiges_colors[cur_tige], lw=2)
         gaxLogAngle.set_ylabel(r'$\log(A_{bout} - A_{base})$')
         gaxLogAngle.set_xlabel(xlabel)
 
-        gaxAngle.plot(tps, A_ecart, '+-',
-                      color=tiges_colors[cur_tige], lw=2)
+        gaxAngle.plot(tps, angle_deviation, '+-', color=tiges_colors[cur_tige], lw=2)
         gaxAngle.set_ylabel(r'$A_{bout} - A_{base}$ (deg)')
         gaxAngle.set_xlabel(xlabel)
 
@@ -2510,8 +2521,8 @@ def show_gamma(tige_id=None, pas=0.3):
         select_fin_taille, = gaxTaille.plot([tps[-1]] * 2, gaxTaille.get_ylim(), 'b',
                                             lw=2, picker=5)
  
-        plfit_A_ecart, = gaxAngle.plot([], [], 'b', lw=1.5)
-        plfit_log_A_ecart, = gaxLogAngle.plot([], [], 'b', lw=1.5)
+        plfit_A_dev, = gaxAngle.plot([], [], 'b', lw=1.5)
+        plfit_log_A_dev, = gaxLogAngle.plot([], [], 'b', lw=1.5)
         dlines = DraggableLines([select_deb, select_fin,
                                  select_deb_taille, select_fin_taille])
         xmin, xmax = gaxProfiles.get_xlim()
@@ -2521,7 +2532,7 @@ def show_gamma(tige_id=None, pas=0.3):
     else:
         print("Zarbi. Une seule image.")
         #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
-        tsmoothx, tsmoothy, tangle, ts, tN = traite_tige2(
+        tsmoothx, tsmoothy, tangle, ts, tW = traite_tige2(
                 tiges_data.xc[cur_tige, 0],
                 tiges_data.yc[cur_tige, 0],
                 tiges_data.diam[cur_tige, 0] / 2.,
@@ -2694,8 +2705,9 @@ def show_beta(tige_id=None):
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Récuperation des données dont on a besoin
-    tige_x, tige_y, tige_taille, tige_angle, tige_measure_zone, tige_lines = load_postprocessed_data(hdf5file,
-                                                                                                     tige_hdf_id)
+    tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_measure_zone,\
+            tige_lines = load_postprocessed_data(hdf5file, tige_hdf_id)
+
     # Création de la figure avec le nom de la tige
     figt = mpl.figure('tige %s'%str(tname), figsize=(10,6))
 
@@ -2763,9 +2775,9 @@ def show_beta(tige_id=None):
 
         #tax3 = figt.add_subplot(G[:2,1:],sharex=tax2)
         if angle_0_360.get():
-            A = convert_angle(tige_angle)
+            A = convert_angle(tige_tip_angle)
         else:
-            A = tige_angle
+            A = tige_tip_angle
 
         #A = tiges_angles[tige_id]
         tax3.plot(tps, A, '+-',  color=tiges_colors[cur_tige], lw=2 )
@@ -2788,7 +2800,7 @@ def show_beta(tige_id=None):
         init_fit()
     else:
         #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
-        tsmoothx, tsmoothy, tangle, ts, tN = traite_tige2(tiges_data.xc[cur_tige,0], tiges_data.yc[cur_tige,0], 
+        tsmoothx, tsmoothy, tangle, ts, tW = traite_tige2(tiges_data.xc[cur_tige,0], tiges_data.yc[cur_tige,0], 
                                                           tiges_data.diam[cur_tige,0]/2.0, pas=PAS_TRAITEMENT)
         #Recentre tout entre 0 et 2pi (le 0 est verticale et rotation anti-horraire)
         #tangle[tangle<0] += 2*pi
@@ -2927,14 +2939,15 @@ def plot_moyenne():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_taille, tige_angle, tige_zone, _ = load_postprocessed_data(hdf5file, hdfid)
+            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
+                    _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
             tname = tiges_names[i]
                 
-            data_tmp[i] = pd.DataFrame({'tige': tname, 'angle': tige_angle,
+            data_tmp[i] = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
-                                     'angle_0_360': convert_angle(tige_angle),
+                                     'angle_0_360': convert_angle(tige_tip_angle),
                                      'sequence': 0})
 
         data_out = pd.concat(data_tmp, ignore_index=True)
@@ -3206,7 +3219,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
 
     G = mpl.GridSpec(3,4)
     ax1 = mpl.subplot(G[:2,2:])
-    
+
     tmpi = h5store.open_hdf5_image(hdf5file, image_debut, 0)
     imgi = tmpi[imgymi:imgyma, imgxmi:imgxma]
     ax1.imshow(imgi, 'gray')
@@ -3227,11 +3240,11 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
 
     Arad = ma.arctan2(-sdx, sdy)
     A = rad2deg(Arad)
-    
+
     sinit = integrate_diff_arc_length(sdx, sdy, 0, scale=scale_cmpix)
     sfinal = integrate_diff_arc_length(sdx, sdy, -1, scale=scale_cmpix)
     scur = integrate_diff_arc_length(sdx, sdy, cur_tps, scale=scale_cmpix)
-    
+
     lscale = 'pix'
     if scale_cmpix is not None:
         lscale = 'cm'
@@ -3267,7 +3280,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     pl_seuil_tps, = ax2.plot([sinit[ds_start]]*2, ax2.get_ylim(), 'k--', picker=5)
     pl_seuil_pts, = ax1.plot(tiges.xc[cur_tige,0,ds_start]-imgxmi, tiges.yc[cur_tige,0,ds_start]-imgymi, 'ro', ms=12)
     ax2.legend(loc=0,prop={'size':10})
-    
+
     ax3 = mpl.subplot(G[1,:2], sharex=ax2)
     #print(sfinal, type(sfinal), sfinal.shape)
     #print(dx.shape[0])
@@ -3375,7 +3388,7 @@ def pixel_calibration():
 
     #Récupère l'échelle dans le fichier h5
     scale_cmpix = h5store.get_pixelscale(hdf5file)
-          
+
     if scale_cmpix is not None:
         pixel_distance.insert(0, str('1.0'))
 
@@ -3837,9 +3850,9 @@ if __name__ == '__main__':
             # pour éviter les ouvertures à répétition de la même fenêtre.
             # Si c'est une marque, on arrête tout.
 
-            if 'mark_' in tige_id:
+            if 'mark_' in label:
                 line_type = "mark"
-            elif 'base_' in tige_id:
+            elif 'base_' in label:
                 line_type = "base"
                 label = label.replace('base_','')
             else:

@@ -1051,18 +1051,29 @@ def moving_avg(x, W):
     return S
 
 
-def traite_tige2(xc, yc, R, pas, coupe=5):
+def traite_tige2(xc, yc, R, pas, cutoff=5):
     """
-        Fonction pour traiter une seul tige
+    Function for processing a single tige from a given image.
 
-        tige
-        ----
-        Dictionnaire contenant les infos d'une tige (cf fonction tige2dict pour convertir la class tige en dict)
+    Parameters
+    ----------
+    cutoff : int, optional
+        Number of points removed at the end of the tige.
 
-        coupe
-        -----
-        enleve x points à la fin de la detection de la tiger
-
+    Returns
+    -------
+    smoothed_x : 1-D ndarray
+        Smoothed x-coordinates of points along the tige.
+    smoothed_y : 1-D ndarray
+        Smoothed y-coordinates of points along the tige.
+    dy : 1-D ndarray
+        Differentials of the smoothed y-coordinates along the tige.
+    angle : 1-D ndarray
+        Angle along the tige.
+    s : 1-D ndarray
+        Arc length along the tige.
+    W : int
+        Smoothing window used for the moving average.
     """
 
     xc = xc[~xc.mask]  # prend que les donnees valides
@@ -1075,60 +1086,78 @@ def traite_tige2(xc, yc, R, pas, coupe=5):
     y = yc - yc[0]
 
     # Taille de la tige
-    Tt = sqrt(x[-1] ** 2 + y[-1] ** 2)
+    L = sqrt(x[-1]**2 + y[-1]**2)
 
     # Filtre les tiges trop petites
-    if Tt > 1.5 * R.mean() and len(x) > coupe * 2:
+    if L > 1.5 * R.mean() and len(x) > cutoff * 2:
         # Retire coupe point au bout
-        x = x[:-coupe]
-        y = y[:-coupe]
-        R = R[:-coupe]
+        x = x[:-cutoff]
+        y = y[:-cutoff]
+        R = R[:-cutoff]
 
         # Retourne y car photo axes dans autre sens
         y = -y
 
-        # Rayon moyen pour estimer la taille du smooth
-        N = round(R.mean() / pas)
-        sx = moving_avg(x, N)
-        sy = moving_avg(y, N)
+        W = round(R.mean() / pas)      # smoothing window
+        smoothed_x = moving_avg(x, W)
+        smoothed_y = moving_avg(y, W)
 
-        # Add zero at the begining (because moving avg remove wind/2 pts at stat and wind/2 pts at the end)
-        # sx = hstack((x[0], sx))
-        # sy = hstack((y[0], sy))
+        # Add zero at the begining (because moving avg remove W/2 pts at stat and W/2 pts at the end)
+        # smoothed_x = hstack((x[0], smoothed_x))
+        # smoothed_y = hstack((y[0], smoothed_y))
 
-        dx, dy = diff(sx), diff(sy)
+        # Differentials along x and y
+        dx, dy = diff(smoothed_x), diff(smoothed_y)
 
-        ds = sqrt(dx ** 2 + dy ** 2)
-        s = cumsum(ds)
+        angle = arctan2(-dx, dy)  # angle along the tige
 
-        T = arctan2(-dx, dy)
+        # Differential arc length ds
+        ds = sqrt(dx**2 + dy**2)
 
-
+        s = cumsum(ds)        # arc length along the tige
+        L = s[-1]             # tige length
+        s -= s[0]             # arc length 's' should start from 0
+        s = hstack([s, [L]])  # add a point because 'diff' reduces the size by one
 
     else:
-        sx, sy, T, s, N = None, None, None, None, None
+        smoothed_x, smoothed_y, angle, s, W = None, None, None, None, None
 
-    return sx, sy, T, s, N
+    return smoothed_x, smoothed_y, angle, s, W
 
 
 def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_zone=False):
     """
-        Fonction pour traiter les tiges detectées pour l'expérience du gravitron
-        **return allx, ally, L, thetab, lines**
+    Fonction pour traiter les tiges detectées pour l'expérience du gravitron
+    **return x, y, dx, dy, s, L, angle, tip_angle, lines**
 
-
-        tiges
-        -----
+    Parameters
+    ----------
+    tiges : list
         Liste des tiges (au format dictionnaire) en fonction du temps obtenus par la fonction load_results
         Tiges, data = load_results( 'file' )
-
-        itiges
-        ------
+    itiges : Bool
         Si *None* (option par default) prend toute les tiges, sinon doit etre une liste contenant les indices des tiges a traiter
+    return_estimation_zone : Bool
+        If True, the averaging zone for the tip angle computation is returned.
 
-        return_estimation_zone
-        ----------------------
-        Sort la zone sur laquelle on fait la moyenne
+    Returns
+    -------
+    x : 3-D ndarray
+        Smoothed x-coordinates for all tiges and for all images. 
+    y : 3-D ndarray
+        Smoothed y-coordinates for all tiges and for all images. 
+    s : 3-D ndarray
+        Arc length along all tiges and for all images.
+    L : 2-D ndarray
+        Tige length for all tiges and for all images.
+    angle : 3-D ndarray
+        Angle along the tige for all tiges and for all images.
+    tip_angle : 2-D ndarray
+        Angle at the tip of the tige for all tiges and for all images.
+    lines : list
+        Line segments describing the tige for all tiges and for all images.
+    measure_zone : list
+        Averaging zone for the tip angle computation.
     """
 
     if not itige:
@@ -1142,10 +1171,12 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
     bad_value = -30000
     Ntime = len(tiges.xc[0, :, 0])
     Max_tige_lengh = len(tiges.xc[0, 0, :])  # Taille de la convolution possible
-    allx = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
-    ally = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value) 
+    x = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
+    y = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
+    s = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     L = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
-    thetab = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
+    angle = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
+    tip_angle = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
     measure_zone = []  # List to store indices where we do the mean of values
 
     # boucle sur les tiges
@@ -1156,44 +1187,45 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
         for t in xrange(Ntime):
             # Test si pas de detection des le debut
             tmp = ma.masked_invalid(tiges.xc[itige[i], t, :])
+
             if len(tmp[~tmp.mask]) > 1:
-                xt, yt, theta, s, N = traite_tige2(tiges.xc[itige[i], t, :], tiges.yc[itige[i], t, :],
-                                                   tiges.diam[itige[i], t, :] / 2., pas)
+                xt, yt, anglet, st, W = \
+                        traite_tige2(tiges.xc[itige[i], t, :],
+                                     tiges.yc[itige[i], t, :],
+                                     tiges.diam[itige[i], t, :] / 2., pas)
+
                 if xt is None and yt is None:
                     if causette:
                         print("La taille de la tige %i sur l'image %i est trop faible" % (itige[i], t))
-                        
                     measure_zonet += [(0, 0)] # sinon on a des inconsistance de taille 
+
                 else:
-                    di = round(1.5 * N)
-                    measure_zonet += [(-(N + di), -N)]
-                    # x0,y0 = tiges.xc[itige[i],t,~tiges.xc[itige[i],t].mask][0], tiges.yc[itige[i],t,~tiges.yc[itige[i],t].mask][0]
-                    #Ancienne version
-                    #linest += [zip(xt, yt)]
+                    L[i, t] = st[-1]
+                    x[i, t, :len(xt)] = xt
+                    y[i, t, :len(yt)] = yt
+                    s[i, t, :len(st)] = st
+                    angle[i, t, :len(anglet)] = anglet
 
-                    # thetab[ i, t ] = ma.mean(theta[-(N+di):-N])
-                    # Reference 0 quand tige est verticale
-                    thetab[i, t] = rad2deg(circmean(theta[-int(N + di):-int(N)], high=pi, low=-pi))
+                    di = round(1.5 * W)
+                    measure_zonet += [(-(W + di), -W)]
 
-                    L[i, t] = s[-1]
-                    # lines[ i, t, :len(xt) ] = zip(xt, yt)
-                    allx[i, t, :len(xt)] = xt
-                    ally[i, t, :len(yt)] = yt
+                    # Average over the tip to get tip angle, defined at 0 when the tige
+                    # is vertical.
+                    tip_angle[i, t] = rad2deg(circmean(anglet[-int(W + di):-int(W)],
+                                                       high=pi, low=-pi))
 
             else:
                 if causette:
                     print(u"La tige %i sur image %i a merdée" % (itige[i], t))
                 measure_zonet += [(0, 0)] # sinon on a des inconsistance de taille 
 
-        #lines[i] = linest
-        #version plus rapide
-        lines[i] = ma.dstack((allx[i], ally[i]))
+        lines[i] = ma.dstack((x[i], y[i]))
         measure_zone += [measure_zonet]
 
     if return_estimation_zone:
-        return allx, ally, L, thetab, lines, measure_zone
+        return x, y, s, L, angle, tip_angle, lines, measure_zone
     else:
-        return allx, ally, L, thetab, lines
+        return x, y, s, L, angle, tip_angle, lines
 
 
 def get_differential_arc_length_for_one_image(tiges_data, tige, image, cutoff=5, pas=0.3):
@@ -1439,7 +1471,7 @@ def extract_Angle_Length(data_path, output_file_name, global_tige_id=None,
         data_in = load_results(data_path[i])
         tiges = data_in['tiges_data']
         R = tiges.diam / 2.0
-        xt, yt, ll, aa, _ = methode_de_traitements(tiges)
+        x, y, s, L, angle, tip_angle, _ = methode_de_traitements(tiges)
         # Le temps a partir des photos
         if get_time_from_photos:
             try:
@@ -1451,10 +1483,10 @@ def extract_Angle_Length(data_path, output_file_name, global_tige_id=None,
             t = arange(0, len(data_in['tiges_info']))
 
         # Loop over tige
-        Ntiges = len(aa)
+        Ntiges = len(tip_angle)
         for n in range(Ntiges):
             # Number of time records
-            nstep = len(aa[n])
+            nstep = len(tip_angle[n])
 
             # map tige id
             if global_tige_id != None:
@@ -1466,21 +1498,21 @@ def extract_Angle_Length(data_path, output_file_name, global_tige_id=None,
                 tigetmp = [n + 1] * nstep
 
             if xy:
-                data_tmp = pd.DataFrame({'tige': tigetmp, 'angle': aa[n],
-                                         'temps': t, 'taille': ll[n],
+                data_tmp = pd.DataFrame({'tige': tigetmp, 'angle': tip_angle[n],
+                                         'temps': t, 'taille': L[n],
                                          'rayon': R[n].mean(1),
-                                         'x': xt[n].tolist(),
-                                         'y': yt[n].tolist(),
+                                         'x': x[n].tolist(),
+                                         'y': y[n].tolist(),
                                          'sequence': [i] * nstep,
-                                         'angle_0_360': convert_angle(aa[n]),
+                                         'angle_0_360': convert_angle(tip_angle[n]),
                                          'nom photo': [os.path.basename(pnames['imgname']) for pnames in
                                                        data_in['tiges_info']]})
             else:
-                data_tmp = pd.DataFrame({'tige': tigetmp, 'angle': aa[n],
-                                         'temps': t, 'taille': ll[n],
+                data_tmp = pd.DataFrame({'tige': tigetmp, 'angle': tip_angle[n],
+                                         'temps': t, 'taille': tip_angle[n],
                                          'rayon': R[n].mean(1),
                                          'sequence': [i] * nstep,
-                                         'angle_0_360': convert_angle(aa[n])})
+                                         'angle_0_360': convert_angle(tip_angle[n])})
 
             data_out = data_out.append(data_tmp, ignore_index=True)
 
