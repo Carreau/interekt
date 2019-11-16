@@ -41,7 +41,7 @@ from matplotlib.backend_bases import cursors
 from numpy import (array, linspace, arctan2, sqrt, sin, cos, pi,
                    timedelta64, nonzero, arange, hstack, diff, NaN, isnan,
                    rad2deg, deg2rad, mean, argmin, zeros_like, zeros,
-                   ma, ones, exp, log, argsort)
+                   ma, ones, exp, log, argsort, gradient)
 from numpy.linalg import norm
 
 
@@ -59,11 +59,12 @@ from new_libgravimacro import (save_results, load_results,
                                get_differential_arc_length,
                                get_differential_arc_length_for_one_image,
                                integrate_diff_arc_length, get_arc_length,
+                               get_tige_curvature,
                                plot_sequence,
                                convert_angle, get_photo_time, Image,
                                compute_pattern_motion, ProcessImages,
                                get_tiges_lines,
-                               do_intersect)
+                               do_intersect, moving_avg_cookbook)
 
 import rootstem_hdf5_store as h5store
 
@@ -963,7 +964,7 @@ def _suppr_all_marks():
 def find_mark_tige_intersection(mark):
     """Find whether the mark intersects a tige.
 
-    If an intersection is found, returns True, else return False.
+    If an intersection is found, returns True, else returns False.
 
     In case of intersection, the mark dictionary is completed with the intersected tige
     and the arc length of the closest tige point toward the base,
@@ -971,6 +972,9 @@ def find_mark_tige_intersection(mark):
     image = mark['image']
     A, B = mark["start"], mark["end"]
     mark_center = (A + B) / 2
+
+    # Scaling factor (conversion from pixels to cm)
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # First, the tiges are sorted according to their distance to the midpoint of the mark,
     # so that tiges more likely to intersect the mark are checked first.
@@ -994,10 +998,29 @@ def find_mark_tige_intersection(mark):
                 continue
             if do_intersect(A, B, C, D):
                 mark["tige"] = tige
-                s = get_arc_length(tiges_data, tige, image, cutoff=5, pas=PAS_TRAITEMENT)
+                # Retrieve tige ids from the h5 file
+                hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
+                hdfid = hdf_tiges_id[tige]
+                _, _, s, _, angles, _, _, _ = load_postprocessed_data(hdf5file, hdfid)
+                s, angles = s[image], angles[image]
+                averaging_zone = 80  # in pixels
+                if scale_cmpix is not None:
+                    s *= scale_cmpix
+                    averaging_zone = int(round(2 / scale_cmpix))  # 2cm
+                averaging_points = int(round(averaging_zone / PAS_TRAITEMENT))
                 mark["s"] = s[i]
-                print("Mark {} intersects tige {} between {} and {}, at arc length {}.".format(
-                    mark["name"], tiges_names[tige], C, D, mark["s"]))
+                W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
+                curvature = get_tige_curvature(angles, W, cutoff=15, pas=PAS_TRAITEMENT,
+                                               scale_cmpix=scale_cmpix)
+#                 print("Curvature averaged over %i points."%averaging_points)
+#                 print("Between points {} and {}".format(i, i+averaging_points))
+#                 print("Total of %i points."%len(curvature))
+                if i + averaging_points <= len(curvature):
+                    mean_curvature = mean(curvature[i:i+averaging_points])
+                    mark["curvature"] = curvature[i]
+                    mark["mean_curvature"] = mean_curvature
+                print("Mark {} intersects tige {} between {} and {}, at arc length {}, curvature {} and mean curvature {}.".format(
+                    mark["name"], tiges_names[tige], C, D, mark.get("s"), mark.get("curvature"), mark.get("mean_curvature")))
                 return True
 
     return False
@@ -1012,8 +1035,6 @@ def plot_marks(force_redraw=False, ratio=1):
            (permet de tracer avec des images dont la résolution a été diminuée)
     """
     global mark_plt, mark_text
-
-    print('plot Lagrangian marks')
 
     # Scaling factor (conversion from pixels to cm)
     scale_cmpix = h5store.get_pixelscale(hdf5file)
@@ -1040,20 +1061,27 @@ def plot_marks(force_redraw=False, ratio=1):
 
         text = "%i\n"%(name)
         if get_photo_datetime.get() and dtphoto != []:
-            # Temps en min
+            # Time in minutes
             tps = int((dtphoto[image] - dtphoto[0]).total_seconds() / 60.)
-            text += "%im"%tps
+            text += "%imin"%tps
         else:
-            # Numéro d'image
+            # Image number
             text += "i%i"%(image+1)
 
         # Arc length of the mark along the tige
-        s = mark['s']
-        if scale_cmpix is None:
-            text += "\n{:.2f}px".format(s)
-        else:
-            s *= scale_cmpix
-            text += "\n{:.2f}cm".format(s)
+        s = mark["s"]
+        # Local curvature at the mark
+        curvature = mark.get("curvature")
+        # Mean curvature in a zone after the mark
+        mean_curvature = mark.get("mean_curvature")
+
+        unit, inv_unit = "pix", r"pix$^{-1}$"
+        if scale_cmpix is not None:
+            unit, inv_unit = "cm", r"cm$^{-1}$"
+
+        text += "\n{:.2f}{}".format(s, unit)
+#         text += "\n{:.2e}{}".format(curvature, inv_unit)
+        text += "\n{:.2e}{}".format(mean_curvature, inv_unit)
 
         if mark_text[i] is None:
             mark_text[i] = ax.text(start[0] * ratio, start[1] * ratio, text, color=color)
@@ -1889,8 +1917,8 @@ def show_growth_length():
         if icur_img >= dx.shape[0]-1:
             icur_img = dx.shape[0]-1
 
-        unit='pix'
-        if scale_cmpix != None:
+        unit = 'pix'
+        if scale_cmpix is not None:
             unit = 'cm'
 
         L_data[cur_tige] = {'s0': is_start, 'num_img_fit': icur_img, 'Lgz': Lgz,
@@ -2391,7 +2419,7 @@ def show_gamma(tige_id=None, pas=0.3):
     # Récupération des données du scale_cmpix dans le fichier hdf5
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
-    # Recup des données utiles pour le traitement
+    # Recup des données utiles
     x, y, s, taille, angle, tip_angle, measure_zone, lines =\
             load_postprocessed_data(hdf5file, hdf_tige_id)
     
@@ -2477,14 +2505,11 @@ def show_gamma(tige_id=None, pas=0.3):
         pl_taille_line, = gaxTaille.plot([], [], 'b', lw=1.5)
         gaxTaille.set_xlabel(xlabel)
 
-        print("Angle: {}".format(tip_angle))
         angle = rad2deg(angle)
 
         if angle_0_360.get():
             angle = convert_angle(angle)
             tip_angle = convert_angle(tip_angle)
-
-        print("Tip angle: {}".format(tip_angle))
 
         # Il faut soustraire l'angle en début de tige A(s = 0)
         angle_mean = angle.mean(axis=0)   # moyenne temporelle
@@ -2638,7 +2663,7 @@ def show_beta(tige_id=None):
         Runit = R
         DLDTunit = DLDT
         lscale = 'pix'
-        if scale_cmpix == None:
+        if scale_cmpix is None:
             printR = r'$R=%0.2f$ (pix)'%R
         else:
             printR = r'$R=%0.2f$ (cm)'%(R*scale_cmpix)
@@ -2760,7 +2785,7 @@ def show_beta(tige_id=None):
     #Affiche les timeseries Angle au bout et Taille
     if len(tps) > 1:
         #tax2 = figt.add_subplot(G[2:,1:])
-        if scale_cmpix == None:
+        if scale_cmpix is None:
             tax2.plot(tps, tige_taille, '+-',
                       color=tiges_colors[cur_tige], lw=2 )
             tax2.set_ylabel('Taille (pix)')
@@ -2902,6 +2927,82 @@ def show_B(tige_id=None):
     Nimgs = h5store.get_number_of_images(hdf5file)
     get_growth_length(tiges_data, cur_tige, image_debut=0, image_fin=Nimgs-1)
     mpl.gcf().show()
+
+
+def show_angle_and_curvature(tige_id=None):
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
+
+    # On choppe l'id de la tige dans le fichier hdf5
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    # Le nom de la tige
+    tname = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+
+    # Récuperation des données dont on a besoin
+    _, _, s, _, angle, _, _, lines = load_postprocessed_data(hdf5file, tige_hdf_id)
+
+    s, angle, lines = s[cur_image], angle[cur_image], lines[cur_image]
+    x, y = lines[:, 0], lines[:, 1]
+
+    imax = find(angle.mask == False).max()
+    cutoff = 15
+    angle = angle[:imax-cutoff]
+    s = s[:imax-cutoff]
+    x = x[:imax-cutoff]
+    y = y[:imax-cutoff]
+
+    W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
+    smooth_angle = moving_avg_cookbook(angle, window_len=W)
+
+    curvature = gradient(angle, PAS_TRAITEMENT)
+    smooth_curvature = gradient(smooth_angle, PAS_TRAITEMENT)
+
+    # Scaling
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+    unit, inv_unit = "(pix)", r"(pix$^{-1}$)"
+    if scale_cmpix is not None:
+        x, y = x*scale_cmpix, y*scale_cmpix
+        s *= scale_cmpix
+        curvature /= scale_cmpix
+        smooth_curvature /= scale_cmpix
+        unit, inv_unit = "(cm)", r"(cm$^{-1}$)"
+
+    angle = rad2deg(angle)
+    smooth_angle = rad2deg(smooth_angle)
+
+    if angle_0_360.get():
+        angle = convert_angle(angle)
+        smooth_angle = convert_angle(smooth_angle)
+
+    # Création de la figure avec le nom de la tige
+    fig = mpl.figure('tige %s'%str(tname), figsize=(15,6))
+
+    G = mpl.GridSpec(3, 2, wspace=.4, hspace=1)
+    axProfile = fig.add_subplot(G[0,:])
+    axAngle = fig.add_subplot(G[1,:])
+    axCurvature = fig.add_subplot(G[2,:], sharex=axAngle)
+
+    profile = mpl.Line2D(x, y)
+    profile.set_linestyle("")
+    profile.set_marker("+")
+    axProfile.add_line(profile)
+    axProfile.set_xlabel(r"$x - x_0$ %s"%unit)
+    axProfile.set_ylabel(r"$y - y_0$ %s"%unit)
+    axProfile.axis('equal')
+
+    axAngle.plot(s, angle, '-', color=tiges_colors[cur_tige], lw=2)
+    axAngle.plot(s, smooth_angle, '-', color='k', lw=1)
+    axAngle.set_xlabel("Abscisse curviligne %s"%unit)
+    axAngle.set_ylabel("Angle")
+    axAngle.grid(True)
+
+    axCurvature.plot(s, smooth_curvature, '-', color='k', lw=1)
+    axCurvature.set_xlabel("Abscisse curviligne %s"%unit)
+    axCurvature.set_ylabel("Courbure %s"%inv_unit)
+    axCurvature.grid(True)
+
+    fig.show()
 
 
 def show_curvature_around_mark(mark_number):
@@ -3414,7 +3515,7 @@ def pixel_calibration():
 def trouve_dict_subkeys(input_dict):
     """"
     Fonction pour trouver les clefs d'un dictionnaire contenu dans un autre dictionnaire.
-    
+
     data = {"0": {"a":0,"b":1},
             "1": {"a": 10, "b": 12}}
 
@@ -3573,6 +3674,7 @@ if __name__ == '__main__':
     #floatmenu.add_command(label="Inverser la base", command=_reverse_tige)
     floatmenu.add_command(label="Réglages", command=show_tige_options)
     floatmenu.add_command(label="Séries temporelles", command=show_one_tige)
+    floatmenu.add_command(label="Angles et courbures", command=show_angle_and_curvature)
 #    floatmenu.add_command(label="Obtenir la longueur de croissance",
 #                          command=show_growth_length)
     floatmenu.add_command(label="Obtenir gamma", command=show_gamma)

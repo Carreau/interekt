@@ -28,11 +28,14 @@ except:
     _iscv2 = False
 
 # Imports des bibliothéques
+from math import factorial
+import numpy
 from numpy import (array, asarray, uint8, ma, arctan2, sqrt,
                    gradient, sign, ctypeslib, ones, vstack, hstack,
                    arange, sin, cos, diff, linspace, tan, convolve,
                    cumsum, rad2deg, zeros, zeros_like, pi, log, exp,
-                   deg2rad, warnings, arange)
+                   deg2rad, warnings, arange, concatenate, mat)
+from numpy.linalg import pinv
 
 # Remove Numpy Warning sur les masked array (attention potentiel bug avec les
 # futurs version de Numpy > 1.11) changement de mode de copy du mask
@@ -89,14 +92,14 @@ class Image():
     Class pour gerer la façon dont on ouvre les image, elle permet
     de réunir opencv ou PIL avec les même méthodes pour ouvrir les
     images lors du traitement
-    
+
     Paramètres:
     - fname: le nom de l'image a ouvrir ou son adresse dans le fichier hdf5
-    - use_bw: doit on utilise du noir et blanc 
+    - use_bw: doit on utilise du noir et blanc
     - color_transform: doit on changer l'espace des couleurs, utiliser par opencv (expl: cv2.COLOR_BGR2RGB)
     - color_band: doit utiliser une bande (R->0,G->1,B->2) particulière lors de l'ouverture
-    - maxwidth: on donne la taille max de l'image, si plus grande elle est réduite 
-    - h5file: si on utilise le hdf5, c'est le nom du fichier qui contient les images 
+    - maxwidth: on donne la taille max de l'image, si plus grande elle est réduite
+    - h5file: si on utilise le hdf5, c'est le nom du fichier qui contient les images
 
     Expl avec param par defaut
     Image_reader().load( name )
@@ -123,7 +126,7 @@ class Image():
         self.ratio = 1.0
         self.orientation = 1
         self.h5file = h5file
-        
+
         # Check if cv2 is loaded to open images
         if _iscv2:
             self.loader = cv2.imread
@@ -138,13 +141,11 @@ class Image():
         """
         Petite fonction pour ne charger qu'une partie des images
         """
-        
         if self.h5file is not None:
             imgn = h5store.image_to_bytesio(self.h5file, fname, resolution=0)
         else:
             imgn = fname
 
-            
         imgobj = pilimage.open(imgn)    
         imgc = imgobj.crop(crop).convert('L')
 
@@ -157,30 +158,25 @@ class Image():
         """ 
         Charge l'image "fname" ou le chemin h5 "fname" en mémoire
         """
-        
         if self.use_bw:
             if _iscv2:
                 # Test si on doit utilise un fichier h5
                 if self.h5file is None:
                     self.data = self.loader(fname, 0)
-
                 else:
                     # Cas du fichier hdf5
                     imgio = h5store.image_to_bytesio(self.h5file, fname, resolution=0)
                     img_array = asarray(bytearray(imgio.read()), dtype=uint8)
                     self.data = cv2.imdecode(img_array, cv2.IMREAD_GRAYSCALE)
-   
             else:
                 if self.h5file is None:
                     self.data = self.loader(fname).convert('L')
                 else:
                     imgio = h5store.image_to_bytesio(self.h5file, fname, resolution=0)
                     self.data = self.loader(imgio).convert('L')
-
         else:
             if self.h5file is None:
                 self.data = self.loader(fname)
-                
             else:
                 imgio = h5store.image_to_bytesio(self.h5file, fname, resolution=0)
                 if _iscv2:
@@ -188,7 +184,6 @@ class Image():
                     self.data = cv2.imdecode(img_array, cv2.IMREAD_ANYCOLOR)
                 else:
                     self.data = self.loader(imgio)
-                    
         if self.maxwidth is None:
             if _iscv2:
                 self.maxwidth = self.data.shape[0]
@@ -196,7 +191,6 @@ class Image():
                 self.maxwidth = self.data.size[0]
 
     def render(self, rescale=True):
-
         if _iscv2:
             # Check if we need to resize
             if self.maxwidth < self.data.shape[0]:
@@ -206,7 +200,6 @@ class Image():
                 out = cv2.cvtColor(self.data, getattr(cv2, self.color_transform))
             else:
                 out = self.data
-
             # Check if we have select a specific image band
             if self.color_band is not None:
                 out = out[:, :, self.color_band]
@@ -229,7 +222,6 @@ class Image():
         else:
             if self.data.mode == 'L':
                 out = True
-
         return out
 
     def resize(self):
@@ -994,10 +986,10 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto",
     else:
         return output, imgs, xypoints
 
+
 ###############################################################################
 #  Fonction diverses
 ###############################################################################
-
 
 def auto_seuil(image, xi, yi):
     """Fonction pour determiner automatiquement le seuil a partir du premier profil"""
@@ -1035,20 +1027,157 @@ def load_results(file_name):
 ###############################################################################
 #                     TRAITEMENT DES TIGES EXTRAITES                          #
 ###############################################################################
+
 def moving_avg(x, W):
     W = int(W)
-    # La lenteur
     # S = array( [ mean( x[i-W/2:i+W/2] ) for i in arange(W/2, len(x)-W/2)] )
     xT = ma.hstack([x[W / 2 - 1:0:-1], x, x[-1:-W / 2 - 1:-1]])
     wind = ones(W)
-
     # Comptibilitée version de numpy
     try:
         S = ma.convolve(wind / wind.sum(), xT, mode='valid')
     except:
         S = convolve(wind / wind.sum(), xT, mode='valid')
-
     return S
+
+
+def moving_avg_cookbook(x, window_len=11, window='hanning'):
+    """Smooth the data using a window with requested size.
+
+    This method is based on the convolution of a scaled window with the signal.
+    The signal is prepared by introducing reflected copies of the signal
+    (with the window size) in both ends so that transient parts are minimized
+    in the begining and end part of the output signal.
+
+    input:
+        x: the input signal
+        window_len: the dimension of the smoothing window; should be an odd integer
+        window: the type of window from 'flat', 'hanning', 'hamming', 'bartlett', 'blackman'
+            flat window will produce a moving average smoothing.
+
+    output:
+        the smoothed signal
+
+    example:
+
+    t=linspace(-2,2,0.1)
+    x=sin(t)+randn(len(t))*0.1
+    y=smooth(x)
+
+    see also:
+
+    numpy.hanning, numpy.hamming, numpy.bartlett, numpy.blackman, numpy.convolve
+    scipy.signal.lfilter
+
+    TODO: the window parameter could be the window itself if an array instead of a string
+    NOTE: length(output) != length(input), to correct this: return y[(window_len/2-1):-(window_len/2)] instead of just y.
+    """
+
+    if x.ndim != 1:
+        raise ValueError, "smooth only accepts 1 dimension arrays."
+
+    if x.size < window_len:
+       raise ValueError, "Input vector needs to be bigger than window size."
+
+    window_len = int(window_len)
+    if window_len<3:
+        return x
+
+    if not window in ['flat', 'hanning', 'hamming', 'bartlett', 'blackman']:
+        raise ValueError, "Window is on of 'flat', 'hanning', 'hamming', 'bartlett', 'blackman'"
+
+    s = numpy.r_[x[window_len-1:0:-1], x, x[-2:-window_len-1:-1]]
+    if window == 'flat': #moving average
+        w = ones(window_len, 'd')
+    else:
+        w = eval('numpy.'+window+'(window_len)')
+
+    y = numpy.convolve(w/w.sum(), s, mode='valid')
+#     return y
+    return y[(window_len//2-1):-(window_len//2)]
+
+
+def savitzky_golay(y, window_size, order=1, deriv=0, rate=1):
+    r"""Smooth (and optionally differentiate) data with a Savitzky-Golay filter.
+
+    The Savitzky-Golay filter removes high frequency noise from data. It has the advantage
+    of preserving the original shape and features of the signal better than other types of
+    filtering approaches, such as moving averages techniques.
+
+    Parameters
+    ----------
+    y : array_like, shape (N,)
+        the values of the time history of the signal.
+    window_size : int
+        the length of the window. Must be an odd integer number.
+    order : int
+        the order of the polynomial used in the filtering.
+        Must be less then `window_size` - 1.
+        (default = 0 means simple moving averages)
+    deriv: int
+        the order of the derivative to compute
+        (default = 0 means only smoothing)
+
+    Returns
+    -------
+    ys : ndarray, shape (N)
+        the smoothed signal (or it's n-th derivative).
+
+    Notes
+    -----
+    The Savitzky-Golay is a type of low-pass filter, particularly suited for smoothing
+    noisy data. The main idea behind this approach is to make for each point a
+    least-square fit with a polynomial of high order over a odd-sized window centered at
+    the point.
+
+    Examples
+    --------
+    t = np.linspace(-4, 4, 500)
+    y = np.exp( -t**2 ) + np.random.normal(0, 0.05, t.shape)
+    ysg = savitzky_golay(y, window_size=31, order=4)
+    import matplotlib.pyplot as plt
+    plt.plot(t, y, label='Noisy signal')
+    plt.plot(t, np.exp(-t**2), 'k', lw=1.5, label='Original signal')
+    plt.plot(t, ysg, 'r', label='Filtered signal')
+    plt.legend()
+    plt.show()
+
+    References
+    ----------
+    .. [1] A. Savitzky, M. J. E. Golay, Smoothing and Differentiation of
+       Data by Simplified Least Squares Procedures. Analytical
+       Chemistry, 1964, 36 (8), pp 1627-1639.
+    .. [2] Numerical Recipes 3rd Edition: The Art of Scientific Computing
+       W.H. Press, S.A. Teukolsky, W.T. Vetterling, B.P. Flannery
+       Cambridge University Press ISBN-13: 9780521880688
+
+    This code is from the SciPy cookbook:
+    http://wiki.scipy.org/Cookbook/SavitzkyGolay
+    """
+    try:
+        window_size = numpy.abs(numpy.int(window_size))
+        order = numpy.abs(numpy.int(order))
+    except ValueError:
+        raise ValueError("window_size and order have to be of type int")
+    if window_size < order + 2:
+        # window_size is too small for the polynomials order
+        return y
+    if window_size % 2 != 1:
+        # window_size size must be an odd number
+        window_size += 1
+    order_range = range(order + 1)
+    half_window = (window_size - 1) // 2
+    # precompute coefficients
+    b = mat([[k**i for i in order_range]
+            for k in range(-half_window, half_window + 1)])
+    m = pinv(b).A[deriv] * rate**deriv * factorial(deriv)
+    # pad the signal at the extremes with
+    # values taken from the signal itself
+    firstvals = y[0] - numpy.abs(y[1:half_window+1][::-1] - y[0])
+    lastvals = y[-1] + numpy.abs(y[-half_window - 1:-1][::-1] - y[-1])
+    y_padded = concatenate((firstvals, y, lastvals))
+    z = convolve(m[::-1], y_padded, mode='valid')
+    return z
 
 
 def traite_tige2(xc, yc, R, pas, cutoff=5):
@@ -1099,8 +1228,8 @@ def traite_tige2(xc, yc, R, pas, cutoff=5):
         y = -y
 
         W = round(R.mean() / pas)      # smoothing window
-        smoothed_x = moving_avg(x, W)
-        smoothed_y = moving_avg(y, W)
+        smoothed_x = moving_avg_cookbook(x, W)
+        smoothed_y = moving_avg_cookbook(y, W)
 
         # Add zero at the begining (because moving avg remove W/2 pts at stat and W/2 pts at the end)
         # smoothed_x = hstack((x[0], smoothed_x))
@@ -1181,7 +1310,6 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
 
     # boucle sur les tiges
     for i in xrange(Ntige):
-        linest = []
         measure_zonet = []
         # boucle sur le temps
         for t in xrange(Ntime):
@@ -1304,6 +1432,17 @@ def get_arc_length(tiges_data, tige, image, cutoff=5, pas=0.3, scale=None):
         s *= scale
 
     return s
+
+
+def get_tige_curvature(angle, window_len, cutoff=15, pas=0.3, scale_cmpix=None):
+    """Return the curvature along a tige."""
+    imax = find(angle.mask == False).max()
+    angle = angle[:imax-cutoff]
+    smooth_angle = moving_avg_cookbook(angle, window_len=window_len)
+    if scale_cmpix is not None:
+        pas *= scale_cmpix
+    curvature = gradient(smooth_angle, pas)
+    return curvature
 
 
 def get_tiges_lines(xc, yc):
