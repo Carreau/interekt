@@ -2942,38 +2942,40 @@ def show_angle_and_curvature(tige_id=None):
     # Récuperation des données dont on a besoin
     _, _, s, _, angle, _, _, lines = load_postprocessed_data(hdf5file, tige_hdf_id)
 
-    s, angle, lines = s[cur_image], angle[cur_image], lines[cur_image]
-    x, y = lines[:, 0], lines[:, 1]
+    # Infos sur les marques lagrangiennes
+    images, names, marks_s = [], [], []
+    for mark in marks:
+        image, name, mark_s = mark["image"], mark["name"], mark["s"]
+        images.append(image)
+        if get_photo_datetime.get() and dtphoto != []:
+            # Time in minutes
+            t = int((dtphoto[image] - dtphoto[0]).total_seconds() / 60.)
+            name = "mark " + str(name) + " (t = %imin)"%t
+        else:
+            # Image number
+            name = "mark " + str(name) + " (t = %i)"%image
+        names.append(name)
+        marks_s.append(mark_s)
 
-    imax = find(angle.mask == False).max()
-    cutoff = 15
-    angle = angle[:imax-cutoff]
-    s = s[:imax-cutoff]
-    x = x[:imax-cutoff]
-    y = y[:imax-cutoff]
-
-    W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
-    smooth_angle = moving_avg_cookbook(angle, window_len=W)
-
-    curvature = gradient(angle, PAS_TRAITEMENT)
-    smooth_curvature = gradient(smooth_angle, PAS_TRAITEMENT)
+    if cur_image not in images:
+        images.append(cur_image)
+        if get_photo_datetime.get() and dtphoto != []:
+            # Time in minutes
+            t = int((dtphoto[cur_image] - dtphoto[0]).total_seconds() / 60.)
+            name = "t = %imin"%t
+        else:
+            # Image number
+            name = "t = %i"%cur_image
+        names.append(name)
 
     # Scaling
     scale_cmpix = h5store.get_pixelscale(hdf5file)
     unit, inv_unit = "(pix)", r"(pix$^{-1}$)"
     if scale_cmpix is not None:
-        x, y = x*scale_cmpix, y*scale_cmpix
-        s *= scale_cmpix
-        curvature /= scale_cmpix
-        smooth_curvature /= scale_cmpix
         unit, inv_unit = "(cm)", r"(cm$^{-1}$)"
 
-    angle = rad2deg(angle)
-    smooth_angle = rad2deg(smooth_angle)
-
-    if angle_0_360.get():
-        angle = convert_angle(angle)
-        smooth_angle = convert_angle(smooth_angle)
+    # Size of the averaging window
+    W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
 
     # Création de la figure avec le nom de la tige
     fig = mpl.figure('tige %s'%str(tname), figsize=(15,6))
@@ -2983,25 +2985,58 @@ def show_angle_and_curvature(tige_id=None):
     axAngle = fig.add_subplot(G[1,:])
     axCurvature = fig.add_subplot(G[2,:], sharex=axAngle)
 
-    profile = mpl.Line2D(x, y)
-    profile.set_linestyle("")
-    profile.set_marker("+")
-    axProfile.add_line(profile)
     axProfile.set_xlabel(r"$x - x_0$ %s"%unit)
     axProfile.set_ylabel(r"$y - y_0$ %s"%unit)
-    axProfile.axis('equal')
 
-    axAngle.plot(s, angle, '-', color=tiges_colors[cur_tige], lw=2)
-    axAngle.plot(s, smooth_angle, '-', color='k', lw=1)
     axAngle.set_xlabel("Abscisse curviligne %s"%unit)
     axAngle.set_ylabel("Angle")
     axAngle.grid(True)
 
-    axCurvature.plot(s, smooth_curvature, '-', color='k', lw=1)
     axCurvature.set_xlabel("Abscisse curviligne %s"%unit)
     axCurvature.set_ylabel("Courbure %s"%inv_unit)
     axCurvature.grid(True)
 
+    for i, (image, name) in enumerate(zip(images, names)):
+        s_i, angle_i, lines_i = s[image], angle[image], lines[image]
+        x, y = lines_i[:, 0], lines_i[:, 1]
+
+        # Enlève les valeurs non-renseignée
+        imax = find(angle_i.mask == False).max()
+        cutoff = 15  # ça c'est une rustine, et je ne comprends pas le problème profond
+        angle_i = angle_i[:imax-cutoff]
+        s_i = s_i[:imax-cutoff]
+        x = x[:imax-cutoff]
+        y = y[:imax-cutoff]
+
+        smooth_angle = moving_avg_cookbook(angle_i, window_len=W)
+        curvature = gradient(angle_i, PAS_TRAITEMENT)
+        smooth_curvature = gradient(smooth_angle, PAS_TRAITEMENT)
+
+        # Scaling
+        if scale_cmpix is not None:
+            x, y = x*scale_cmpix, y*scale_cmpix
+            s_i *= scale_cmpix
+
+        angle_i = rad2deg(angle_i)
+        smooth_angle = rad2deg(smooth_angle)
+
+        if angle_0_360.get():
+            angle_i = convert_angle(angle_i)
+            smooth_angle = convert_angle(smooth_angle)
+
+#         axAngle.plot(s, angle, '-', color=tiges_colors[cur_tige], lw=2)
+        l, = axAngle.plot(s_i, smooth_angle, '-', lw=1, label=name)
+        axCurvature.plot(s_i, smooth_curvature, '-', lw=1, label=name)
+
+        profile = mpl.Line2D(x, y)
+        profile.set_linestyle("-")
+        profile.set_linewidth(1)
+        profile.set_color(l.get_color())
+        axProfile.add_line(profile)
+
+    axProfile.axis('equal')
+    axAngle.legend()
+    axCurvature.legend()
     fig.show()
 
 
@@ -3845,18 +3880,18 @@ if __name__ == '__main__':
                 if x != None and y != None:
                     # On récupère la résolution de l'image affiché
                     scale = used_scale
-                    xyscale = scale * array([x, y])
+                    xy_scaled = scale * array([x, y])
                     if nbclick == 0:
                         mark = {"name": len(marks) + 1,
                                 "image": cur_image,
-                                "start": xyscale}
+                                "start": xy_scaled}
                         marks.append(mark)
                         nbclick += 1
                         ax.plot(x, y, 'b+')
                         canvas.draw()
                     else:
                         mark = marks[-1]
-                        mark["end"] = xyscale
+                        mark["end"] = xy_scaled
                         if not find_mark_tige_intersection(mark):
                             marks.pop()
                         nbclick = 0
