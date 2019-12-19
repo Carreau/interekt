@@ -1837,7 +1837,6 @@ def show_tige_options():
     tigebutton_export.pack(side=Tk.BOTTOM)
 
 
-Lgz = 0 # global variable for the length of the growth zone, L_gz
 def show_growth_length():
     """Estimation interactive de la longueur de la zone de croissance, L_gz.
     """
@@ -1853,10 +1852,31 @@ def show_growth_length():
     # L'échelle si elle a été définie
     scale_cmpix = h5store.get_pixelscale(hdf5file)
     
-    if L_data is not None and 'num_img_fit' in L_data:
-        cur_tps = L_data['num_img_fit'] #Temps (ou photo) sur laquel on prend la forme finale
+    # Récuperation des données dont on a besoin
+    _, _, s, _, angles, _, _, lines = load_postprocessed_data(hdf5file, tige_hdf_id)
+
+    # Scaling
+    unit, inv_unit = "(pix)", r"(pix$^{-1}$)"
+    if scale_cmpix is not None:
+        unit, inv_unit = "(cm)", r"(cm$^{-1}$)"
+        s *= scale_cmpix
+        lines *= scale_cmpix
+
+    if L_data is not None and 'image' in L_data:
+        image = L_data['image'] # image for which the tige is plotted
     else:
-        cur_tps = -1
+        image = cur_image
+
+    seuil = (angles[0, :len(angles[0][~angles[0].mask])/2] - angles[0, 0]).mean()
+    #Find intersection with an offset
+    if L_data is not None and 's_start' in L_data:
+        s_start = L_data['s_start']
+    else:
+        try:
+            s_start = lesn(angles.mean(0))
+                - find(abs((angles.mean(0) - angles.mean(0)[0]) - seuil)[::-1] < 5.0 )[0]
+        except:
+            s_start = 0
 
     def Curve_zone(ds_start, Arad, cur_tps):
         s = cumsum(sqrt(sdx[cur_tps]**2 + sdy[cur_tps]**2))
@@ -1992,101 +2012,74 @@ def show_growth_length():
     fig = mpl.figure('Estimation of the growth length for organ %i'%(cur_tige),
                      figsize=(12, 10))
 
-    G = mpl.GridSpec(2, 4)
+    G = mpl.GridSpec(2, 2)
 
-    ax1 = mpl.subplot(G[:2, 2:])
+    axProfile = mpl.subplot(G[1, :2])
 
-    Nimgs = h5store.get_number_of_images(hdf5file)
-    image_debut, image_fin = 0, Nimgs - 1
+    nb_images = h5store.get_number_of_images(hdf5file)
+    initial_image, final_image = 0, nb_images - 1
 
-    tmpi = h5store.open_hdf5_image(hdf5file, image_debut, 0)
-    imgi = tmpi[imgymi:imgyma, imgxmi:imgxma]
-    ax1.imshow(imgi, 'gray')
+    t_i = h5store.open_hdf5_image(hdf5file, initial_image, 0)
+    img_i = t_i[imgymi:imgyma, imgxmi:imgxma]
+    axProfile.imshow(img_i, 'gray')
 
-    tmpf = h5store.open_hdf5_image(hdf5file, image_fin, 0)
-    imgf = tmpf[imgymi:imgyma, imgxmi:imgxma]
-    ax1.imshow(imgf, 'gray', alpha=0.5)
+#     t_f = h5store.open_hdf5_image(hdf5file, final_image, 0)
+#     img_f = tmpf[imgymi:imgyma, imgxmi:imgxma]
+#     axProfile.imshow(img_f, 'gray', alpha=0.5)
 
-    ax1.plot(tiges_data.xc[cur_tige, 0] - imgxmi,
-             tiges_data.yc[cur_tige, 0] - imgymi, 'g-', lw=2)
+    axProfile.plot(tiges_data.xc[cur_tige, 0] - imgxmi,
+                   tiges_data.yc[cur_tige, 0] - imgymi, 'g-', lw=2)
 
-    pl_photo_cur_tige, = ax1.plot(tiges_data.xc[cur_tige,cur_tps] - imgxmi,
-                                  tiges_data.yc[cur_tige,cur_tps] - imgymi, 'm--', lw=2)
-    ax1.axis('equal')
-    ax1.axis('off')
+    pl_photo_cur_tige, = axProfile.plot(tiges_data.xc[cur_tige, cur_tps] - imgxmi,
+                                        tiges_data.yc[cur_tige, cur_tps] - imgymi,
+                                        'm--', lw=2)
+    pl_seuil_pts, = axProfile.plot(tiges_data.xc[cur_tige, 0, s_start] - imgxmi,
+                                   tiges_data.yc[cur_tige, 0, s_start] - imgymi,
+                                   'ro', ms=12)
+    axProfile.axis('equal')
+    axProfile.axis('off')
 
-    # Calcul du spatio-temporel
-    cutoff = 5
-    xt, yt = tiges_data.xc[cur_tige, :, :-cutoff], tiges_data.yc[cur_tige, :, :-cutoff]
-    lx, ly = xt.shape
-    dx, dy = diff(xt, 1), diff(-yt, 1)
-
-    sdx, sdy = zeros_like(dx) - 3000, zeros_like(dy) - 3000
-    W = int(round((tiges_data.diam[cur_tige].mean() / 2.) / PAS_TRAITEMENT) * 2.0)
-
-    wind = ones(W, 'd')
-    for i in xrange(dx.shape[0]):
-        dxT = ma.hstack([dx[i, W-1:0:-1], dx[i,:], dx[i, -1:-W:-1]])
-        dyT = ma.hstack([dy[i, W-1:0:-1], dy[i,:], dy[i, -1:-W:-1]])
-        cx = convolve(wind / wind.sum(), dxT, mode='valid')[(W/2 - 1):-W/2 - 1]
-        cy = convolve(wind / wind.sum(), dyT, mode='valid')[(W/2 - 1):-W/2 - 1]
-        sdx[i, :len(cx)] = cx
-        sdy[i, :len(cy)] = cy
-
-    sdx = ma.masked_less_equal(sdx, -100.)
-    sdy = ma.masked_less_equal(sdy, -100.)
-
-    Arad = ma.arctan2(-sdx, sdy)
-    A = rad2deg(Arad)
-
-    sinit = cumsum(sqrt(sdx[0]**2 + sdy[0]**2))
-    sfinal = cumsum(sqrt(sdx[-1]**2 + sdy[-1]**2))
-    scur = cumsum(sqrt(sdx[cur_tps]**2 + sdy[cur_tps]**2))
-
-    lscale = 'pix'
-    if scale_cmpix != None:
-        sinit *= scale_cmpix
-        scur *= scale_cmpix
-        lscale = 'cm'
-
-    ax2 = mpl.subplot(G[0,:2])
-    if cur_tps == -1:
-        print_tps = dx.shape[0] - 1
-    else:
-        print_tps = cur_tps
+    axAngle = mpl.subplot(G[0,0])
 
 #     ax2.plot(scur[~A[-1, :].mask], A[-1, ~A[-1, :].mask]-A[-1, 0], 'gray', label='Last')
-    pl_average, = ax2.plot(scur, A[cur_tps, :] - A[cur_tps, 0],
-                           'm', label='Img %i'%print_tps)
-    pl_first, = ax2.plot(sinit, A[0, :] - A[0, 0], 'g', label='First')
-    seuil = (A[0, :len(A[0][~A[0].mask])/2] - A[0, 0]).mean()
-    xlims = ax2.get_xlim()
-    pl_seuil_A, = ax2.plot(xlims, [seuil]*2, 'r--')
-    mpl.xlabel('s (%s)'%lscale)
-    mpl.ylabel(r'Angle $A - A(s=0)$ (deg)')
-
-    # Find intersection with an offset
-    if L_data is not None and 's0' in B_data:
-        ds_start = B_data['s0']
-    else:
-        try:
-            ds_start = len(A.mean(0)) - find(abs((A.mean(0) - A.mean(0)[0]) - seuil)[::-1] < 5.0)[0]
-        except:
-            ds_start = 0
+    pl_first, = axAngle.plot(s[0, :], angles[0, :] - angles[0, 0], 'g', label='First')
+    pl_cur_image, = axAngle.plot(s[image], angles[image] - angles[image, 0],
+                                 'm', label='Img %i'%print_tps)
+#     xlims = axAngle.get_xlim()
+#     pl_seuil_angle, = axAngle.plot(xlims, [seuil]*2, 'r--')
+    axAngle.set_xlabel('s %s'%unit)
+    axAngle.set_ylabel(r'Angle $A - A(s=0)$ (deg)')
 
     # Check if the value is possible otherwise put the value to the half of s
-    if ds_start >= len(sinit[~sinit.mask]):
-        ds_start = int(len(sinit[~sinit.mask])/2)
+#     if s_start >= len(sinit[~sinit.mask]):
+#         s_start = int(len(sinit[~sinit.mask])/2)
 
-    pl_seuil_tps, = ax2.plot([sinit[ds_start]]*2, ax2.get_ylim(), 'k--', picker=10)
-    pl_seuil_pts, = ax1.plot(tiges_data.xc[cur_tige, 0, ds_start] - imgxmi,
-                             tiges_data.yc[cur_tige, 0, ds_start] - imgymi, 'ro', ms=12)
-    ax2.legend(loc=0, prop={'size': 10})
+#     pl_seuil_tps, = ax2.plot([sinit[ds_start]]*2, ax2.get_ylim(), 'k--', picker=10)
+    axAngle.legend(loc=0, prop={'size': 10})
 
-    ax3 = mpl.subplot(G[1, :2], sharex=ax2)
-    print(sfinal, type(sfinal), sfinal.shape)
-    print(dx.shape[0])
-    colorm = ax3.pcolormesh(sfinal[~sfinal.mask], arange(dx.shape[0]), A[:, ~sfinal.mask])
+    # Computing curvatures
+
+    # Size of the averaging window
+    W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
+
+    C = zeros_like(angles) - 3000
+    for i in range(nb_images):
+        s_i, angles_i = s[i], angles[i]
+        # Remove non-valid values
+        idx_max = find(angles_i.mask == False).max()
+        cutoff = 15  # ça c'est une rustine, et je ne comprends pas le problème profond
+        angles_i = angles_i[:idx_max-cutoff]
+        s_i = s_i[:idx_max-cutoff]
+        # Smoothing
+        smooth_angles = moving_avg_cookbook(angles_i, window_len=W)
+        curvatures = gradient(smooth_angles, PAS_TRAITEMENT)
+        C[i, :len(curvatures)] = curvatures
+
+    C = ma.masked_equal(C, -3000)
+    C = ma.masked_invalid(C)
+
+    axCurvature = mpl.subplot(G[1, 0], sharex=axAngle)
+    colorm = axCurvature.pcolormesh(sfinal[~sfinal.mask], arange(dx.shape[0]), A[:, ~sfinal.mask])
     ax3.set_ylim(0, dx.shape[0])
     cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
     cbar.ax.tick_params(labelsize=10)
@@ -2433,7 +2426,7 @@ def show_gamma(tige_id=None, pas=0.3):
             load_postprocessed_data(hdf5file, hdf_tige_id)
     
     unit = "(pix)"
-    if scale_cmpix is not None:
+    if scale_cmpix is not none:
         unit = "(cm)"
         x *= scale_cmpix
         y *= scale_cmpix
