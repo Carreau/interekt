@@ -1853,7 +1853,7 @@ def show_growth_length():
     scale_cmpix = h5store.get_pixelscale(hdf5file)
     
     # Récuperation des données dont on a besoin
-    _, _, s, _, angles, _, _, lines = load_postprocessed_data(hdf5file, tige_hdf_id)
+    _, _, s, _, angles, _, _, lines = load_postprocessed_data(hdf5file, hdf_tige_id)
 
     # Scaling
     unit, inv_unit = "(pix)", r"(pix$^{-1}$)"
@@ -1873,7 +1873,7 @@ def show_growth_length():
         s_start = L_data['s_start']
     else:
         try:
-            s_start = lesn(angles.mean(0))
+            s_start = len(angles.mean(0)) \
                 - find(abs((angles.mean(0) - angles.mean(0)[0]) - seuil)[::-1] < 5.0 )[0]
         except:
             s_start = 0
@@ -2003,10 +2003,10 @@ def show_growth_length():
     ymax = max(tiges_data.yc[cur_tige, :].flat)
     ymin = min(tiges_data.yc[cur_tige, :].flat)
 
-    imgxma = int(xmax + 0.02*xmax)
-    imgxmi = int(xmin - 0.02*xmin)
-    imgyma = int(ymax + 0.02*ymax)
-    imgymi = int(ymin - 0.02*ymin)
+    imgxmax = int(xmax + 0.02*xmax)
+    imgxmin = int(xmin - 0.02*xmin)
+    imgymax = int(ymax + 0.02*ymax)
+    imgymin = int(ymin - 0.02*ymin)
 
     #print((imgxmi, imgymi, imgxma-imgxmi, imgyma-imgymi))
     fig = mpl.figure('Estimation of the growth length for organ %i'%(cur_tige),
@@ -2020,21 +2020,21 @@ def show_growth_length():
     initial_image, final_image = 0, nb_images - 1
 
     t_i = h5store.open_hdf5_image(hdf5file, initial_image, 0)
-    img_i = t_i[imgymi:imgyma, imgxmi:imgxma]
+    img_i = t_i[imgymin:imgymax, imgxmin:imgxmax]
     axProfile.imshow(img_i, 'gray')
 
 #     t_f = h5store.open_hdf5_image(hdf5file, final_image, 0)
 #     img_f = tmpf[imgymi:imgyma, imgxmi:imgxma]
 #     axProfile.imshow(img_f, 'gray', alpha=0.5)
 
-    axProfile.plot(tiges_data.xc[cur_tige, 0] - imgxmi,
-                   tiges_data.yc[cur_tige, 0] - imgymi, 'g-', lw=2)
+    axProfile.plot(tiges_data.xc[cur_tige, 0] - imgxmin,
+                   tiges_data.yc[cur_tige, 0] - imgymin, 'g-', lw=2)
 
-    pl_photo_cur_tige, = axProfile.plot(tiges_data.xc[cur_tige, cur_tps] - imgxmi,
-                                        tiges_data.yc[cur_tige, cur_tps] - imgymi,
+    pl_photo_cur_tige, = axProfile.plot(tiges_data.xc[cur_tige, cur_tps] - imgxmin,
+                                        tiges_data.yc[cur_tige, cur_tps] - imgymin,
                                         'm--', lw=2)
-    pl_seuil_pts, = axProfile.plot(tiges_data.xc[cur_tige, 0, s_start] - imgxmi,
-                                   tiges_data.yc[cur_tige, 0, s_start] - imgymi,
+    pl_seuil_pts, = axProfile.plot(tiges_data.xc[cur_tige, 0, s_start] - imgxmin,
+                                   tiges_data.yc[cur_tige, 0, s_start] - imgymin,
                                    'ro', ms=12)
     axProfile.axis('equal')
     axProfile.axis('off')
@@ -2079,35 +2079,38 @@ def show_growth_length():
     C = ma.masked_invalid(C)
 
     axCurvature = mpl.subplot(G[1, 0], sharex=axAngle)
-    colorm = axCurvature.pcolormesh(sfinal[~sfinal.mask], arange(dx.shape[0]), A[:, ~sfinal.mask])
-    ax3.set_ylim(0, dx.shape[0])
+    nb_photos, nb_x_points = C.shape
+    cmap = plt.get_cmap('jet')
+    colorm = axCurvature.pcolormesh(arange(nb_photos), arange(nb_x_points), C.T,
+                                    cmap=cmap, rasterized=True)
     cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
     cbar.ax.tick_params(labelsize=10)
-    pl_seuil_tps2, = ax3.plot([sinit[ds_start]]*2, ax3.get_ylim(), 'k--', picker=10)
-    if cur_tps == -1:
-        tmpy = dx.shape[0] - 1
-    else:
-        tmpy = cur_tps
+#     pl_seuil_tps2, = ax3.plot([sinit[ds_start]]*2, ax3.get_ylim(), 'k--', picker=10)
+#     if cur_tps == -1:
+#         tmpy = dx.shape[0] - 1
+#     else:
+#         tmpy = cur_tps
 
-    pl_curv_img, = ax3.plot(ax3.get_xlim(), [tmpy]*2, 'm--', picker=10)
-    mpl.ylabel('Num Photo')
-    mpl.xlabel('s (%s)'%lscale)
+#     pl_curv_img, = ax3.plot(ax3.get_xlim(), [tmpy]*2, 'm--', picker=10)
+    axCurvature.ylabel('Num Photo')
+#     axCurvature.xlabel('s (%s)'%lscale)
 
     text_infos = mpl.figtext(.5, 0.01, '', fontsize=11, ha='center', color='Red')
 
     # Plot the growth zone (i.e. the one that is curved)
-    Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
-    fit_As(Sc, signal, cur_tps)
+#     Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
+#     fit_As(Sc, signal, cur_tps)
+# 
+#     dlines = DraggableLines([pl_seuil_tps, pl_seuil_tps2, pl_curv_img],
+#                             linked=[pl_seuil_tps,pl_seuil_tps2])
+#     fig.canvas.mpl_connect('pick_event', OnPick)
+#     fig.canvas.mpl_connect('button_release_event', OnRelease)
+#     fig.canvas.mpl_connect('motion_notify_event', OnMotion)
+#     fig.canvas.mpl_connect('close_event', On_close)
 
-    dlines = DraggableLines([pl_seuil_tps, pl_seuil_tps2, pl_curv_img],
-                            linked=[pl_seuil_tps,pl_seuil_tps2])
-    fig.canvas.mpl_connect('pick_event', OnPick)
-    fig.canvas.mpl_connect('button_release_event', OnRelease)
-    fig.canvas.mpl_connect('motion_notify_event', OnMotion)
-    fig.canvas.mpl_connect('close_event', On_close)
-
-    mpl.tight_layout()
-    mpl.gcf().show()
+    fig.tight_layout()
+#     mpl.gcf().show()
+    fig.show()
 
 
 tktigeid = None
@@ -3742,8 +3745,8 @@ if __name__ == '__main__':
     floatmenu.add_command(label="Réglages", command=show_tige_options)
     floatmenu.add_command(label="Séries temporelles", command=show_one_tige)
     floatmenu.add_command(label="Angles et courbures", command=show_angle_and_curvature)
-#    floatmenu.add_command(label="Obtenir la longueur de croissance",
-#                          command=show_growth_length)
+    floatmenu.add_command(label="Obtenir la longueur de croissance",
+                          command=show_growth_length)
     floatmenu.add_command(label="Obtenir gamma", command=show_gamma)
     floatmenu.add_command(label="Obtenir beta", command=show_beta)
     floatmenu.add_command(label="Obtenir B", command=show_B)
