@@ -1840,6 +1840,7 @@ def show_tige_options():
 def show_growth_length():
     """Estimation interactive de la longueur de la zone de croissance, L_gz.
     """
+    print("Start fct show_growth_length")
     global floatmenuisopen
     # Force la fermeture du menu popup dans tk
     floatmenuisopen = False
@@ -1849,16 +1850,18 @@ def show_growth_length():
 
     # Les données enregistrées dans L_data
     L_data = h5store.get_postprocessing(hdf5file, 'L_data', hdf_tige_id)
+    print("Données chargées")
     # L'échelle si elle a été définie
     scale_cmpix = h5store.get_pixelscale(hdf5file)
     
     # Récuperation des données dont on a besoin
     _, _, s, _, angles, _, _, lines = load_postprocessed_data(hdf5file, hdf_tige_id)
+    print("Données dans des variables")
 
     # Scaling
-    unit, inv_unit = "(pix)", r"(pix$^{-1}$)"
+    unit, inv_unit = "pix", r"pix$^{-1}$"
     if scale_cmpix is not None:
-        unit, inv_unit = "(cm)", r"(cm$^{-1}$)"
+        unit, inv_unit = "cm", r"cm$^{-1}$"
         s *= scale_cmpix
         lines *= scale_cmpix
 
@@ -1868,15 +1871,17 @@ def show_growth_length():
         image = cur_image
 
     seuil = (angles[0, :len(angles[0][~angles[0].mask])/2] - angles[0, 0]).mean()
-    #Find intersection with an offset
+    # Find intersection with an offset
     if L_data is not None and 's_start' in L_data:
         s_start = L_data['s_start']
     else:
-        try:
-            s_start = len(angles.mean(0)) \
-                - find(abs((angles.mean(0) - angles.mean(0)[0]) - seuil)[::-1] < 5.0 )[0]
-        except:
-            s_start = 0
+#         try:
+#             s_start = len(angles.mean(0)) \
+#                 - find(abs((angles.mean(0) - angles.mean(0)[0]) - seuil)[::-1] < 5.0 )[0]
+#             print("s_start = %f"%s_start)
+#         except:
+#             s_start = 0
+        s_start = 0
 
     def Curve_zone(ds_start, Arad, cur_tps):
         s = cumsum(sqrt(sdx[cur_tps]**2 + sdy[cur_tps]**2))
@@ -1946,10 +1951,6 @@ def show_growth_length():
         if icur_img >= dx.shape[0]-1:
             icur_img = dx.shape[0]-1
 
-        unit = 'pix'
-        if scale_cmpix is not None:
-            unit = 'cm'
-
         L_data[cur_tige] = {'s0': is_start, 'num_img_fit': icur_img, 'Lgz': Lgz,
                             'unit': unit}
 
@@ -1995,18 +1996,22 @@ def show_growth_length():
                                        tiges_data.yc[cur_tige, cur_tps] - imgymi)
             fig.canvas.draw()
 
-    #Need init time tige data
-    ti_xc, ti_yc = tiges_data.xc[cur_tige, 0], tiges_data.yc[cur_tige, 0] #raw tige xc,yc
+    xc, yc = tiges_data.xc, tiges_data.yc
 
-    xmax = max(tiges_data.xc[cur_tige, :].flat)
-    xmin = min(tiges_data.xc[cur_tige, :].flat)
-    ymax = max(tiges_data.yc[cur_tige, :].flat)
-    ymin = min(tiges_data.yc[cur_tige, :].flat)
+    print("Cherche les dimensions max de l'image")
+    xc_flat = xc[cur_tige, ~xc[cur_tige, :].mask].flatten()
+    yc_flat = yc[cur_tige, ~yc[cur_tige, :].mask].flatten()
+    xmin, xmax = min(xc_flat), max(xc_flat)
+    ymin, ymax = min(yc_flat), max(yc_flat)
 
-    imgxmax = int(xmax + 0.02*xmax)
     imgxmin = int(xmin - 0.02*xmin)
-    imgymax = int(ymax + 0.02*ymax)
+    imgxmax = int(xmax + 0.02*xmax)
     imgymin = int(ymin - 0.02*ymin)
+    imgymax = int(ymax + 0.02*ymax)
+    print("Dimensions trouvées")
+
+    xc -= imgxmin
+    yc -= imgymin
 
     #print((imgxmi, imgymi, imgxma-imgxmi, imgyma-imgymi))
     fig = mpl.figure('Estimation of the growth length for organ %i'%(cur_tige),
@@ -2014,40 +2019,38 @@ def show_growth_length():
 
     G = mpl.GridSpec(2, 2)
 
-    axProfile = mpl.subplot(G[1, :2])
+    axProfile = mpl.subplot(G[:2, 1])
 
     nb_images = h5store.get_number_of_images(hdf5file)
     initial_image, final_image = 0, nb_images - 1
 
     t_i = h5store.open_hdf5_image(hdf5file, initial_image, 0)
     img_i = t_i[imgymin:imgymax, imgxmin:imgxmax]
-    axProfile.imshow(img_i, 'gray')
+    axProfile.imshow(img_i, 'gray', alpha=0.7)
 
 #     t_f = h5store.open_hdf5_image(hdf5file, final_image, 0)
 #     img_f = tmpf[imgymi:imgyma, imgxmi:imgxma]
 #     axProfile.imshow(img_f, 'gray', alpha=0.5)
 
-    axProfile.plot(tiges_data.xc[cur_tige, 0] - imgxmin,
-                   tiges_data.yc[cur_tige, 0] - imgymin, 'g-', lw=2)
+    axProfile.plot(xc[cur_tige, 0], yc[cur_tige, 0], 'g-', lw=2)
 
-    pl_photo_cur_tige, = axProfile.plot(tiges_data.xc[cur_tige, cur_tps] - imgxmin,
-                                        tiges_data.yc[cur_tige, cur_tps] - imgymin,
-                                        'm--', lw=2)
-    pl_seuil_pts, = axProfile.plot(tiges_data.xc[cur_tige, 0, s_start] - imgxmin,
-                                   tiges_data.yc[cur_tige, 0, s_start] - imgymin,
-                                   'ro', ms=12)
+    pl_profile_cur, = axProfile.plot(xc[cur_tige, image],
+                                     yc[cur_tige, image], 'm--', lw=2)
+    i_start = 0
+    pl_seuil_pts, = axProfile.plot(xc[cur_tige, 0, i_start],
+                                   yc[cur_tige, 0, i_start], 'ro', ms=12)
     axProfile.axis('equal')
     axProfile.axis('off')
 
     axAngle = mpl.subplot(G[0,0])
 
-#     ax2.plot(scur[~A[-1, :].mask], A[-1, ~A[-1, :].mask]-A[-1, 0], 'gray', label='Last')
-    pl_first, = axAngle.plot(s[0, :], angles[0, :] - angles[0, 0], 'g', label='First')
-    pl_cur_image, = axAngle.plot(s[image], angles[image] - angles[image, 0],
-                                 'm', label='Img %i'%print_tps)
+    axAngle.plot(s[initial_image], angles[initial_image] - angles[initial_image, 0],
+                 'gray', label='initial')
+    pl_angles_cur, = axAngle.plot(s[image], angles[image] - angles[image, 0],
+                                 'm', label='image %i'%image)
 #     xlims = axAngle.get_xlim()
 #     pl_seuil_angle, = axAngle.plot(xlims, [seuil]*2, 'r--')
-    axAngle.set_xlabel('s %s'%unit)
+#     axAngle.set_xlabel('s (%s)'%unit)
     axAngle.set_ylabel(r'Angle $A - A(s=0)$ (deg)')
 
     # Check if the value is possible otherwise put the value to the half of s
@@ -2055,36 +2058,36 @@ def show_growth_length():
 #         s_start = int(len(sinit[~sinit.mask])/2)
 
 #     pl_seuil_tps, = ax2.plot([sinit[ds_start]]*2, ax2.get_ylim(), 'k--', picker=10)
-    axAngle.legend(loc=0, prop={'size': 10})
+#     axAngle.legend(loc=0, prop={'size': 10})
 
     # Computing curvatures
 
     # Size of the averaging window
-    W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
-
-    C = zeros_like(angles) - 3000
-    for i in range(nb_images):
-        s_i, angles_i = s[i], angles[i]
-        # Remove non-valid values
-        idx_max = find(angles_i.mask == False).max()
-        cutoff = 15  # ça c'est une rustine, et je ne comprends pas le problème profond
-        angles_i = angles_i[:idx_max-cutoff]
-        s_i = s_i[:idx_max-cutoff]
-        # Smoothing
-        smooth_angles = moving_avg_cookbook(angles_i, window_len=W)
-        curvatures = gradient(smooth_angles, PAS_TRAITEMENT)
-        C[i, :len(curvatures)] = curvatures
-
-    C = ma.masked_equal(C, -3000)
-    C = ma.masked_invalid(C)
-
+#     W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
+# 
+#     C = zeros_like(angles) - 3000
+#     for i in range(nb_images):
+#         s_i, angles_i = s[i], angles[i]
+#         # Remove non-valid values
+#         idx_max = find(angles_i.mask == False).max()
+#         cutoff = 15  # ça c'est une rustine, et je ne comprends pas le problème profond
+#         angles_i = angles_i[:idx_max-cutoff]
+#         s_i = s_i[:idx_max-cutoff]
+#         # Smoothing
+#         smooth_angles = moving_avg_cookbook(angles_i, window_len=W)
+#         curvatures = gradient(smooth_angles, PAS_TRAITEMENT)
+#         C[i, :len(curvatures)] = curvatures
+# 
+#     C = ma.masked_equal(C, -3000)
+#     C = ma.masked_invalid(C)
+# 
     axCurvature = mpl.subplot(G[1, 0], sharex=axAngle)
-    nb_photos, nb_x_points = C.shape
-    cmap = plt.get_cmap('jet')
-    colorm = axCurvature.pcolormesh(arange(nb_photos), arange(nb_x_points), C.T,
-                                    cmap=cmap, rasterized=True)
-    cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
-    cbar.ax.tick_params(labelsize=10)
+#     nb_photos, nb_x_points = C.shape
+#     cmap = plt.get_cmap('jet')
+#     colorm = axCurvature.pcolormesh(arange(nb_photos), arange(nb_x_points), C.T,
+#                                     cmap=cmap, rasterized=True)
+#     cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
+#     cbar.ax.tick_params(labelsize=10)
 #     pl_seuil_tps2, = ax3.plot([sinit[ds_start]]*2, ax3.get_ylim(), 'k--', picker=10)
 #     if cur_tps == -1:
 #         tmpy = dx.shape[0] - 1
@@ -2092,10 +2095,10 @@ def show_growth_length():
 #         tmpy = cur_tps
 
 #     pl_curv_img, = ax3.plot(ax3.get_xlim(), [tmpy]*2, 'm--', picker=10)
-    axCurvature.ylabel('Num Photo')
-#     axCurvature.xlabel('s (%s)'%lscale)
+    axCurvature.set_ylabel('Num Photo')
+    axCurvature.set_xlabel('s (%s)'%unit)
 
-    text_infos = mpl.figtext(.5, 0.01, '', fontsize=11, ha='center', color='Red')
+#     text_infos = mpl.figtext(.5, 0.01, '', fontsize=11, ha='center', color='Red')
 
     # Plot the growth zone (i.e. the one that is curved)
 #     Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
@@ -2108,7 +2111,7 @@ def show_growth_length():
 #     fig.canvas.mpl_connect('motion_notify_event', OnMotion)
 #     fig.canvas.mpl_connect('close_event', On_close)
 
-    fig.tight_layout()
+#     fig.tight_layout()
 #     mpl.gcf().show()
     fig.show()
 
