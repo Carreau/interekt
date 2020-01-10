@@ -1999,10 +1999,11 @@ def show_growth_length():
     xc, yc = tiges_data.xc, tiges_data.yc
 
     print("Cherche les dimensions max de l'image")
-    xc_flat = xc[cur_tige, ~xc[cur_tige, :].mask].flatten()
-    yc_flat = yc[cur_tige, ~yc[cur_tige, :].mask].flatten()
-    xmin, xmax = min(xc_flat), max(xc_flat)
-    ymin, ymax = min(yc_flat), max(yc_flat)
+    xmin = min(xc[cur_tige, ~xc[cur_tige, :].mask])
+    xmax = max(xc[cur_tige, ~xc[cur_tige, :].mask])
+    ymin = min(yc[cur_tige, ~yc[cur_tige, :].mask])
+    ymax = max(yc[cur_tige, ~yc[cur_tige, :].mask])
+    print("Minima des arrays")
 
     imgxmin = int(xmin - 0.02*xmin)
     imgxmax = int(xmax + 0.02*xmax)
@@ -2010,16 +2011,12 @@ def show_growth_length():
     imgymax = int(ymax + 0.02*ymax)
     print("Dimensions trouvées")
 
-    xc -= imgxmin
-    yc -= imgymin
-
-    #print((imgxmi, imgymi, imgxma-imgxmi, imgyma-imgymi))
     fig = mpl.figure('Estimation of the growth length for organ %i'%(cur_tige),
                      figsize=(12, 10))
 
     G = mpl.GridSpec(2, 2)
 
-    axProfile = mpl.subplot(G[:2, 1])
+    axProfile = mpl.subplot(G[0, 1])
 
     nb_images = h5store.get_number_of_images(hdf5file)
     initial_image, final_image = 0, nb_images - 1
@@ -2032,62 +2029,88 @@ def show_growth_length():
 #     img_f = tmpf[imgymi:imgyma, imgxmi:imgxma]
 #     axProfile.imshow(img_f, 'gray', alpha=0.5)
 
-    axProfile.plot(xc[cur_tige, 0], yc[cur_tige, 0], 'g-', lw=2)
+    axProfile.plot(xc[cur_tige, 0] - imgxmin, yc[cur_tige, 0] - imgymin, 'g-', lw=2)
 
-    pl_profile_cur, = axProfile.plot(xc[cur_tige, image],
-                                     yc[cur_tige, image], 'm--', lw=2)
+    pl_profile_cur, = axProfile.plot(xc[cur_tige, image] - imgxmin,
+                                     yc[cur_tige, image] - imgymin, 'm--', lw=2)
     i_start = 0
-    pl_seuil_pts, = axProfile.plot(xc[cur_tige, 0, i_start],
-                                   yc[cur_tige, 0, i_start], 'ro', ms=12)
+    pl_seuil_pts, = axProfile.plot(xc[cur_tige, 0, i_start] - imgxmin,
+                                   yc[cur_tige, 0, i_start] - imgymin, 'ro', ms=12)
     axProfile.axis('equal')
     axProfile.axis('off')
 
     axAngle = mpl.subplot(G[0,0])
+    axCurvature = mpl.subplot(G[1,0], sharex=axAngle)
+    axCurvatureMap = mpl.subplot(G[1,1])
 
-    axAngle.plot(s[initial_image], angles[initial_image] - angles[initial_image, 0],
+    # Size of the averaging window
+    W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
+
+    # Création de la figure avec le nom de la tige
+    smooth_angles = zeros_like(angles) - 3000
+    smooth_s = zeros_like(angles) - 3000
+    smooth_curvatures = zeros_like(angles) - 3000
+    cutoff = 15
+    for i in range(len(angles)):
+        imax = find(angles[i].mask == False).max()
+        angles_i = angles[i, :imax-cutoff]
+        s_i = s[i, :imax-cutoff]
+        smooth_angles_i = moving_avg_cookbook(angles_i, window_len=W)
+        smooth_curvatures_i = gradient(smooth_angles_i, PAS_TRAITEMENT)
+        smooth_angles_i = rad2deg(smooth_angles_i)
+        if angle_0_360.get():
+            smooth_angles_i = convert_angle(smooth_angles_i)
+        smooth_angles[i, :len(smooth_angles_i)] = smooth_angles_i
+        smooth_s[i, :len(s_i)] = s_i
+        smooth_curvatures[i, :len(smooth_curvatures_i)] = smooth_curvatures_i
+
+    smooth_angles = ma.masked_equal(smooth_angles, -3000)
+    smooth_angles = ma.masked_invalid(smooth_angles)
+    smooth_s = ma.masked_equal(smooth_s, -3000)
+    smooth_s = ma.masked_invalid(smooth_s)
+    smooth_curvatures = ma.masked_equal(smooth_curvatures, -3000)
+    smooth_curvatures = ma.masked_invalid(smooth_curvatures)
+
+    axAngle.plot(smooth_s[initial_image],
+                 smooth_angles[initial_image] - smooth_angles[initial_image, 0],
                  'gray', label='initial')
-    pl_angles_cur, = axAngle.plot(s[image], angles[image] - angles[image, 0],
-                                 'm', label='image %i'%image)
+    pl_angles_cur, = axAngle.plot(smooth_s[image],
+                                  smooth_angles[image] - smooth_angles[image, 0],
+                                  'm', label='image %i'%image)
 #     xlims = axAngle.get_xlim()
 #     pl_seuil_angle, = axAngle.plot(xlims, [seuil]*2, 'r--')
-#     axAngle.set_xlabel('s (%s)'%unit)
+    axAngle.set_xlabel('s (%s)'%unit)
     axAngle.set_ylabel(r'Angle $A - A(s=0)$ (deg)')
+    axAngle.grid(True)
+    axAngle.legend()
+
+    axCurvature.plot(smooth_s[initial_image],
+                     smooth_curvatures[initial_image],
+                     'gray', label='initial')
+    pl_curvatures_cur, = axCurvature.plot(smooth_s[image],
+                                          smooth_curvatures[image],
+                                          'm', label='image %i'%image)
+    axCurvature.set_xlabel('s (%s)'%unit)
+    axCurvature.set_ylabel("Courbure (%s)"%inv_unit)
+    axCurvature.grid(True)
+    axCurvature.legend()
 
     # Check if the value is possible otherwise put the value to the half of s
 #     if s_start >= len(sinit[~sinit.mask]):
 #         s_start = int(len(sinit[~sinit.mask])/2)
 
 #     pl_seuil_tps, = ax2.plot([sinit[ds_start]]*2, ax2.get_ylim(), 'k--', picker=10)
-#     axAngle.legend(loc=0, prop={'size': 10})
 
-    # Computing curvatures
-
-    # Size of the averaging window
-#     W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
-# 
-#     C = zeros_like(angles) - 3000
-#     for i in range(nb_images):
-#         s_i, angles_i = s[i], angles[i]
-#         # Remove non-valid values
-#         idx_max = find(angles_i.mask == False).max()
-#         cutoff = 15  # ça c'est une rustine, et je ne comprends pas le problème profond
-#         angles_i = angles_i[:idx_max-cutoff]
-#         s_i = s_i[:idx_max-cutoff]
-#         # Smoothing
-#         smooth_angles = moving_avg_cookbook(angles_i, window_len=W)
-#         curvatures = gradient(smooth_angles, PAS_TRAITEMENT)
-#         C[i, :len(curvatures)] = curvatures
-# 
-#     C = ma.masked_equal(C, -3000)
-#     C = ma.masked_invalid(C)
-# 
-    axCurvature = mpl.subplot(G[1, 0], sharex=axAngle)
-#     nb_photos, nb_x_points = C.shape
-#     cmap = plt.get_cmap('jet')
-#     colorm = axCurvature.pcolormesh(arange(nb_photos), arange(nb_x_points), C.T,
-#                                     cmap=cmap, rasterized=True)
-#     cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
-#     cbar.ax.tick_params(labelsize=10)
+    imax = find(smooth_s[-1].mask == False).max()
+    smooth_curvatures = smooth_curvatures[:,:imax]
+    nb_photos, nb_x_points = smooth_curvatures.shape
+    print(imax, nb_x_points)
+    cmap = mpl.get_cmap('jet')
+    colorm = axCurvatureMap.pcolormesh(smooth_s[-1, :imax], arange(nb_photos),
+                                       smooth_curvatures,
+                                       cmap=cmap, rasterized=True)
+    cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
+    cbar.ax.tick_params(labelsize=10)
 #     pl_seuil_tps2, = ax3.plot([sinit[ds_start]]*2, ax3.get_ylim(), 'k--', picker=10)
 #     if cur_tps == -1:
 #         tmpy = dx.shape[0] - 1
@@ -2095,8 +2118,8 @@ def show_growth_length():
 #         tmpy = cur_tps
 
 #     pl_curv_img, = ax3.plot(ax3.get_xlim(), [tmpy]*2, 'm--', picker=10)
-    axCurvature.set_ylabel('Num Photo')
-    axCurvature.set_xlabel('s (%s)'%unit)
+    axCurvatureMap.set_ylabel('Num Photo')
+    axCurvatureMap.set_xlabel('s (%s)'%unit)
 
 #     text_infos = mpl.figtext(.5, 0.01, '', fontsize=11, ha='center', color='Red')
 
