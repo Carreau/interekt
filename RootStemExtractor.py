@@ -38,7 +38,7 @@ from matplotlib.collections import LineCollection
 from matplotlib.ticker import MultipleLocator
 from matplotlib.backend_bases import cursors
 
-from numpy import (array, linspace, arctan2, sqrt, sin, cos, pi,
+from numpy import (array, linspace, newaxis, arctan2, sqrt, sin, cos, pi,
                    timedelta64, nonzero, arange, hstack, diff, NaN, isnan,
                    rad2deg, deg2rad, mean, argmin, zeros_like, zeros,
                    ma, ones, exp, log, argsort, gradient)
@@ -1837,10 +1837,11 @@ def show_tige_options():
     tigebutton_export.pack(side=Tk.BOTTOM)
 
 
-def show_growth_length():
-    """Estimation interactive de la longueur de la zone de croissance, L_gz.
+def show_growth_zone():
+    """Interactive estimation of the growth zone.
+
+    The user can select the point on the organ from which the growth start.
     """
-    print("Start fct show_growth_length")
     global floatmenuisopen
     # Force la fermeture du menu popup dans tk
     floatmenuisopen = False
@@ -1848,15 +1849,11 @@ def show_growth_length():
     # Recup l'id de la tige dans le fichier h5
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
-    # Les données enregistrées dans L_data
-    L_data = h5store.get_postprocessing(hdf5file, 'L_data', hdf_tige_id)
-    print("Données chargées")
     # L'échelle si elle a été définie
     scale_cmpix = h5store.get_pixelscale(hdf5file)
     
     # Récuperation des données dont on a besoin
     _, _, s, _, angles, _, _, lines = load_postprocessed_data(hdf5file, hdf_tige_id)
-    print("Données dans des variables")
 
     # Scaling
     unit, inv_unit = "pix", r"pix$^{-1}$"
@@ -1865,188 +1862,56 @@ def show_growth_length():
         s *= scale_cmpix
         lines *= scale_cmpix
 
-    if L_data is not None and 'image' in L_data:
-        image = L_data['image'] # image for which the tige is plotted
+    # If photo times are given, convert photo numbers into minutes
+    if get_photo_datetime.get() and dtphoto != []:
+        # Time in minutes
+        time_unit = "min"
+        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
+        ylabel = "temps (%s)"%time_unit
     else:
-        image = cur_image
+        # Time = photo number
+        time_unit = "photo"
+        times = arange(len(s))
+        ylabel = "num photo"
 
-    seuil = (angles[0, :len(angles[0][~angles[0].mask])/2] - angles[0, 0]).mean()
-    # Find intersection with an offset
-    if L_data is not None and 's_start' in L_data:
-        s_start = L_data['s_start']
-    else:
-#         try:
-#             s_start = len(angles.mean(0)) \
-#                 - find(abs((angles.mean(0) - angles.mean(0)[0]) - seuil)[::-1] < 5.0 )[0]
-#             print("s_start = %f"%s_start)
-#         except:
-#             s_start = 0
-        s_start = 0
+    initial_image = 0
 
-    def Curve_zone(ds_start, Arad, cur_tps):
-        s = cumsum(sqrt(sdx[cur_tps]**2 + sdy[cur_tps]**2))
-
-        if scale_cmpix is not None:
-            s *= scale_cmpix
-
-        Atest = Arad[cur_tps]
-
-        Sc = s[ds_start:] - s[ds_start]
-
-        AA0 = Arad[cur_tps, ds_start:] / Arad[cur_tps, ds_start]
-        #Prise en compte des données non masquées
-        Sc = Sc[~AA0.mask]
-        signal = ma.log(AA0[:len(Sc)])
-
-        return Sc, AA0, signal
-
-    def fit_As(Sc, signal, cur_tps):
-        global Lgz
-
-        min_func = lambda p, x, y: sum(sqrt((x*p[0] - y)**2))
-        min_func_exp = lambda p, x, y: sum(sqrt((ma.exp(- x / p[0]) - y)**2))
-        #p0 = signal.std()/Sc[~signal.mask].std()
-        #print(p0)
-
-        opt_params = fmin(min_func, [1.], args=(Sc[~signal.mask], signal[~signal.mask]))
-        opt_params_exp = fmin(min_func_exp, [1.],
-                              args=(Sc[~signal.mask], ma.exp(signal[~signal.mask])))
-        #fitA = poly1d( ma.polyfit(Sc, log(AA0), 1) )
-        #print(opt_params)
-        #print(opt_params_exp)
-        #print(fitA)
-
-        Lc = - 1 / opt_params[0]
-        Lgz = Sc.max()
-        Si = sinit - sinit[0]
-        Lo = Si.max()
-        Lgz = min((Lgz, Lo))
-        if cur_tps == -1:
-            print_tps = dx.shape[0]
-        else:
-            print_tps = cur_tps
-
-        length_scale='pix'
-        if scale_cmpix != None:
-            length_scale = 'cm'
-
-        text_infos.set_text("Img: %i, unit: %s, Lgz=%0.2f, Ltot=%0.2f"%(
-                            print_tps, length_scale, Lgz, Lo))
-
-    def OnPick(evt):
-        #Connect dragable lines
-        dlines.on_press(evt)
-
-    def OnMotion(evt):
-        dlines.on_motion(evt)
-
-    def On_close(evt):
-        global L_data
-
-        #Save the data to tige_id_map.pkl
-        is_start = find(sinit >= pl_seuil_tps.get_data()[0][0])[0]
-        icur_img = int(pl_curv_img.get_data()[1][0])
-
-        #Check if it is possible
-        if icur_img >= dx.shape[0]-1:
-            icur_img = dx.shape[0]-1
-
-        L_data[cur_tige] = {'s0': is_start, 'num_img_fit': icur_img, 'Lgz': Lgz,
-                            'unit': unit}
-
-        save_tige_idmapper()
-        print(L_data[cur_tige])
-
-    def OnRelease(evt):
-
-        dlines.on_release(evt)
-
-        if dlines.changed:
-            dlines.changed = False
-            #Update final position of both lines
-            #pl_seuil_tps.set_xdata([evt.xdata]*2)
-            #pl_seuil_tps2.set_xdata([evt.xdata]*2)
-
-            cur_tps = int(pl_curv_img.get_data()[1][0])
-            if cur_tps >= dx.shape[0]:
-                cur_tps = -1
-
-            ds_start = find(sinit >= pl_seuil_tps.get_data()[0][0])[0]
-            pl_seuil_pts.set_data(tiges_data.xc[cur_tige, 0, ds_start] - imgxmi,
-                                  tiges_data.yc[cur_tige, 0, ds_start] - imgymi)
-
-            Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
-            fit_As(Sc, signal, cur_tps)
-
-            scur = cumsum(sqrt(sdx[cur_tps]**2 + sdy[cur_tps]**2))
-
-            if scale_cmpix != None:
-                scur *= scale_cmpix
-
-            if cur_tps == -1:
-                print_tps = dx.shape[0]-1
-            else:
-                print_tps = cur_tps
-
-            pl_average.set_data(scur[~A[cur_tps, :].mask],
-                                A[cur_tps, ~A[cur_tps, :].mask] - A[cur_tps, 0])
-            pl_average.set_label('Img %i'%print_tps)
-            ax2.legend(loc=0, prop={'size': 10})
-            pl_photo_cur_tige.set_data(tiges_data.xc[cur_tige, cur_tps] - imgxmi,
-                                       tiges_data.yc[cur_tige, cur_tps] - imgymi)
-            fig.canvas.draw()
-
-    xc, yc = tiges_data.xc, tiges_data.yc
-
-    print("Cherche les dimensions max de l'image")
-    xmin = min(xc[cur_tige, ~xc[cur_tige, :].mask])
-    xmax = max(xc[cur_tige, ~xc[cur_tige, :].mask])
-    ymin = min(yc[cur_tige, ~yc[cur_tige, :].mask])
-    ymax = max(yc[cur_tige, ~yc[cur_tige, :].mask])
-    print("Minima des arrays")
-
-    imgxmin = int(xmin - 0.02*xmin)
-    imgxmax = int(xmax + 0.02*xmax)
-    imgymin = int(ymin - 0.02*ymin)
-    imgymax = int(ymax + 0.02*ymax)
-    print("Dimensions trouvées")
-
-    fig = mpl.figure('Estimation of the growth length for organ %i'%(cur_tige),
-                     figsize=(12, 10))
+    # Creating the figure
+    fig_growth_length = \
+            mpl.figure('Estimation of the growth length for organ %i'%(cur_tige),
+                       figsize=(12, 10))
 
     G = mpl.GridSpec(2, 2)
 
     axProfile = mpl.subplot(G[0, 1])
 
-    nb_images = h5store.get_number_of_images(hdf5file)
-    initial_image, final_image = 0, nb_images - 1
+    xc, yc = tiges_data.xc[cur_tige], tiges_data.yc[cur_tige].copy()
+    # Removing shifts along the y-axis due to incorrect camera angles
+    yc0_ref = yc[initial_image, 0]
+    yc -= yc[:, 0, newaxis] - yc0_ref
+
+    xmin, xmax = xc.min(), xc.max()
+    ymin, ymax = yc.min(), yc.max()
+
+    imgxmin = int(xmin - 0.02*xmin)
+    imgxmax = int(xmax + 0.02*xmax)
+    imgymin = int(ymin - 0.02*ymin)
+    imgymax = int(ymax + 0.02*ymax)
 
     t_i = h5store.open_hdf5_image(hdf5file, initial_image, 0)
     img_i = t_i[imgymin:imgymax, imgxmin:imgxmax]
     axProfile.imshow(img_i, 'gray', alpha=0.7)
 
-#     t_f = h5store.open_hdf5_image(hdf5file, final_image, 0)
-#     img_f = tmpf[imgymi:imgyma, imgxmi:imgxma]
-#     axProfile.imshow(img_f, 'gray', alpha=0.5)
-
-    axProfile.plot(xc[cur_tige, 0] - imgxmin, yc[cur_tige, 0] - imgymin, 'g-', lw=2)
-
-    pl_profile_cur, = axProfile.plot(xc[cur_tige, image] - imgxmin,
-                                     yc[cur_tige, image] - imgymin, 'm--', lw=2)
-    i_start = 0
-    pl_seuil_pts, = axProfile.plot(xc[cur_tige, 0, i_start] - imgxmin,
-                                   yc[cur_tige, 0, i_start] - imgymin, 'ro', ms=12)
+    axProfile.plot(xc[0] - imgxmin, yc[0] - imgymin, 'g-', lw=2)
+    pl_profile_cur, = axProfile.plot(xc[cur_image] - imgxmin,
+                                     yc[cur_image] - imgymin, 'm--', lw=2)
     axProfile.axis('equal')
     axProfile.axis('off')
-
-    axAngle = mpl.subplot(G[0,0])
-    axCurvature = mpl.subplot(G[1,0], sharex=axAngle)
-    axCurvatureMap = mpl.subplot(G[1,1])
 
     # Size of the averaging window
     W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
 
-    # Création de la figure avec le nom de la tige
+    # Smoothing and computation of the curvatures
     smooth_angles = zeros_like(angles) - 3000
     smooth_s = zeros_like(angles) - 3000
     smooth_curvatures = zeros_like(angles) - 3000
@@ -2057,6 +1922,7 @@ def show_growth_length():
         s_i = s[i, :imax-cutoff]
         smooth_angles_i = moving_avg_cookbook(angles_i, window_len=W)
         smooth_curvatures_i = gradient(smooth_angles_i, PAS_TRAITEMENT)
+        smooth_angles_i -= smooth_angles_i[0]
         smooth_angles_i = rad2deg(smooth_angles_i)
         if angle_0_360.get():
             smooth_angles_i = convert_angle(smooth_angles_i)
@@ -2071,72 +1937,148 @@ def show_growth_length():
     smooth_curvatures = ma.masked_equal(smooth_curvatures, -3000)
     smooth_curvatures = ma.masked_invalid(smooth_curvatures)
 
+    time_min, time_max = times.min(), times.max()
+    s_max = smooth_s.max()
+    angle_min, angle_max = smooth_angles.min(), smooth_angles.max()
+    curvature_min, curvature_max = smooth_curvatures.min(), smooth_curvatures.max()
+
+    axAngle = mpl.subplot(G[0,0])
+    axCurvatureMap = mpl.subplot(G[1,:])
+
+    if time_unit == "min":
+        label = "%imin"%times[cur_image]
+    else:
+        label == "photo %i"%cur_image
+    pl_angles_cur, = axAngle.plot(smooth_s[cur_image],
+                                  smooth_angles[cur_image],
+                                  'm', label=label)
     axAngle.plot(smooth_s[initial_image],
-                 smooth_angles[initial_image] - smooth_angles[initial_image, 0],
-                 'gray', label='initial')
-    pl_angles_cur, = axAngle.plot(smooth_s[image],
-                                  smooth_angles[image] - smooth_angles[image, 0],
-                                  'm', label='image %i'%image)
-#     xlims = axAngle.get_xlim()
-#     pl_seuil_angle, = axAngle.plot(xlims, [seuil]*2, 'r--')
+                 smooth_angles[initial_image],
+                 'g', label='initial')
+    axAngle.set_xlim([-s_max/50, s_max + s_max/50])
+    axAngle.set_ylim([angle_min, angle_max])
     axAngle.set_xlabel('s (%s)'%unit)
     axAngle.set_ylabel(r'Angle $A - A(s=0)$ (deg)')
     axAngle.grid(True)
     axAngle.legend()
 
-    axCurvature.plot(smooth_s[initial_image],
-                     smooth_curvatures[initial_image],
-                     'gray', label='initial')
-    pl_curvatures_cur, = axCurvature.plot(smooth_s[image],
-                                          smooth_curvatures[image],
-                                          'm', label='image %i'%image)
-    axCurvature.set_xlabel('s (%s)'%unit)
-    axCurvature.set_ylabel("Courbure (%s)"%inv_unit)
-    axCurvature.grid(True)
-    axCurvature.legend()
-
-    # Check if the value is possible otherwise put the value to the half of s
-#     if s_start >= len(sinit[~sinit.mask]):
-#         s_start = int(len(sinit[~sinit.mask])/2)
-
-#     pl_seuil_tps, = ax2.plot([sinit[ds_start]]*2, ax2.get_ylim(), 'k--', picker=10)
-
     imax = find(smooth_s[-1].mask == False).max()
-    smooth_curvatures = smooth_curvatures[:,:imax]
-    nb_photos, nb_x_points = smooth_curvatures.shape
-    print(imax, nb_x_points)
+    curvatures_resized = smooth_curvatures[:,:imax]
     cmap = mpl.get_cmap('jet')
-    colorm = axCurvatureMap.pcolormesh(smooth_s[-1, :imax], arange(nb_photos),
-                                       smooth_curvatures,
+    colorm = axCurvatureMap.pcolormesh(smooth_s[-1, :imax], times,
+                                       curvatures_resized,
                                        cmap=cmap, rasterized=True)
     cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
-    cbar.ax.tick_params(labelsize=10)
-#     pl_seuil_tps2, = ax3.plot([sinit[ds_start]]*2, ax3.get_ylim(), 'k--', picker=10)
-#     if cur_tps == -1:
-#         tmpy = dx.shape[0] - 1
-#     else:
-#         tmpy = cur_tps
-
-#     pl_curv_img, = ax3.plot(ax3.get_xlim(), [tmpy]*2, 'm--', picker=10)
-    axCurvatureMap.set_ylabel('Num Photo')
+    cbar.ax.tick_params(labelsize=8)
+    axCurvatureMap.set_xlim([-s_max/100, s_max + s_max/100])
+    axCurvatureMap.set_ylim([-time_max/50, time_max + time_max/50])
     axCurvatureMap.set_xlabel('s (%s)'%unit)
+    axCurvatureMap.set_ylabel(ylabel)
 
-#     text_infos = mpl.figtext(.5, 0.01, '', fontsize=11, ha='center', color='Red')
+    # Les données enregistrées dans L_data
+    L_data = h5store.get_postprocessing(hdf5file, 'L_data', hdf_tige_id)
 
-    # Plot the growth zone (i.e. the one that is curved)
-#     Sc, AA0, signal = Curve_zone(ds_start, A, cur_tps)
-#     fit_As(Sc, signal, cur_tps)
-# 
-#     dlines = DraggableLines([pl_seuil_tps, pl_seuil_tps2, pl_curv_img],
-#                             linked=[pl_seuil_tps,pl_seuil_tps2])
-#     fig.canvas.mpl_connect('pick_event', OnPick)
-#     fig.canvas.mpl_connect('button_release_event', OnRelease)
-#     fig.canvas.mpl_connect('motion_notify_event', OnMotion)
-#     fig.canvas.mpl_connect('close_event', On_close)
+    # array index of the start of the growth zone
+    if L_data is not None and 'i_gz' in L_data:
+        i_gz = L_data['i_gz']
+    else:
+        i_gz = 0
 
-#     fig.tight_layout()
-#     mpl.gcf().show()
-    fig.show()
+    # Check if the value of i_gz is possible, otherwise set it at a bound
+    if i_gz < 0:
+        i_gz = 0
+    elif i_gz >= len(smooth_s[initial_image]):
+        i_gz = len(smooth_s[0]) - 1
+
+    # arc-length of the start of the growth zone, s_gz
+    s_gz = smooth_s[initial_image, i_gz]
+
+    # big red dot on the tige image at s_gz
+    pl_s_gz, = axProfile.plot(xc[initial_image, i_gz] - imgxmin,
+                              yc[initial_image, i_gz] - imgymin, 'ro', ms=10)
+
+    pl_s_angle, = axAngle.plot([s_gz]*2, axAngle.get_ylim(), 'r--', lw=3, picker=10)
+    pl_s_curvaturemap, = axCurvatureMap.plot([s_gz]*2, axCurvatureMap.get_ylim(),
+                                             'r--', lw=3, picker=10)
+    pl_t_curvaturemap, = axCurvatureMap.plot(axCurvatureMap.get_xlim(), [cur_image]*2,
+                                             'm--', lw=3, picker=10)
+
+    # fixed (non-growing) length
+    L_f = s_gz - smooth_s[initial_image, 0]
+    # growth length
+    L_gz = smooth_s[cur_image].max() - s_gz
+
+    dlines = DraggableLines([pl_s_angle, pl_s_curvaturemap, pl_t_curvaturemap],
+                            linked=[pl_s_angle, pl_s_curvaturemap])
+
+    text_infos = mpl.figtext(.5, 0.01,
+            """fixed length (Lf): %0.2f%s | growth length (Lgz): %0.2f%s"""%(
+                L_f, unit, L_gz, unit), fontsize=11, ha='center', color='Red')
+
+    def on_pick(evt):
+        dlines.on_press(evt)
+
+    def on_motion(evt):
+        dlines.on_motion(evt)
+
+    def on_release(evt):
+        dlines.on_release(evt)
+
+        if dlines.changed:
+            dlines.changed = False
+
+            time = pl_t_curvaturemap.get_data()[1][0]
+            if time > time_max:
+                time = time_max
+            image = find(times >= time)[0]
+            if time_unit == "min":
+                label = "%imin"%times[image]
+            else:
+                label == "photo %i"%image
+
+            # arc-length of the start of the growth zone
+            s_gz = pl_s_angle.get_data()[0][0]
+            if s_gz < 0:
+                s_gz = 0
+            elif s_gz > smooth_s[initial_image].max():
+                s_gz = smooth_s[initial_image].max()
+            # array index of the start of the growth zone
+            i_gz = find(smooth_s[initial_image] >= s_gz)[0]
+
+            pl_s_gz.set_data(xc[0, i_gz] - imgxmin,
+                             yc[0, i_gz] - imgymin)
+            pl_profile_cur.set_data(xc[image] - imgxmin,
+                                    yc[image] - imgymin)
+            pl_angles_cur.set_data(smooth_s[image],
+                                   smooth_angles[image])
+            pl_angles_cur.set_label(label)
+            axAngle.legend(loc=0, prop={'size':10})
+
+            # fixed (non-growing) length
+            L_f = s_gz - smooth_s[initial_image, 0]
+            # growth length
+            L_gz = smooth_s[image].max() - s_gz
+
+            L_data = {'i_gz': i_gz, 's_gz': s_gz, 'L_f': L_f, 'unit': unit}
+
+            text_infos.set_text(
+                """fixed length (Lf): %0.2f%s | growth length (Lgz): %0.2f%s"""%(
+                    L_data["L_f"], L_data["unit"], L_gz, L_data["unit"]))
+
+            fig_growth_length.canvas.draw()
+
+            # Sauvegarde du L_data dans le fichier hdf5
+            h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'L_data': L_data})
+
+    def on_close(evt):
+        mpl.close(fig_growth_length)
+
+    fig_growth_length.canvas.mpl_connect('pick_event', on_pick)
+    fig_growth_length.canvas.mpl_connect('button_release_event', on_release)
+    fig_growth_length.canvas.mpl_connect('motion_notify_event', on_motion)
+    fig_growth_length.canvas.mpl_connect('close_event', on_close)
+
+    fig_growth_length.show()
 
 
 tktigeid = None
@@ -2306,7 +2248,7 @@ def show_gamma(tige_id=None, pas=0.3):
     Le code de cette fonction reprend en partie celui de la fonction 'show_one_tige'
     initialement écrit par Hugo Chauvet.
     """
-    global cur_tige, toptige
+    global cur_tige
 
     global floatmenuisopen
     # Force la fermeture du menu popup dans tk
@@ -2455,7 +2397,7 @@ def show_gamma(tige_id=None, pas=0.3):
             load_postprocessed_data(hdf5file, hdf_tige_id)
     
     unit = "(pix)"
-    if scale_cmpix is not none:
+    if scale_cmpix is not None:
         unit = "(cm)"
         x *= scale_cmpix
         y *= scale_cmpix
@@ -2631,16 +2573,7 @@ def show_gamma(tige_id=None, pas=0.3):
             compute_gamma_tilde()
 
     def on_close(event):
-        global toptige
-        #Gestion fermeture de la figure
-        try:
-            toptige.destroy()
-            toptige = None
-        except:
-            pass
-
-
-        mpl.close('tige %s'%str(tname))   # faut-il changer ça ?
+        mpl.close(fig_gamma)   # faut-il changer ça ?
 
     #Add click event for the figure
     fig_gamma.canvas.mpl_connect('close_event', on_close)
@@ -3732,7 +3665,7 @@ if __name__ == '__main__':
     exportmenu.add_command(label=u"Séries temporelles par tiges", command=_export_meandata_for_each_tiges)
     exportmenu.add_command(label=u"Séries temporelles globales [A(t,s=tip), L(t)]", command=_export_to_csv)
     exportmenu.add_command(label=u"Séries temporelles globales + squelette", command=_export_xytemps_to_csv)
-    exportmenu.add_command(label=u"Phenotype (graviception, proprioception)", command=_export_tige_id_mapper_to_csv)
+    exportmenu.add_command(label=u"Phénotype (graviception, proprioception)", command=_export_tige_id_mapper_to_csv)
     menubar.add_cascade(label="Exporter", menu=exportmenu)
 
     #Plot menu
@@ -3772,7 +3705,7 @@ if __name__ == '__main__':
     floatmenu.add_command(label="Séries temporelles", command=show_one_tige)
     floatmenu.add_command(label="Angles et courbures", command=show_angle_and_curvature)
     floatmenu.add_command(label="Obtenir la longueur de croissance",
-                          command=show_growth_length)
+                          command=show_growth_zone)
     floatmenu.add_command(label="Obtenir gamma", command=show_gamma)
     floatmenu.add_command(label="Obtenir beta", command=show_beta)
     floatmenu.add_command(label="Obtenir B", command=show_B)
