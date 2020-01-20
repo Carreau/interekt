@@ -2356,10 +2356,10 @@ def show_gamma(tige_id=None, pas=0.3):
         gamma_data = h5store.get_postprocessing(hdf5file, 'gamma_data',
                                                  tigeid)
         if gamma_data is not None:
-            xdeb = tps[gamma_data['ideb']]
-            xfin = tps[gamma_data['ifin']]
-            xdeb_taille = tps[gamma_data['ideb_croissance']]
-            xfin_taille = tps[gamma_data['ifin_croissance']]
+            xdeb, xfin = tps[gamma_data['ideb']], tps[gamma_data['ifin']]
+            ideb_croissance = gamma_data.get('ideb_croissance', 0)
+            ifin_croissance = gamma_data.get('ifin_croissance', -1)
+            xdeb_taille, xfin_taille = tps[ideb_croissance], tps[ifin_croissance]
         else:
             # Placement automatique des bornes pour l'ajustement
             try:
