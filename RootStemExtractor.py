@@ -8,8 +8,10 @@ Petite interface graphique pour traiter les tiges ou les racines
 @author: hugo chauvet
 
 Change:
+20/01/2020: [Félix] Adding Lagrangian marks
+                    + popup window for manualy estimating the growth length using curvature heatmap
 06/09/2019: [Hugo] Fin de la première version compatible HDF5
-19/07/2019: [Felix] Ajout du calcul de gamma pour expérience sous clinostat, Hugo ajout de la fonction reset_globals_data
+19/07/2019: [Félix] Ajout du calcul de gamma pour expérience sous clinostat, Hugo ajout de la fonction reset_globals_data
 04/05/2019: [Hugo] Correct bugs on export when tige_id_mapper was defined with string names for bases. Allow float in the slide to select sensitivity.
 24/09/2018: [Hugo] Remove test dectection (ne marche pas en Thread avec matplotlib!) + Correction bug pour traiter une seule image.
 08/06/2018: [Hugo] Correct queue.qsize() bug in osX (car marche pas sur cette plateforme
@@ -82,7 +84,7 @@ from ttk import Style, Button, Frame, Progressbar, Entry, Scale
 from threading import Thread
 import Queue
 
-__version__ = '06092019'
+__version__ = '20012020'
 
 ########################## GLOBAL DATA ########################################
 tiges_data = None
