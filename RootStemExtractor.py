@@ -1837,10 +1837,10 @@ def show_tige_options():
     tigebutton_export.pack(side=Tk.BOTTOM)
 
 
-def show_growth_zone():
-    """Interactive estimation of the growth zone.
+def show_growth_length():
+    """Interactive estimation of the growth length.
 
-    The user can select the point on the organ from which the growth start.
+    The user can select the point on the organ from which the growth begins.
     """
     global floatmenuisopen
     # Force la fermeture du menu popup dans tk
@@ -1867,19 +1867,24 @@ def show_growth_zone():
         # Time in minutes
         time_unit = "min"
         times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
+        time = times[cur_image]
         ylabel = "temps (%s)"%time_unit
+        line_label = "%imin"%time
     else:
         # Time = photo number
         time_unit = "photo"
-        times = arange(len(s))
+        # Photo numbers as displayed should start at 1, not 0
+        times = arange(1, len(s)+1)
+        time = cur_image + 1
         ylabel = "num photo"
+        line_label = "photo %i"%time
 
     initial_image = 0
 
     # Creating the figure
     fig_growth_length = \
-            mpl.figure('Estimation of the growth length for organ %i'%(cur_tige),
-                       figsize=(12, 10))
+            mpl.figure("Estimation de la longueur de croissance pour l'organe %i"%(
+                       cur_tige+1), figsize=(12, 10))
 
     G = mpl.GridSpec(2, 2)
 
@@ -1945,13 +1950,9 @@ def show_growth_zone():
     axAngle = mpl.subplot(G[0,0])
     axCurvatureMap = mpl.subplot(G[1,:])
 
-    if time_unit == "min":
-        label = "%imin"%times[cur_image]
-    else:
-        label == "photo %i"%cur_image
     pl_angles_cur, = axAngle.plot(smooth_s[cur_image],
                                   smooth_angles[cur_image],
-                                  'm', label=label)
+                                  'm', label=line_label)
     axAngle.plot(smooth_s[initial_image],
                  smooth_angles[initial_image],
                  'g', label='initial')
@@ -1978,7 +1979,7 @@ def show_growth_zone():
     # Les données enregistrées dans L_data
     L_data = h5store.get_postprocessing(hdf5file, 'L_data', hdf_tige_id)
 
-    # array index of the start of the growth zone
+    # array index at the beginning of the growth zone
     if L_data is not None and 'i_gz' in L_data:
         i_gz = L_data['i_gz']
     else:
@@ -1990,7 +1991,7 @@ def show_growth_zone():
     elif i_gz >= len(smooth_s[initial_image]):
         i_gz = len(smooth_s[0]) - 1
 
-    # arc-length of the start of the growth zone, s_gz
+    # arc-length at the beginning of the growth zone, s_gz
     s_gz = smooth_s[initial_image, i_gz]
 
     # big red dot on the tige image at s_gz
@@ -2000,7 +2001,7 @@ def show_growth_zone():
     pl_s_angle, = axAngle.plot([s_gz]*2, axAngle.get_ylim(), 'r--', lw=3, picker=10)
     pl_s_curvaturemap, = axCurvatureMap.plot([s_gz]*2, axCurvatureMap.get_ylim(),
                                              'r--', lw=3, picker=10)
-    pl_t_curvaturemap, = axCurvatureMap.plot(axCurvatureMap.get_xlim(), [cur_image]*2,
+    pl_t_curvaturemap, = axCurvatureMap.plot(axCurvatureMap.get_xlim(), [time]*2,
                                              'm--', lw=3, picker=10)
 
     # fixed (non-growing) length
@@ -2028,21 +2029,24 @@ def show_growth_zone():
             dlines.changed = False
 
             time = pl_t_curvaturemap.get_data()[1][0]
-            if time > time_max:
+            if time < time_min:
+                time = time_min
+            elif time > time_max:
                 time = time_max
             image = find(times >= time)[0]
             if time_unit == "min":
                 label = "%imin"%times[image]
             else:
-                label == "photo %i"%image
+                # Photo numbers start at 1, not 0
+                label = "photo %i"%(image+1)
 
-            # arc-length of the start of the growth zone
+            # arc-length at the beginning of the growth zone
             s_gz = pl_s_angle.get_data()[0][0]
             if s_gz < 0:
                 s_gz = 0
             elif s_gz > smooth_s[initial_image].max():
                 s_gz = smooth_s[initial_image].max()
-            # array index of the start of the growth zone
+            # array index at the beginning of the growth zone
             i_gz = find(smooth_s[initial_image] >= s_gz)[0]
 
             pl_s_gz.set_data(xc[0, i_gz] - imgxmin,
@@ -3705,7 +3709,7 @@ if __name__ == '__main__':
     floatmenu.add_command(label="Séries temporelles", command=show_one_tige)
     floatmenu.add_command(label="Angles et courbures", command=show_angle_and_curvature)
     floatmenu.add_command(label="Obtenir la longueur de croissance",
-                          command=show_growth_zone)
+                          command=show_growth_length)
     floatmenu.add_command(label="Obtenir gamma", command=show_gamma)
     floatmenu.add_command(label="Obtenir beta", command=show_beta)
     floatmenu.add_command(label="Obtenir B", command=show_B)
