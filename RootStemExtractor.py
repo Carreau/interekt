@@ -1839,6 +1839,146 @@ def show_tige_options():
     tigebutton_export.pack(side=Tk.BOTTOM)
 
 
+tktigeid = None
+def show_one_tige(tige_id=None):
+    global cur_tige, toptige
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
+
+    if tige_id is not None:
+        #print(tige_id)
+        cur_tige = int(tige_id)
+
+    # On choppe l'id de la tige dans le fichier hdf5
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    # Le nom de la tige
+    tname = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+
+    # La mise à l'échelle
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+
+    # Récuperation des données dont on a besoin
+    tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_measure_zone,\
+            tige_lines = load_postprocessed_data(hdf5file, tige_hdf_id)
+
+    # Création de la figure avec le nom de la tige
+    figt = mpl.figure('tige %s'%str(tname), figsize=(10, 6))
+
+    G = mpl.GridSpec(4, 3, wspace=.7, hspace=1)
+
+    # Gestion de l'axe du temps (a-t-on des temps ou des numéros d'image)
+    dtps = arange(len(tige_taille))
+    if get_photo_datetime.get() and dtphoto != []:
+        tps = dtphoto
+        #Temps en min
+        tps = array([(t - tps[0]).total_seconds() for t in tps]) / 60.
+        xlabel = 'Temps (min)'
+    else:
+        tps = dtps
+        xlabel = 'Photo'
+
+    tax1 = figt.add_subplot(G[:,0])
+    lcollec = LineCollection(tige_lines, linewidth=(2,), color='gray')
+    lcollec.set_array(dtps)
+    tax1.add_collection(lcollec)
+    tax1.set_xlim((tige_x.min(), tige_x.max()))
+    tax1.set_ylim((tige_y.min(), tige_y.max()))
+    tax1.set_xlabel('x-x0 (pix)')
+    tax1.set_ylabel('y-y0 (pix)')
+    tax1.axis('equal')
+
+    #Affiche les zones de calcul de l'angle moyen
+    #colors = cm.jet(linspace(0,1,len(tps)))
+    xt = tige_x[0, ~tige_x[0].mask]
+    yt = tige_y[0, ~tige_y[0].mask]
+    istart = int(tige_measure_zone[0][0])
+    istop = int(tige_measure_zone[0][1])
+
+    try:
+        xlims = [xt[istart], xt[istop]]
+        ylims = [yt[istart], yt[istop]]
+        colortige, = tax1.plot(xt, yt, 'k', lw=2.5)
+        lims, = tax1.plot(xlims, ylims,'o', color='m', ms=10)
+    except Exception as e:
+        print('Erreur dans le "plot" de la forme de la tige')
+        print(e)
+        print(istart, istop)
+
+    # Creation des subplot
+    tax2 = figt.add_subplot(G[2:, 1:])
+    tax3 = figt.add_subplot(G[:2, 1:], sharex=tax2)
+
+    graduation = 60   # une graduation par 60 minutes
+    tax2.grid(True)
+    tax2.xaxis.set_major_locator(MultipleLocator(graduation))
+    tax3.grid(True)
+    tax3.xaxis.set_major_locator(MultipleLocator(graduation))
+
+    #Affiche les timeseries Angle au bout et Taille
+    if len(tps) > 1:
+        if scale_cmpix == None:
+            tax2.plot(tps, tige_taille, '+-', color=tiges_colors[cur_tige], lw=2)
+            tax2.set_ylabel('Taille (pix)')
+        else:
+            tax2.plot(tps, tige_taille*scale_cmpix, '+-',
+                      color=tiges_colors[cur_tige], lw=2 )
+            tax2.set_ylabel('Taille (cm)')
+
+        tax2.set_xlabel(xlabel)
+
+        if angle_0_360.get():
+            A = convert_angle(tige_tip_angle)
+        else:
+            A = tige_tip_angle
+
+        tax3.plot(tps, A, '+-',  color=tiges_colors[cur_tige], lw=2 )
+        tax3.set_ylabel('Tip angle (deg)')
+        tax3.set_xlabel(xlabel)
+
+    else:
+        #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
+        tsmoothx, tsmoothy, tangle, ts, tW \
+                = traite_tige2(tiges_data.xc[cur_tige, 0], tiges_data.yc[cur_tige, 0],
+                               tiges_data.diam[cur_tige, 0] /2., pas=PAS_TRAITEMENT)
+        #Recentre tout entre 0 et 2pi (le 0 est verticale et rotation anti-horraire)
+        tangle = rad2deg(tangle)
+        if angle_0_360.get():
+            tangle = convert_angle(tangle)
+
+        if scale_cmpix is None:
+            tax2.plot(ts, tangle, color=tiges_colors[cur_tige], lw=2)
+            tax3.plot(ts[:-5], diff(tangle[:-4]) / diff(ts[:-4]),
+                      color=tiges_colors[cur_tige], lw=2)
+            tax3.set_xlabel('Abscisse curviligne, s (pix)')
+            tax3.set_ylabel('Courbure (deg/pix)')
+        else:
+            tax2.plot(ts*scale_cmpix, tangle, color=tiges_colors[cur_tige], lw=2)
+            tax3.plot(ts[:-5]*scale_cmpix, diff(tangle[:-4])/diff(ts[:-4]*scale_cmpix),
+                      color=tiges_colors[cur_tige], lw=2)
+            tax3.set_xlabel('Abscice curviligne, s (cm)')
+            tax3.set_ylabel('Courbure (deg/cm)')
+
+        tax2.set_ylabel('Angle (deg)')
+
+    def on_close(event):
+        global toptige
+        # Gestion fermeture de la figure
+        try:
+            toptige.destroy()
+            toptige = None
+        except:
+            pass
+
+        mpl.close('tige %s'%str(tname))
+
+    #Add click event for the figure
+    figt.canvas.mpl_connect('close_event', on_close)
+
+    #Show the figure
+    figt.show()
+
+
 def show_growth_length():
     """Interactive estimation of the growth length.
 
@@ -1853,16 +1993,15 @@ def show_growth_length():
 
     # L'échelle si elle a été définie
     scale_cmpix = h5store.get_pixelscale(hdf5file)
-    
+
     # Récuperation des données dont on a besoin
-    _, _, s, _, angles, _, _, lines = load_postprocessed_data(hdf5file, hdf_tige_id)
+    _, _, s, _, angles, _, _, _ = load_postprocessed_data(hdf5file, hdf_tige_id)
 
     # Scaling
     unit, inv_unit = "pix", r"pix$^{-1}$"
     if scale_cmpix is not None:
         unit, inv_unit = "cm", r"cm$^{-1}$"
         s *= scale_cmpix
-        lines *= scale_cmpix
 
     # If photo times are given, convert photo numbers into minutes
     if get_photo_datetime.get() and dtphoto != []:
@@ -1890,7 +2029,7 @@ def show_growth_length():
 
     G = mpl.GridSpec(2, 2)
 
-    axProfile = mpl.subplot(G[0, 1])
+    axProfile = fig_growth_length.add_subplot(G[0, 1])
 
     xc, yc = tiges_data.xc[cur_tige], tiges_data.yc[cur_tige].copy()
     # Removing shifts along the y-axis due to incorrect camera angles
@@ -1949,8 +2088,8 @@ def show_growth_length():
     angle_min, angle_max = smooth_angles.min(), smooth_angles.max()
     curvature_min, curvature_max = smooth_curvatures.min(), smooth_curvatures.max()
 
-    axAngle = mpl.subplot(G[0,0])
-    axCurvatureMap = mpl.subplot(G[1,:])
+    axAngle = fig_growth_length.add_subplot(G[0,0])
+    axCurvatureMap = fig_growth_length.add_subplot(G[1,:])
 
     pl_angles_cur, = axAngle.plot(smooth_s[cur_image],
                                   smooth_angles[cur_image],
@@ -2087,144 +2226,86 @@ def show_growth_length():
     fig_growth_length.show()
 
 
-tktigeid = None
-def show_one_tige(tige_id=None):
-    global cur_tige, toptige
+def show_growth_rate():
+    """Interactive estimation of the growth rate.
+    """
     global floatmenuisopen
     # Force la fermeture du menu popup dans tk
     floatmenuisopen = False
 
-    if tige_id is not None:
-        #print(tige_id)
-        cur_tige = int(tige_id)
+    # Recup l'id de la tige dans le fichier h5
+    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
-    # On choppe l'id de la tige dans le fichier hdf5
-    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
-    # Le nom de la tige
-    tname = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-
-    # La mise à l'échelle
+    # L'échelle si elle a été définie
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Récuperation des données dont on a besoin
-    tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_measure_zone,\
-            tige_lines = load_postprocessed_data(hdf5file, tige_hdf_id)
+    x, y, s, lengths, angles, _, _, lines = load_postprocessed_data(hdf5file, hdf_tige_id)
 
-    # Création de la figure avec le nom de la tige
-    figt = mpl.figure('tige %s'%str(tname), figsize=(10, 6))
+    # Scaling
+    unit, inv_unit = "pix", r"pix$^{-1}$"
+    if scale_cmpix is not None:
+        unit, inv_unit = "cm", r"cm$^{-1}$"
+        x *= scale_cmpix
+        y *= scale_cmpix
+        s *= scale_cmpix
+        lengths *= scale_cmpix
+        lines *= scale_cmpix
 
-    G = mpl.GridSpec(4, 3, wspace=.7, hspace=1)
-
-    # Gestion de l'axe du temps (a-t-on des temps ou des numéros d'image)
-    dtps = arange(len(tige_taille))
+    # If photo times are given, convert photo numbers into minutes
     if get_photo_datetime.get() and dtphoto != []:
-        tps = dtphoto
-        #Temps en min
-        tps = array([(t - tps[0]).total_seconds() for t in tps]) / 60.
-        xlabel = 'Temps (min)'
+        # Time in minutes
+        time_unit = "min"
+        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
+        xlabel = "temps (%s)"%time_unit
+        graduation = 60   # une graduation par 60 minutes
     else:
-        tps = dtps
-        xlabel = 'N photos'
+        # Time = photo number
+        time_unit = "photo"
+        # Photo numbers as displayed should start at 1, not 0
+        times = arange(1, len(s)+1)
+        xlabel = "photo"
+        graduation = 10   # une graduation par 60 minutes si photo chaque 6 minutes
 
-    tax1 = figt.add_subplot(G[:,0])
-    lcollec = LineCollection(tige_lines, linewidth=(2,), color='gray')
-    lcollec.set_array(dtps)
-    tax1.add_collection(lcollec)
-    tax1.set_xlim((tige_x.min(), tige_x.max()))
-    tax1.set_ylim((tige_y.min(), tige_y.max()))
-    tax1.set_xlabel('x-x0 (pix)')
-    tax1.set_ylabel('y-y0 (pix)')
-    tax1.axis('equal')
+    # Creating the figure
+    fig_growth_rate = \
+            mpl.figure("Estimation du taux de croissance pour l'organe %i"%(
+                       cur_tige+1), figsize=(12, 10))
 
-    #Affiche les zones de calcul de l'angle moyen
-    #colors = cm.jet(linspace(0,1,len(tps)))
-    xt = tige_x[0, ~tige_x[0].mask]
-    yt = tige_y[0, ~tige_y[0].mask]
-    istart = int(tige_measure_zone[0][0])
-    istop = int(tige_measure_zone[0][1])
+    G = mpl.GridSpec(3, 3, wspace=.7, hspace=1)
 
-    try:    
-        xlims = [xt[istart], xt[istop]]
-        ylims = [yt[istart], yt[istop]]
-        colortige, = tax1.plot(xt, yt, 'k', lw=2.5)
-        lims, = tax1.plot(xlims, ylims,'o', color='m', ms=10)
-    except Exception as e:
-        print('Erreur dans le "plot" de la forme de la tige')
-        print(e)
-        print(istart, istop)
+    axProfile = fig_growth_rate.add_subplot(G[:, 0])
+    lcollec = LineCollection(lines, linewidth=(2,), color='gray')
+    lcollec.set_array(times)
+    axProfile.add_collection(lcollec)
+    axProfile.set_xlim((x.min(), x.max()))
+    axProfile.set_ylim((y.min(), y.max()))
+    axProfile.set_xlabel("x - x0 (%s)"%unit)
+    axProfile.set_ylabel("y - y0 (%s)"%unit)
+    axProfile.axis('equal')
 
-    # Creation des subplot
-    tax2 = figt.add_subplot(G[2:, 1:])
-    tax3 = figt.add_subplot(G[:2, 1:], sharex=tax2)
+    axSelect = fig_growth_rate.add_subplot(G[0, 1:])
+    axSelect.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
+    axSelect.set_xlabel(xlabel)
+    axSelect.set_ylabel("taille (%s)"%unit)
+    axSelect.grid(True)
+    axSelect.xaxis.set_major_locator(MultipleLocator(graduation))
 
-    graduation = 60   # une graduation par 60 minutes
-    tax2.grid(True)
-    tax2.xaxis.set_major_locator(MultipleLocator(graduation))
-    tax3.grid(True)
-    tax3.xaxis.set_major_locator(MultipleLocator(graduation))
+    axFit = fig_growth_rate.add_subplot(G[1, 1:])
+    axFit.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
+    axFit.set_xlabel(xlabel)
+    axFit.set_ylabel("taille (%s)"%unit)
+    axFit.grid(True)
+    axFit.xaxis.set_major_locator(MultipleLocator(graduation))
 
-    #Affiche les timeseries Angle au bout et Taille
-    if len(tps) > 1:
-        if scale_cmpix == None:
-            tax2.plot(tps, tige_taille, '+-', color=tiges_colors[cur_tige], lw=2)
-            tax2.set_ylabel('Taille (pix)')
-        else:
-            tax2.plot(tps, tige_taille*scale_cmpix, '+-',
-                      color=tiges_colors[cur_tige], lw=2 )
-            tax2.set_ylabel('Taille (cm)')
+    axResiduals = fig_growth_rate.add_subplot(G[2, 1:])
+    axResiduals.set_xlabel(xlabel)
+    axResiduals.set_ylabel("residus")
+    axResiduals.grid(True)
+    axResiduals.xaxis.set_major_locator(MultipleLocator(graduation))
 
-        tax2.set_xlabel(xlabel)
 
-        if angle_0_360.get():
-            A = convert_angle(tige_tip_angle)
-        else:
-            A = tige_tip_angle
-
-        tax3.plot(tps, A, '+-',  color=tiges_colors[cur_tige], lw=2 )
-        tax3.set_ylabel('Tip angle (deg)')
-        tax3.set_xlabel(xlabel)
- 
-    else:
-        #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
-        tsmoothx, tsmoothy, tangle, ts, tW \
-                = traite_tige2(tiges_data.xc[cur_tige, 0], tiges_data.yc[cur_tige, 0],
-                               tiges_data.diam[cur_tige, 0] /2., pas=PAS_TRAITEMENT)
-        #Recentre tout entre 0 et 2pi (le 0 est verticale et rotation anti-horraire)
-        tangle = rad2deg(tangle)
-        if angle_0_360.get():
-            tangle = convert_angle(tangle)
-
-        if scale_cmpix is None:
-            tax2.plot(ts, tangle, color=tiges_colors[cur_tige], lw=2)
-            tax3.plot(ts[:-5], diff(tangle[:-4]) / diff(ts[:-4]),
-                      color=tiges_colors[cur_tige], lw=2)
-            tax3.set_xlabel('Abscisse curviligne, s (pix)')
-            tax3.set_ylabel('Courbure (deg/pix)')
-        else:
-            tax2.plot(ts*scale_cmpix, tangle, color=tiges_colors[cur_tige], lw=2)
-            tax3.plot(ts[:-5]*scale_cmpix, diff(tangle[:-4])/diff(ts[:-4]*scale_cmpix),
-                      color=tiges_colors[cur_tige], lw=2)
-            tax3.set_xlabel('Abscice curviligne, s (cm)')
-            tax3.set_ylabel('Courbure (deg/cm)')
-
-        tax2.set_ylabel('Angle (deg)')
-
-    def on_close(event):
-        global toptige
-        # Gestion fermeture de la figure
-        try:
-            toptige.destroy()
-            toptige = None
-        except:
-            pass
-        
-        mpl.close('tige %s'%str(tname))
-
-    #Add click event for the figure
-    figt.canvas.mpl_connect('close_event', on_close)
-
-    #Show the figure
-    figt.show()
+    fig_growth_rate.show()
 
 
 def show_gamma(tige_id=None, pas=0.3):
@@ -3712,6 +3793,7 @@ if __name__ == '__main__':
     floatmenu.add_command(label="Angles et courbures", command=show_angle_and_curvature)
     floatmenu.add_command(label="Obtenir la longueur de croissance",
                           command=show_growth_length)
+    floatmenu.add_command(label="Obtenir le taux de croissance", command=show_growth_rate)
     floatmenu.add_command(label="Obtenir gamma", command=show_gamma)
     floatmenu.add_command(label="Obtenir beta", command=show_beta)
     floatmenu.add_command(label="Obtenir B", command=show_B)
