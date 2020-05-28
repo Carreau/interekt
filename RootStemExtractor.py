@@ -274,7 +274,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
             # charger Leur nom de variable est le même que la clef du
             # dico, on utilise la fonction eval pour créer la variable
             # Expl: scale_cmpix = datapkl['scale_cmpix']
-            for dname in ('scale_cmpix', 'L_data', 'G_data', 'B_data', 'Beta_data',
+            for dname in ('scale_cmpix', 'L_data', 'growth_data', 'B_data', 'beta_data',
                           'gamma_data', 'End_point_data', 'Tiges_seuil_offset'):
                 
                 if dname in datapkl:
@@ -327,7 +327,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
 
         # On boucle sur les autres données du post-processing leur nom
         # est le même que le nom de la variable
-        for dname in ('L_data', 'G_data', 'B_data', 'Beta_data',
+        for dname in ('L_data', 'growth_data', 'B_data', 'beta_data',
                       'gamma_data', 'End_point_data', 'Tiges_seuil_offset'):
             try:
                 postprocess_data[dname] = eval('%s[%i]' % (dname, id_tige))
@@ -3361,9 +3361,9 @@ def save_tige_idmapper():
         pkl.dump({'tige_id_mapper':tige_id_mapper,
                   'scale_cmpix':scale_cmpix,
                   'L_data': L_data,
-                  'G_data': G_data,
+                  'growth_data': growth_data,
                   'B_data': B_data,
-                  'Beta_data': Beta_data,
+                  'beta_data': beta_data,
                   'gamma_data': gamma_data,
                   'Tiges_seuil_offset': Tiges_seuil_offset}, f)
 
