@@ -972,6 +972,9 @@ def find_mark_tige_intersection(mark):
     In case of intersection, the mark dictionary is completed with the intersected tige
     and the arc length of the closest tige point toward the base,
     """
+    if tiges_data is None:  # no tige present
+        return False
+
     image = mark['image']
     A, B = mark["start"], mark["end"]
     mark_center = (A + B) / 2
@@ -1008,6 +1011,10 @@ def find_mark_tige_intersection(mark):
                 smoothed_x, smoothed_y, s, _, angles, _, _, _ = \
                         load_postprocessed_data(hdf5file, hdfid)
                 s, angles = s[image], angles[image]
+                # Remove non-valid values
+                imax = find(s.mask == False).max() + 1
+                s = s[:imax]
+                angles = angles[:imax]
                 # mark-tige intersection coordinates
                 intersection_point = array([smoothed_x[image, i], smoothed_y[image, i]])
                 base_point = array([smoothed_x[image, 0], smoothed_y[image, 0]])
@@ -1022,15 +1029,17 @@ def find_mark_tige_intersection(mark):
                 mark["intersection_point"] = intersection_point
                 mark["intersection_point_from_base"] = intersection_point_from_base
                 W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
-                curvature = get_tige_curvature(angles, W, cutoff=15, pas=PAS_TRAITEMENT,
-                                               scale_cmpix=scale_cmpix)
+                curvatures = get_tige_curvature(angles, s,
+                                                smoothing=True, window_width=W)[0]
+                mark["curvature"] = curvatures[i]
                 averaging_points = int(round(averaging_zone / PAS_TRAITEMENT))
-                if i + averaging_points <= len(curvature):
-                    mean_curvature = mean(curvature[i:i+averaging_points])
-                    mark["curvature"] = curvature[i]
+                if i + averaging_points <= len(curvatures):
+                    mean_curvature = mean(curvatures[i:i+averaging_points])
                     mark["mean_curvature"] = mean_curvature
-                print("Mark {} intersects tige {} between {} and {}, at arc length {}, curvature {} and mean curvature {}.".format(
-                    mark["name"], tiges_names[tige], C, D, mark.get("s"), mark.get("curvature"), mark.get("mean_curvature")))
+                print("""Mark {} intersects tige {} between {} and {}, at """
+                      """arc length {}, curvature {} and mean curvature {}.""".format(
+                          mark["name"], tiges_names[tige], C, D, mark.get("s"),
+                          mark.get("curvature"), mark.get("mean_curvature")))
                 return True
 
     return False
@@ -1085,14 +1094,14 @@ def plot_marks(force_redraw=False, ratio=1):
         # Mean curvature in a zone after the mark
         mean_curvature = mark.get("mean_curvature")
 
-        unit, inv_unit = "pix", r"pix$^{-1}$"
+        length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
         if scale_cmpix is not None:
-            unit, inv_unit = "cm", r"cm$^{-1}$"
+            length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
 
-        text += "\n{:.2f}{}".format(s, unit)
-#         text += "\n{:.2e}{}".format(curvature, inv_unit)
+        text += "\n{:.2f}{}".format(s, length_unit)
+#         text += "\n{:.2e}{}".format(curvature, inv_length_unit)
         if mean_curvature is not None:
-            text += "\n{:.2e}{}".format(mean_curvature, inv_unit)
+            text += "\n{:.2e}{}".format(mean_curvature, inv_length_unit)
 
         if mark_text[i] is None:
             mark_text[i] = ax.text(start[0] * ratio, start[1] * ratio, text, color=color)
