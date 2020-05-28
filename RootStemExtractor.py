@@ -70,7 +70,7 @@ from new_libgravimacro import (save_results, load_results,
 
 import rootstem_hdf5_store as h5store
 
-from Extrawidgets import DraggableLines
+from Extrawidgets import DraggableLines, DraggablePoints
 
 import sys, os
 if sys.version_info[0] < 3:

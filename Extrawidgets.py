@@ -2,32 +2,56 @@
 """
 Created on Tue Jun  7 17:29:12 2016
 
-@author: hugo
+@author: Hugo Chauvet
+Modified by Félix Hartmann.
 
+Some Classes implementing drawable things to use in RootStemExtractor:
+ - DraggableLines
+ - DraggablePoints
 
-Some Class to use in RootStemExtractor
+See the SciPy cookbook on Matplotlib animations:
+# http://www.scipy.org/Cookbook/Matplotlib/Animations
 
-
-LineDrag
 """
 
-# draggable rectangle with the animation blit techniques; see
-# http://www.scipy.org/Cookbook/Matplotlib/Animations
 import matplotlib.pyplot as plt
+import matplotlib.pylab as mpl
 
 class DraggableLines:
+    """
+    Implement draggable line segments, horizontal or vertical.
+
+    A subset of the lines can be linked, i.e. they move together.
+
+    Example
+    -------
+        fig = plt.figure()
+        ax1 = fig.add_subplot(211)
+        l1, = ax1.plot([0,0], [0,1], picker=5)
+        l2, = ax1.plot([1,1], [0,1], picker=5)
+        ax2 = fig.add_subplot(212)
+        l3, = ax2.plot([0,0], [0,1], picker=5)
+        ax1.set_xlim(-0.1, 1.1)
+        ax2.set_xlim(-0.1, 1.1)
+        test = DraggableLines([l1, l2, l3], linked=[l1, l3])
+        test.connect()
+
+    """
     lock = None  # only one can be animated at a time
-    
-    def __init__(self, lines, linked=[]):
-        self.lines = lines
-        self.line = lines[0] #Un objet ligne line, = plt.plot([],[])
+
+    def __init__(self, lines, linked=None):
+        self.lines = lines  # Line2D objects: line, = plt.plot([],[])
+        self.line = lines[0]
         self.press = None
         self.background = None
         self.changed = False
-        self.linked = linked
-        
+	if linked is not None:
+	    self.linked = linked  # self.linked is a subset of self.lines
+	else:
+            self.linked = []
+
     def connect(self):
-        'connect to all the events we need'
+        """Connect to all the events we need."""
         self.cidpress = self.line.figure.canvas.mpl_connect(
             'pick_event', self.on_press)
         self.cidrelease = self.line.figure.canvas.mpl_connect(
@@ -36,11 +60,10 @@ class DraggableLines:
             'motion_notify_event', self.on_motion)
 
     def on_press(self, event):
-        #print('cool')
-        'on button press we will see if the mouse is over us and store some data'
+        """On button press we will see if the mouse is over us and store some data."""
         if DraggableLines.lock is not None: return
         if event.artist not in self.lines: return
-            
+
         self.line = event.artist
         self.changed = False
         DraggableLines.lock = self
@@ -50,7 +73,6 @@ class DraggableLines:
         axes = self.line.axes
         self.line.set_animated(True)
 
-                    
         canvas.draw()
         self.background = canvas.copy_from_bbox(axes.bbox)
 
@@ -61,9 +83,11 @@ class DraggableLines:
         canvas.blit(axes.bbox)
 
     def on_motion(self, event):
-        'on motion we will move the rect if the mouse is over us'
-        if DraggableLines.lock is not self: return
-        if event.inaxes != self.line.axes: return
+        """On motion we will move the line if the mouse is over us."""
+        if DraggableLines.lock is not self:
+            return
+        if event.inaxes != self.line.axes:
+            return
 
         self.changed = True
         data = self.line.get_data()
@@ -71,7 +95,7 @@ class DraggableLines:
             self.line.set_ydata([event.ydata]*2)
         else:
             self.line.set_xdata([event.xdata]*2)
-                        
+
         canvas = self.line.figure.canvas
         axes = self.line.axes
         # restore the background region
@@ -84,7 +108,7 @@ class DraggableLines:
         canvas.blit(axes.bbox)
 
     def on_release(self, event):
-        'on release we reset the press data'
+        """On release we reset the press data."""
         if DraggableLines.lock is not self:
             return
 
@@ -93,39 +117,190 @@ class DraggableLines:
 
         # turn off the rect animation property and reset the background
         self.line.set_animated(False)
-        
+
         data = self.line.get_data()
-        if self.linked != [] and self.line in self.linked:
-            print('linked')
+        if self.linked and self.line in self.linked:
             for l in self.linked:
                 if data[1][0] == data[1][1]:
                     l.set_ydata([data[1][1]]*2)
                 else:
                     l.set_xdata([data[0][0]]*2)
-                    
-                    
+
         self.background = None
 
         # redraw the full figure
         self.line.figure.canvas.draw()
 
     def disconnect(self):
-        'disconnect all the stored connection ids'
+        """Disconnect all the stored connection ids."""
         self.line.figure.canvas.mpl_disconnect(self.cidpress)
         self.line.figure.canvas.mpl_disconnect(self.cidrelease)
         self.line.figure.canvas.mpl_disconnect(self.cidmotion)
 
+
+class DraggablePoints:
+    """
+    Implement draggable points, optionally linked by line segments.
+
+    Example
+    -------
+        fig = plt.figure()
+        ax = fig.add_subplot(111)
+        P1, = ax.plot(0, 0, 'ro', ms=12, picker=5)
+        P2, = ax.plot(1, 1, 'ro', ms=12, picker=5)
+        P3, = ax.plot(0, 1, 'ro', ms=12, picker=5)
+        plt.xlim(-1, 2)
+        plt.ylim(-1, 2)
+        test = DraggablePoints([P1, P2, P3], linked=True, closed=True)
+        test.connect()
+
+    """
+    lock = None  # only one can be animated at a time
+
+    def __init__(self, points, linked=False, closed=False):
+        self.points = points   # each 'point' is a 2DLine object with a single data point
+        self.point = points[-1]
+        self.background = None
+        self.changed = False
+        self.linked = linked
+        self.closed = closed
+        self.lines = []
+        self.draw_lines()
+
+    def draw_lines(self):
+        """If the points are linked, create the lines between them."""
+        # Reinitialize if needed
+        while self.lines:
+            self.lines.pop(0).remove()
+        # Create the line
+        if self.linked and len(self.points) >= 2:
+            self.couples = zip(self.points, self.points[1:])
+            if self.closed:
+                self.couples.append([self.points[-1], self.points[0]])
+            for P1, P2 in self.couples:
+                line = mpl.Line2D([P1.get_data()[0], P2.get_data()[0]],
+                                  [P1.get_data()[1], P2.get_data()[1]], color='k')
+                self.lines.append(line)
+                self.point.axes.add_line(line)
+
+    def on_press(self, event):
+        """On button press we will see if the mouse is over us and store some data."""
+        if DraggablePoints.lock is not None:
+            return
+        for point in self.points:
+            if event.artist is point:
+                self.point = point
+                break
+        else:
+            return
+
+        self.changed = False
+        DraggablePoints.lock = self
+
+        # draw everything but the selected rectangle and store the pixel buffer
+        canvas = self.point.figure.canvas
+        axes = self.point.axes
+        self.point.set_animated(True)
+        for line in self.lines:
+            line.set_animated(True)
+        canvas.draw()
+        self.background = canvas.copy_from_bbox(axes.bbox)
+
+        # now redraw just the rectangle
+        axes.draw_artist(self.point)
+        for line in self.lines:
+            axes.draw_artist(line)
+
+        # and blit just the redrawn area
+        canvas.blit(axes.bbox)
+
+    def on_motion(self, event):
+        """On motion we will move the rect if the mouse is over us."""
+        if DraggablePoints.lock is not self:
+            return
+        if event.inaxes != self.point.axes:
+            return
+
+        self.changed = True
+        self.point.set_data([event.xdata, event.ydata])
+        if self.lines:
+            for i, (P1, P2) in enumerate(self.couples):
+                self.lines[i].set_data([P1.get_data()[0], P2.get_data()[0]],
+                                       [P1.get_data()[1], P2.get_data()[1]])
+
+        canvas = self.point.figure.canvas
+        axes = self.point.axes
+        # restore the background region
+        canvas.restore_region(self.background)
+
+        # redraw just the current rectangle
+        axes.draw_artist(self.point)
+        for line in self.lines:
+            axes.draw_artist(line)
+
+        # blit just the redrawn area
+        canvas.blit(axes.bbox)
+
+    def on_release(self, event):
+        """On release we reset the press data."""
+        if DraggablePoints.lock is not self:
+            return
+
+        DraggablePoints.lock = None
+
+        # turn off the rect animation property and reset the background
+        self.point.set_animated(False)
+        for line in self.lines:
+            line.set_animated(False)
+        self.background = None
+
+        # redraw the full figure
+        self.point.figure.canvas.draw()
+
+    def reinit(self, points):
+        while self.points:
+            self.points.pop(0).remove()
+        while self.lines:
+            self.lines.pop(0).remove()
+        self.points = points
+        self.point = points[-1]
+        self.draw_lines()
+
+    def connect(self):
+        """Connect to all the events we need."""
+        self.cidpress = self.point.figure.canvas.mpl_connect(
+            'pick_event', self.on_press)
+        self.cidmotion = self.point.figure.canvas.mpl_connect(
+            'motion_notify_event', self.on_motion)
+        self.cidrelease = self.point.figure.canvas.mpl_connect(
+            'button_release_event', self.on_release)
+
+    def disconnect(self):
+        """Disconnect all the stored connection ids."""
+        self.point.figure.canvas.mpl_disconnect(self.cidpress)
+        self.point.figure.canvas.mpl_disconnect(self.cidrelease)
+        self.point.figure.canvas.mpl_disconnect(self.cidmotion)
+
 if __name__ == '__main__':
+#    fig = plt.figure()
+#    ax1 = fig.add_subplot(211)
+#    l1, = ax1.plot([0,0], [0,1], picker=5)
+#    l2, = ax1.plot([1,1], [0,1], picker=5)
+#    ax2 = fig.add_subplot(212)
+#    l3, = ax2.plot([0,0], [0,1], picker=5)
+#    ax1.set_xlim(-0.1, 1.1)
+#    ax2.set_xlim(-0.1, 1.1)
+#    test = DraggableLines([l1, l2, l3], linked=[l1, l3])
+#    test.connect()
+
     fig = plt.figure()
-    ax = fig.add_subplot(211)
-    l, = ax.plot([1,1],[0,1], picker=5)
-    ax2 = fig.add_subplot(212)
-    l2, = ax2.plot([0,1],[1,1], picker=5)
-    l3, = ax2.plot([0,1],[0,1])
-    plt.xlim(0,2)
-    plt.ylim(0,2)
-    test = DraggableLines([l,l2])
+    ax = fig.add_subplot(111)
+    P1, = ax.plot(0, 0, 'ro', ms=12, picker=5)
+    P2, = ax.plot(1, 1, 'ro', ms=12, picker=5)
+    P3, = ax.plot(0, 1, 'ro', ms=12, picker=5)
+    plt.xlim(-1, 2)
+    plt.ylim(-1, 2)
+    test = DraggablePoints([P1, P2, P3], linked=True, closed=True)
     test.connect()
-    
-    
+
     plt.show()
