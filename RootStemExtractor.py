@@ -2240,12 +2240,12 @@ def show_growth_rate():
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Récuperation des données dont on a besoin
-    x, y, s, lengths, angles, _, _, lines = load_postprocessed_data(hdf5file, hdf_tige_id)
+    x, y, s, lengths, _, _, _, lines = load_postprocessed_data(hdf5file, hdf_tige_id)
 
     # Scaling
-    unit, inv_unit = "pix", r"pix$^{-1}$"
+    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
     if scale_cmpix is not None:
-        unit, inv_unit = "cm", r"cm$^{-1}$"
+        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
         x *= scale_cmpix
         y *= scale_cmpix
         s *= scale_cmpix
@@ -2256,81 +2256,213 @@ def show_growth_rate():
     if get_photo_datetime.get() and dtphoto != []:
         # Time in minutes
         time_unit = "min"
+        RER_unit = "h-1"
+        RER_unit_tex = r"h$^{-1}$"
         times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
         xlabel = "temps (%s)"%time_unit
         graduation = 60   # une graduation par 60 minutes
     else:
         # Time = photo number
         time_unit = "photo"
+        RER_unit = "photo-1"
+        RER_unit_tex = r"photo$^{-1}$"
         # Photo numbers as displayed should start at 1, not 0
         times = arange(1, len(s)+1)
         xlabel = "photo"
         graduation = 10   # une graduation par 60 minutes si photo chaque 6 minutes
+    dLdt_unit = "%s.%s"%(length_unit, RER_unit)
+    dLdt_unit_tex = "%s.%s"%(length_unit, RER_unit_tex)
+
+    t_min, t_max = times.min(), times.max()
 
     # Creating the figure
     fig_growth_rate = \
             mpl.figure("Estimation du taux de croissance pour l'organe %i"%(
                        cur_tige+1), figsize=(12, 10))
 
-    G = mpl.GridSpec(3, 3, wspace=.7, hspace=1)
+#     grid = mpl.GridSpec(3, 3, wspace=.4, hspace=.4)
+    grid = mpl.GridSpec(3, 3)
 
-    axProfile = fig_growth_rate.add_subplot(G[:, 0])
+    axProfiles = fig_growth_rate.add_subplot(grid[:, 0])
     lcollec = LineCollection(lines, linewidth=(2,), color='gray')
     lcollec.set_array(times)
-    axProfile.add_collection(lcollec)
-    axProfile.set_xlim((x.min(), x.max()))
-    axProfile.set_ylim((y.min(), y.max()))
-    axProfile.set_xlabel("x - x0 (%s)"%unit)
-    axProfile.set_ylabel("y - y0 (%s)"%unit)
-    axProfile.axis('equal')
+    axProfiles.add_collection(lcollec)
+    xmin, xmax, ymin, ymax = x.min(), x.max(), y.min(), y.max()
+    axProfiles.set_xlim((xmin, xmax))
+    axProfiles.set_ylim((ymin, ymax))
+    axProfiles.set_xlabel("x - x0 (%s)"%length_unit)
+    axProfiles.set_ylabel("y - y0 (%s)"%length_unit)
+    axProfiles.axis('equal')
+    text_growth = axProfiles.text(xmin + (xmax - xmin) / 20, ymax, '')
 
-    axSelect = fig_growth_rate.add_subplot(G[0, 1:])
+    axSelect = fig_growth_rate.add_subplot(grid[0, 1:])
     axSelect.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
     axSelect.set_xlabel(xlabel)
-    axSelect.set_ylabel("taille (%s)"%unit)
+    axSelect.set_ylabel("taille (%s)"%length_unit)
     axSelect.grid(True)
     axSelect.xaxis.set_major_locator(MultipleLocator(graduation))
 
-    axFit = fig_growth_rate.add_subplot(G[1, 1:])
+    axFit = fig_growth_rate.add_subplot(grid[1, 1:])
     axFit.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
     axFit.set_xlabel(xlabel)
-    axFit.set_ylabel("taille (%s)"%unit)
+    axFit.set_ylabel("taille (%s)"%length_unit)
     axFit.grid(True)
     axFit.xaxis.set_major_locator(MultipleLocator(graduation))
 
-    axResiduals = fig_growth_rate.add_subplot(G[2, 1:])
+    axResiduals = fig_growth_rate.add_subplot(grid[2, 1:])
+    axResiduals.set_xlim((t_min, t_max))
     axResiduals.set_xlabel(xlabel)
-    axResiduals.set_ylabel("residus")
+    axResiduals.set_ylabel(u"résidus")
     axResiduals.grid(True)
     axResiduals.xaxis.set_major_locator(MultipleLocator(graduation))
+    axResiduals.plot([times[0], times[-1]], [0, 0], 'k-', lw=2)
+    residuals_plot, = axResiduals.plot([], [], 'k+')
 
+    def compute_growth(P1, P2, plot_residuals=False):
+        """Compute growth and RER from two points on the growth curve."""
+        t1, L1 = P1.get_data()
+        t2, L2 = P2.get_data()
+        t1, t2, L1, L2 = float(t1), float(t2), float(L1), float(L2)
+        if t1 > t2:
+            t1, t2 = t2, t1
+            L1, L2 = L2, L1
+        dLdt = (L2 - L1) / (t2 - t1)
+        lengths_fitted = dLdt * (times - t1) + L1
+        if time_unit == "min":
+            # The Relative Elongation Rate (RER) should be in h¯¹.
+            # Hence the multiplication by 60.
+            dLdt *= 60
+        text = (r"""$\frac{dL}{dt} = %0.4f$ %s"""
+                """\n"""%(dLdt, dLdt_unit))
+        # The fixed length Lf is stored in L_data
+        L_data = h5store.get_postprocessing(hdf5file, 'L_data', hdf_tige_id)
+        if L_data is not None and L_data.get("Lf") is not None:
+            Lf = L_data["Lf"]
+            Lgz = float(L1 - Lf)
+            RER = dLdt / Lgz
+            text += (r"""$\dot{E} = %0.4f$ %s"""
+                     """\n"""
+                     r"""$L_{gz} = %0.1f$ %s"""
+                     """\n"""%(RER, RER_unit_tex, Lgz, length_unit))
+        else:
+            Lgz, RER = None, None
 
+        text_growth.set_text(text)
+
+        if t1 < times[0] or t1 > times[-1]:
+            i1 = "out"
+        else:
+            i1 = find(times >= t1)[0]
+        if t2 < times[0] or t2 > times[-1]:
+            i2 = "out"
+        else:
+            i2 = find(times >= t2)[0]
+
+        growth_data = {"L1": L1, "L2": L2, "t1": t1, "t2": t2, "i1": i1, "i2": i2,
+                       "dLdt": dLdt, "RER": RER, "Lgz": Lgz,
+                       "dLdt_unit": dLdt_unit, "dLdt_unit_tex": dLdt_unit_tex,
+                       "RER_unit": RER_unit, "length_unit": length_unit}
+
+        # Saving growth_data in the hdf5 file
+        h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'growth_data': growth_data})
+
+        if plot_residuals:
+            if i1 == "out":
+                i1 = 0
+            if i2 == "out":
+                i2 = -1
+            residuals = lengths[i1:i2] - lengths_fitted[i1:i2]
+            y_half_span = max(abs(residuals.min()), abs(residuals.max()))
+            axResiduals.set_ylim((-y_half_span, y_half_span))
+            residuals_plot.set_data(times[i1:i2], residuals)
+
+        fig_growth_rate.canvas.draw()
+
+        return dLdt, RER, Lgz
+
+    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+    if growth_data is not None:
+        t1, t2 = growth_data['t1'], growth_data['t2']
+        L1, L2 = growth_data['L1'], growth_data['L2']
+    else:
+        t1, t2 = t_min, t_max
+        L1, L2 = lengths[0], lengths[-1]
+
+    # The fitting is manual, using draggable points
+    P1, = axFit.plot(t1, L1, 'ro', ms=12, picker=5)
+    P2, = axFit.plot(t2, L2, 'ro', ms=12, picker=5)
+    dpoints = DraggablePoints([P1, P2], linked=True)
+    compute_growth(P1, P2, plot_residuals=True)
+
+    def on_pick(evt):
+        dpoints.on_press(evt)
+        zone_selector.set_visible(True)
+        zone_selector.update()
+
+    def on_motion(evt):
+        if evt.inaxes == axFit:
+            dpoints.on_motion(evt)
+
+    def on_release(evt):
+        if evt.inaxes == axFit:
+            dpoints.on_release(evt)
+            P1, P2 = dpoints.points[:2]
+            compute_growth(P1, P2, plot_residuals=True)
+            zone_selector.set_visible(True)
+            zone_selector.update()
+
+    def on_close(evt):
+        mpl.close(fig_growth_rate)
+
+    fig_growth_rate.canvas.mpl_connect('pick_event', on_pick)
+    fig_growth_rate.canvas.mpl_connect('button_release_event', on_release)
+    fig_growth_rate.canvas.mpl_connect('motion_notify_event', on_motion)
+    fig_growth_rate.canvas.mpl_connect('close_event', on_close)
+
+    # A zone for fitting is selected using a RectangleSelector widget
+
+    def on_select(eclick, erelease):
+        "eclick and erelease are matplotlib events at press and release."
+        zone_selector.update()
+        xmin, xmax, ymin, ymax = zone_selector.extents
+        # Reset axes limits (i.e. zoom in)
+        axFit.set_xlim((xmin, xmax))
+        axFit.set_ylim((ymin, ymax))
+        axResiduals.set_xlim((xmin, xmax))
+        # If a draggable point is outside the rectangle selector,
+        # the point has to be moved.
+        reinit = False
+        P1, P2 = dpoints.points
+        x_P1, y_P1 = P1.get_data()
+        x_P2, y_P2 = P2.get_data()
+        x_shift, y_shift = (xmax - xmin) / 100, (ymax - ymin) / 100
+        if x_P1 < xmin or x_P1 > xmax or y_P1 < ymin or y_P1 > ymax:
+            # move P1
+            P1.set_data(xmin + x_shift, ymin + y_shift)
+            reinit = True
+        if x_P2 < xmin or x_P2 > xmax or y_P2 < ymin or y_P2 > ymax:
+            # move P2
+            P2.set_data(xmax - x_shift, ymax - y_shift)
+            reinit = True
+        if reinit:
+            # redraw the line between P1 and P2, and recompute the growth
+            dpoints.draw_lines()
+            compute_growth(P1, P2, plot_residuals=True)
+        fig_growth_rate.canvas.draw()
+
+    zone_selector = RectangleSelector(axSelect, on_select,
+            drawtype='box', useblit=True, button=[1, 3],  # don't use middle button
+            minspanx=5, minspany=5, spancoords='pixels', interactive=True)
+
+    def on_draw(evt):
+        zone_selector.set_visible(True)
+
+    fig_growth_rate.canvas.mpl_connect('draw_event', on_draw)
+
+#     fig_growth_rate.tight_layout()
+    grid.tight_layout(fig_growth_rate)
     fig_growth_rate.show()
 
-
-def show_gamma(tige_id=None, pas=0.3):
-    """Estimation interactive du paramètre de proprioception gamma.
-
-    Ce code s'applique aux résultats issus du protocole expérimental suivant :
-        1. La plante est initialement à l'horizontal, clinostat éteint.
-        2. Elle se redresse progressivement pour se rapprocher de la verticale. Durant
-           cette phase, la graviception est dominante.
-        3. Le clinostat est mis en route. La plante ne réagit plus qu'à sa courbure et se
-           rectifie donc progressivement. C'est la phase de proprioception pure.
-
-    Durant la phase de proprioception pure, la tige relaxe exponentiellement vers une
-    forme rectiligne. Si on fait l'hypothèse simplificatrice que la courbure est uniforme
-    le long de la tige, alors l'écart entre l'angle au bout et l'angle à la base relaxe
-    exponentiellement vers 0, avec le temps caractéristique 1/gamma :
-    A_bout - A_base = A0.exp(-gamma*t)
-
-    On estime gamma en ajustant cette exponentielle. La sélection de la plage
-    exponentielle (phase de graviception pure) est semi-manuelle. Une plage est inférée
-    automatiquement et peut être affinée manuellement à l'aide de taquets mobiles.
-
-    Pour obtenir gamma_tilde, issu du modèle ACĖ (Bastien et al. 2014 Frontiers), il faut
-    le taux relatif d'élongation (Relative Elongation Rate, RER). Il est obtenu à partir
-    de la courbe de croissance.
 
     Le code de cette fonction reprend en partie celui de la fonction 'show_one_tige'
     initialement écrit par Hugo Chauvet.
