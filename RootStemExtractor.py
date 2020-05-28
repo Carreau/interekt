@@ -2622,191 +2622,75 @@ def show_growth_rate():
     fig_growth_rate.show()
 
 
-    Le code de cette fonction reprend en partie celui de la fonction 'show_one_tige'
-    initialement écrit par Hugo Chauvet.
-    """
+def show_beta(tige_id=None):
+    """Interactive estimation of the angle-response parameter beta."""
     global cur_tige
-
     global floatmenuisopen
     # Force la fermeture du menu popup dans tk
     floatmenuisopen = False
-    
-    def fit_gamma():
-        global gamma_data
-        
-        xa = select_deb.get_xdata()[0]
-        xb = select_fin.get_xdata()[0]
-        xdeb = min(xa, xb)
-        xfin = max(xa, xb)
-
-        # Indices de début et fin de la plage de fit
-        ideb = find(tps >= xdeb)[0]
-        ifin = find(tps >= xfin)[0]
-
-        # Tableaux pour le fit de la différence d'angle
-        tps_range = tps[ideb:ifin]
-        A_dev_range = angle_deviation[ideb:ifin]
-        log_A_dev_range = log_A_dev[ideb:ifin]
-
-        # La stratégie consiste à passer au log pour se ramener à une régression
-        # linéaire. Ce passage pose cependabt un problème du point de vue de la théorie
-        # de la régression linéaire. Il y a un biais en faveur des petites valeurs de
-        # angle_deviation. Le moyen propre d'y remédier est d'ajouter une pondération
-        # sous la forme de l'argument 'w=ma.sqrt(A_ecart_plage)' dans l'appel à polyfit.
-        # Sources :
-        #   - http://mathworld.wolfram.com/LeastSquaresFittingExponential.html
-        #   - https://stackoverflow.com/questions/3433486/how-to-do-exponential-and-logarithmic-curve-fitting-in-python-i-found-only-poly
-        weights = ma.sqrt(A_dev_range)
-        fit_log_A_dev, res, _, _, _ = ma.polyfit(tps_range, log_A_dev_range, 1,
-                                                   w=weights, full=True)
-
-        weighted_mean = mean(weights * log_A_dev_range)
-        S_res, S_tot = res[0], ma.sum((weights * log_A_dev_range - weighted_mean)**2)
-        R2 = 1 - S_res / S_tot
-
-        log_A_dev_fitted = fit_log_A_dev[0] * tps + fit_log_A_dev[1]
-        plfit_log_A_dev.set_data(tps_range, log_A_dev_fitted[ideb:ifin])
-        plfit_A_dev.set_data(tps[ideb:], exp(log_A_dev_fitted[ideb:]))
-
-        gamma = -fit_log_A_dev[0] * 60  # Unité : h¯¹
-        gamma_data = {'ideb':ideb, 'ifin':ifin, 'gamma':gamma, 'R2':R2}
-        compute_gamma_tilde()
-        
-    def compute_gamma_tilde():
-        global gamma_data
-
-        # Position des taquets mobiles sur le graphe temps-taille
-        xa_taille = select_deb_taille.get_xdata()[0]
-        xb_taille = select_fin_taille.get_xdata()[0]
-        xdeb_taille = min(xa_taille, xb_taille)
-        xfin_taille = max(xa_taille, xb_taille)
-
-        # Indices des extrêmités pour l'interpolation
-        if xdeb_taille == tps[0] and xfin_taille == tps[-1]:
-            # Interpolation par défaut
-            taille_deb, taille_fin = taille_min, taille_max
-            ideb_taille, ifin_taille = 0, len(tps) - 1
-        else:
-            # Extrêmités affinées manuellement
-            ideb_taille = find(tps >= xdeb_taille)[0]
-            ifin_taille = find(tps >= xfin_taille)[0]
-            taille_deb = taille[ideb_taille]
-            taille_fin = taille[ifin_taille]
-
-        # Tracé de l'interpolation
-        pl_taille_line.set_data([xdeb_taille, xfin_taille], [taille_deb, taille_fin])
-
-        # On veut un Relative Elongation Rate en h¯¹, d'où la multiplication par 60.
-        DLDT = 60 * (taille_fin - taille_deb) / (tps[ifin_taille] - tps[ideb_taille])
-        RER = DLDT / taille_deb
-
-        gamma = gamma_data['gamma']
-        gamma_tilde = gamma / RER
-
-        gamma_data['gamma_tilde'] = gamma_tilde
-        gamma_data['RER'] = RER
-        gamma_data['ideb_croissance'] = ideb_taille
-        gamma_data['ifin_croissance'] = ifin_taille
- 
-        text_gamma.set_text(r"""$\gamma = %0.4f h^{-1}$"""
-                            """\n"""
-                            r"""$\tilde{\gamma} = %0.4f$"""
-                            """\n"""
-                            r"""$\dot{E} = %0.4f h^{-1}$"""
-                            """\n"""
-                            r"""$R^2 = %0.4f$"""%(gamma, gamma_tilde, RER,
-                                                  gamma_data['R2']))
-
-        fig_gamma.canvas.draw_idle()
-
-        # Sauvegarde du gamma_data dans le fichier hdf5
-        print('Sauvegarde de gamma_data')
-        h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'gamma_data': gamma_data})
-
-    def init_fit():
-        # Récupération de gamma_data dans le fichier hdf5
-        tigeid = get_hdf5_tigeid(hdf5file, cur_tige)
-        gamma_data = h5store.get_postprocessing(hdf5file, 'gamma_data',
-                                                 tigeid)
-        if gamma_data is not None:
-            xdeb, xfin = tps[gamma_data['ideb']], tps[gamma_data['ifin']]
-            ideb_croissance = gamma_data.get('ideb_croissance', 0)
-            ifin_croissance = gamma_data.get('ifin_croissance', -1)
-            xdeb_taille, xfin_taille = tps[ideb_croissance], tps[ifin_croissance]
-        else:
-            # Placement automatique des bornes pour l'ajustement
-            try:
-                ideb = angle_deviation.argmax() + 2
-                if any(angle_deviation [ideb:] <= 0):
-                    ifin = ideb + nonzero(angle_deviation[ideb:] <= 0)[0][0] - 3
-                else:
-                    ifin = -5
-                xdeb, xfin = tps[ideb], tps[ifin]
-                xdeb_taille, xfin_taille = tps[0], tps[-1]
-            except:
-                print("""Échec de l'ajustement automatique.\nSélectionnez les bornes
-                         manuellement.""")
-                ideb, ifin = 0, -1
-                xdeb, xfin = tps[ideb], tps[ifin]
-        try:
-            select_deb.set_xdata((xdeb, xdeb))
-            select_fin.set_xdata((xfin, xfin))
-            select_deb_taille.set_xdata((xdeb_taille, xdeb_taille))
-            select_fin_taille.set_xdata((xfin_taille, xfin_taille))
-            fit_gamma()
-        except:
-            print("Erreur dans l'initiation de l'ajustement.")
-            print(xdeb, xfin)
 
     if tige_id is not None:
-        #print(tige_id)
         cur_tige = int(tige_id)
 
-    # Recup de l'id de la tige dans le fichier hdf5
+    # Retrieving the tige id from the hdf5 file
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
-    # Le nom de la tige
-    tname = h5store.get_tiges_names(hdf5file, hdf_tige_id)
-    # Récupération des données du scale_cmpix dans le fichier hdf5
+    # Tige name
+    tige_name = h5store.get_tiges_names(hdf5file, hdf_tige_id)
+    # Retrieving scaling data from the hdf5 file
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
-    # Recup des données utiles
-    x, y, s, taille, angle, tip_angle, measure_zone, lines =\
+    # Retrieving useful data
+    radius = tiges_data.diam[cur_tige].mean() / 2.   # tige radius
+    x, y, s, lengths, angles, tip_angles, measure_zone, lines =\
             load_postprocessed_data(hdf5file, hdf_tige_id)
-    
-    unit = "(pix)"
+
+    # Scaling
+    length_unit = "pix"
     if scale_cmpix is not None:
-        unit = "(cm)"
+        length_unit = "cm"
+        radius *= scale_cmpix
         x *= scale_cmpix
         y *= scale_cmpix
         s *= scale_cmpix
-        taille *= scale_cmpix
+        lengths *= scale_cmpix
 
-    fig_gamma = mpl.figure('Estimation de gamma sur la tige %s'%str(tname), figsize=(10, 8))
-
-    G = mpl.GridSpec(6, 3, wspace=.7, hspace=1)
-    dtps = arange(len(taille))
+    # If photo times are given, convert photo numbers into minutes
     if get_photo_datetime.get() and dtphoto != []:
-        tps = dtphoto
-        #Temps en dt (min)
-        tps = array([(t-tps[0]).total_seconds() for t in tps])/60.
-        xlabel='Temps (min)'
+        # Time in minutes
+        time_unit = "min"
+        dAdt_unit = "rad.h-1"
+        dAdt_unit_tex = r"rad.h$^{-1}$"
+        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
+        xlabel = "temps (%s)"%time_unit
+        graduation = 60   # une graduation par 60 minutes
     else:
-        tps = dtps
-        xlabel = 'N photos'
+        # Time = photo number
+        time_unit = "photo"
+        dAdt_unit = "rad.photo-1"
+        dAdt_unit_tex = r"rad.photo$^{-1}$"
+        # Photo numbers as displayed should start at 1, not 0
+        times = arange(1, len(s)+1)
+        xlabel = "photo"
+        graduation = 10   # une graduation par 60 minutes si photo chaque 6 minutes
 
-    # Affiche les profiles de tige
-    gaxProfiles = fig_gamma.add_subplot(G[:,0])
+    fig_beta = mpl.figure('Estimation de beta sur la tige %s'%str(tige_name),
+                          figsize=(10, 8))
+
+#     grid = mpl.GridSpec(2, 3, wspace=.4, hspace=.4)
+    grid = mpl.GridSpec(2, 3)
+
+    # Displaying tige profiles
+    axProfiles = fig_beta.add_subplot(grid[:,0])
     lcollec = LineCollection(lines, linewidth=(2,), color='gray')
-    lcollec.set_array(dtps)
-    gaxProfiles.add_collection(lcollec)
-    gaxProfiles.set_xlim((x.min(), x.max()))
-    gaxProfiles.set_ylim((y.min(), y.max()))
-    gaxProfiles.set_xlabel("x - x0 %s"%unit)
-    gaxProfiles.set_ylabel("y - y0 %s"%unit)
-    gaxProfiles.axis('equal')
+    lcollec.set_array(times)
+    axProfiles.add_collection(lcollec)
+    axProfiles.set_xlim((x.min(), x.max()))
+    axProfiles.set_ylim((y.min(), y.max()))
+    axProfiles.set_xlabel("x - x0 (%s)"%length_unit)
+    axProfiles.set_ylabel("y - y0 (%s)"%length_unit)
+    axProfiles.axis('equal')
 
-    #Affiche les zones de calcul de l'angle moyen
-    #colors = cm.jet(linspace(0,1,len(tps)))
+    # Displaying the zones on which the mean angle is computed
     for t in [0]:
         xt = x[t, ~x[t].mask]
         yt = y[t, ~y[t].mask]
@@ -2815,210 +2699,199 @@ def show_growth_rate():
                      xt[tige_measure_zone[t][1]]]
             ylims = [yt[tige_measure_zone[t][0]],
                      yt[tige_measure_zone[t][1]]]
-            colortige, = gaxProfiles.plot(xt, yt, 'k', lw=2.5)
-            lims, = gaxProfiles.plot(xlims, ylims, 'o', color='m', ms=10)
+            colortige, = axProfiles.plot(xt, yt, 'k', lw=2.5)
+            lims, = axProfiles.plot(xlims, ylims, 'o', color='m', ms=10)
         except:
             pass
 
-    gaxTaille = fig_gamma.add_subplot(G[4:, 1:])
-    gaxAngle = fig_gamma.add_subplot(G[2:4, 1:], sharex=gaxTaille)
-    gaxLogAngle = fig_gamma.add_subplot(G[0:2, 1:], sharex=gaxTaille)
+    axAngle = fig_beta.add_subplot(grid[0, 1:])
+    axLength = fig_beta.add_subplot(grid[1, 1:], sharex=axAngle)
 
-    xlims = (tps[0], tps[-1])
-    gaxTaille.set_xlim(xlims)
-    gaxAngle.set_xlim(xlims)
-    gaxLogAngle.set_xlim(xlims)
-    gaxAngle.set_ylim((-30, 100))
+    xlims = (times[0], times[-1])
+    axAngle.set_xlim(xlims)
+    axAngle.grid(True)
+    axAngle.xaxis.set_major_locator(MultipleLocator(graduation))
+    axLength.grid(True)
 
-    graduation = 60   # une graduation par 60 minutes
-    gaxTaille.grid(True)
-    gaxTaille.xaxis.set_major_locator(MultipleLocator(graduation))
-    gaxAngle.grid(True)
-    gaxAngle.xaxis.set_major_locator(MultipleLocator(graduation))
-    gaxLogAngle.grid(True)
-    gaxLogAngle.xaxis.set_major_locator(MultipleLocator(graduation))
+    if len(times) <= 1:
+        return
 
     # Les tailles min et max sont resp. le min/max sur les 5 premiers/derniers points.
-    taille_min = min(taille[:5])
-    taille_max = max(taille[-5:])
+    length_min = min(lengths[:5])
+    length_max = max(lengths[-5:])
 
-    if len(tps) > 1:
-        # Tracé de la taille en fonction du temps
-        taille_mean = (taille_min + taille_max) / 2
-        span = 300
-        if scale_cmpix is not None:
-            span *= scale_cmpix
-        gaxTaille.plot(tps, taille, '+-', color=tiges_colors[cur_tige], lw=2)
-        gaxTaille.set_ylim((taille_mean - span/2, taille_mean + span/2))
-        gaxTaille.set_ylabel("Taille %s"%unit)
+    # Tracé de la taille en fonction du temps
+    length_mean = (length_min + length_max) / 2
+    span = 300    # ask Jérôme for details
+    if scale_cmpix is not None:
+        span *= scale_cmpix
+    axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
+    axLength.set_ylim((length_mean - span/2, length_mean + span/2))
+    axLength.set_xlabel(xlabel)
+    axLength.set_ylabel("longueur (%s)"%length_unit)
 
-        pl_taille_line, = gaxTaille.plot([], [], 'b', lw=1.5)
-        gaxTaille.set_xlabel(xlabel)
-
-        angle = rad2deg(angle)
-
-        if angle_0_360.get():
-            angle = convert_angle(angle)
-            tip_angle = convert_angle(tip_angle)
-
-        # Il faut soustraire l'angle en début de tige A(s = 0)
-        angle_mean = angle.mean(axis=0)   # moyenne temporelle
-        angle_mean_s0 = ma.mean(angle_mean[:10])    # moyenne spatiale en début de tige
-        angle_deviation = tip_angle - angle_mean_s0   # angle deviation from base to tip
-
-        log_A_dev = log(angle_deviation)
-        gaxLogAngle.plot(tps, log_A_dev, '+-', color=tiges_colors[cur_tige], lw=2)
-        gaxLogAngle.set_ylabel(r'$\log(A_{bout} - A_{base})$')
-        gaxLogAngle.set_xlabel(xlabel)
-
-        gaxAngle.plot(tps, angle_deviation, '+-', color=tiges_colors[cur_tige], lw=2)
-        gaxAngle.set_ylabel(r'$A_{bout} - A_{base}$ (deg)')
-        gaxAngle.set_xlabel(xlabel)
-
-        # Taquets mobiles pour définir la plage de fit
-        try:
-            select_deb, = gaxLogAngle.plot([tps[5]] * 2, gaxLogAngle.get_ylim(), 'b',
-                                           lw=2, picker=5)
-            select_fin, = gaxLogAngle.plot([tps[-5]] * 2, gaxLogAngle.get_ylim(), 'b',
-                                           lw=2, picker=5)
-        except:
-            print('Not enough images for estimation of gamma.')
-            select_deb, = gaxLogAngle.plot([tps[0]] * 2, gaxLogAngle.get_ylim(), 'b',
-                                           lw=2, picker=5)
-            select_fin, = gaxLogAngle.plot([tps[0]] * 2, gaxLogAngle.get_ylim(), 'b',
-                                           lw=2, picker=5)
-
-        # Le taux de croissance relatif (Relative Elongation Rate, RER) est calculé par
-        # défaut sur toute la durée de l'expérience. Il est possible de définir
-        # manuellement une plage plus restreinte avec un second couple de taquets mobiles.
-        select_deb_taille, = gaxTaille.plot([tps[0]] * 2, gaxTaille.get_ylim(), 'b',
-                                            lw=2, picker=5)
-        select_fin_taille, = gaxTaille.plot([tps[-1]] * 2, gaxTaille.get_ylim(), 'b',
-                                            lw=2, picker=5)
- 
-        plfit_A_dev, = gaxAngle.plot([], [], 'b', lw=1.5)
-        plfit_log_A_dev, = gaxLogAngle.plot([], [], 'b', lw=1.5)
-        dlines = DraggableLines([select_deb, select_fin,
-                                 select_deb_taille, select_fin_taille])
-        xmin, xmax = gaxProfiles.get_xlim()
-        text_gamma = gaxProfiles.text(xmin + (xmax - xmin) / 10,
-                                      gaxProfiles.get_ylim()[-1], '')
-        init_fit()
-    else:
-        print("Zarbi. Une seule image.")
-        #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
-        tsmoothx, tsmoothy, tangle, ts, tW = traite_tige2(
-                tiges_data.xc[cur_tige, 0],
-                tiges_data.yc[cur_tige, 0],
-                tiges_data.diam[cur_tige, 0] / 2.,
-                pas=PAS_TRAITEMENT)
-        #Recentre tout entre 0 et 2pi (le 0 est vertical et rotation anti-horaire)
-        #tangle[tangle<0] += 2*pi
-        tangle = rad2deg(tangle)
-        if angle_0_360.get():
-            tangle = convert_angle(tangle)
-        if scale_cmpix == None:
-            gaxTaille.plot(ts, tangle, color=tiges_colors[cur_tige], lw=2)
-            gaxAngle.plot(ts[:-5], diff(tangle[:-4])/diff(ts[:-4]),
-                          color=tiges_colors[cur_tige], lw=2)
-            gaxAngle.set_xlabel('Abscisse curviligne, s (pix)')
-            gaxAngle.set_ylabel('Courbure (deg/pix)')
+    # The fixed length Lf is stored in L_data
+    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+    dLdt = growth_data.get("dLdt")
+    if dLdt is not None:
+        t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
+        if time_unit == "min":
+            # The Relative Elongation Rate (RER) is in h¯¹.
+            # Hence the division by 60 to come back to min¯¹.
+            lengths_fitted = dLdt/60 * (times - t1) + L1
         else:
-            gaxTaille.plot(ts*scale_cmpix, tangle,
-                            color=tiges_colors[cur_tige], lw=2 )
-            gaxAngle.plot(ts[:-5]*scale_cmpix,
-                          diff(tangle[:-4])/diff(ts[:-4]*scale_cmpix),
-                          color=tiges_colors[cur_tige], lw=2 )
-            gaxAngle.set_xlabel('Abscisse curviligne, s (cm)')
-            gaxAngle.set_ylabel('Courbure (deg/cm)')
+            lengths_fitted = dLdt * (times - t1) + L1
+        axLength.plot(times, lengths_fitted, 'k--')
+        try:
+            i1 = find(times >= t1)[0]
+        except:
+            ii = 0
+        try:
+            i2 = find(times >= t2)[0]
+        except:
+            i2 = -1
+        axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
+        # The fixed length Lf is stored in L_data
+        L_data = h5store.get_postprocessing(hdf5file, 'L_data', hdf_tige_id)
+        Lf = float(L_data["Lf"])
 
-        gaxTaille.set_ylabel('Angle (deg)')
+    if angle_0_360.get():
+        tip_angles = convert_angle(tip_angles)
 
-    def OnPick(e):
+    axAngle.plot(times, tip_angles, '+-', color=tiges_colors[cur_tige], lw=2)
+    axAngle.set_ylabel(r'angle au bout (deg)')
+    axAngle.set_xlabel(xlabel)
+
+    # Taquets mobiles pour définir la plage de fit
+    try:
+        select_start, = axAngle.plot([times[5]] * 2, axAngle.get_ylim(),
+                                     'b', lw=2, picker=5)
+        select_end, = axAngle.plot([times[-5]] * 2, axAngle.get_ylim(),
+                                   'b', lw=2, picker=5)
+    except:
+        print('Not enough images for estimation of gamma.')
+        select_start, = axAngle.plot([times[0]] * 2, axAngle.get_ylim(), 'b',
+                                     lw=2, picker=5)
+        select_end, = axAngle.plot([times[0]] * 2, axAngle.get_ylim(), 'b',
+                                   lw=2, picker=5)
+
+    plfit_angles, = axAngle.plot([], [], 'k', lw=1)
+    dlines = DraggableLines([select_start, select_end])
+    xmin, xmax = axProfiles.get_xlim()
+    text_beta = axProfiles.text(xmin + (xmax - xmin) / 10,
+                                axProfiles.get_ylim()[-1], '')
+    text_R2 = axAngle.text(.9, .9, '', ha='right', va='top', transform=axAngle.transAxes)
+
+    def fit_beta():
+        global beta_data   # is it necessary?
+
+        ta = select_start.get_xdata()[0]
+        tb = select_end.get_xdata()[0]
+        # Reorder the boundaries
+        t1 = min(ta, tb)
+        t2 = max(ta, tb)
+        # Find indices
+        i1 = find(times >= t1)[0]
+        i2 = find(times >= t2)[0]
+
+        fit_zone = slice(i1, i2)
+        fit_tip_angles, res, _, _, _ = ma.polyfit(times[fit_zone], tip_angles[fit_zone], 
+                                                  1, full=True)
+        dAdt, intercept = fit_tip_angles[0], fit_tip_angles[1]
+        plfit_angles.set_data(times[fit_zone], dAdt * times[fit_zone] + intercept)
+
+        S_res = res[0]
+        S_tot = ma.sum((tip_angles[fit_zone] - mean(tip_angles[fit_zone]))**2)
+        R2 = 1 - S_res / S_tot
+
+        growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+        if "dLdt" not in growth_data:
+            return  # dLdt required to compute beta tilde
+        dLdt = float(growth_data["dLdt"])
+        dLdt_unit_tex = growth_data["dLdt_unit_tex"]
+
+        dAdt = abs(deg2rad(dAdt))
+        if time_unit == "min":
+            # The Relative Elongation Rate (RER) is in h¯¹.
+            # We want dAdt in the same unit.
+            dAdt *= 60
+
+        angle_init = abs(angles[0].mean()) #Angle moyen de la tige au temps 0 (deja en radians)
+        beta_tilde = radius / sin(angle_init) * (dAdt / dLdt)
+
+        text_beta.set_text(r"""$\tilde{\beta} = %0.2f$"""
+                           """\n"""
+                           r"""$R = %0.2f$ %s"""
+                           """\n"""
+                           r"""$A_{init} = %0.1f^{\circ}$"""
+                           """\n"""
+                           r"""$\frac{dA}{dt} = %0.2f$ %s"""
+                           """\n"""
+                           r"""$\frac{dL}{dt} = %0.4f$ %s"""
+                           """\n""" %(beta_tilde, radius, length_unit, angle_init*180/pi,
+                                      dAdt, dAdt_unit_tex, dLdt, dLdt_unit_tex))
+
+        text_R2.set_text(r"$R^2 = %0.3f$"%R2)
+
+        fig_beta.canvas.draw_idle()
+
+        beta_data = {"t1":t1, "t2":t2, 'i1':i1, 'i2':i2, 'beta_tilde':beta_tilde,
+                     "radius":radius, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
+                     "dAdt_unit":dAdt_unit}
+
+        # Sauvegarde des données dans le fichier hdf5
+        h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'beta_data': beta_data})
+
+    def init_fit():
+        # Retrieving beta_data in the hdfR file
+        tigeid = get_hdf5_tigeid(hdf5file, cur_tige)
+        beta_data = h5store.get_postprocessing(hdf5file, 'beta_data', tigeid)
+        if beta_data is not None:
+            t1, t2 = beta_data['t1'], beta_data['t2']
+            if "Ainit(rad)" in beta_data:
+                # Data from outdated version, should be deleted.
+                h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'beta_data':None})
+        else:
+            # Automatic setting of the boundaries for the fit
+            i2 = tip_angles.argmax() - 2
+            i1 = tip_angles[:i2].argmin()
+            t1, t2 = times[i1], times[i2]
+        try:
+            select_start.set_xdata((t1, t1))
+            select_end.set_xdata((t2, t2))
+            fit_beta()
+        except:
+            print("Erreur dans l'initiation de l'ajustement.")
+            print(t1, t2)
+
+    init_fit()
+
+    def on_pick(e):
         dlines.on_press(e)
 
-    def OnMotion(e):
+    def on_motion(e):
         dlines.on_motion(e)
 
-    def OnRelease(e):
+    def on_release(e):
         dlines.on_release(e)
-        if gaxLogAngle.contains(e)[0]:
-            # Ajustement pour trouver gamma puis calcul du RER pour obtenir gamma_tilde
-            fit_gamma()
-        if gaxTaille.contains(e)[0]:
-            # Pas besoin de réestimer gamma, seulement le RER pour obtenir gamma_tilde
-            compute_gamma_tilde()
+        if axAngle.contains(e)[0]:
+            fit_beta()
 
     def on_close(event):
-        mpl.close(fig_gamma)   # faut-il changer ça ?
+        mpl.close(fig_beta)   # faut-il changer ça ?
 
-    #Add click event for the figure
-    fig_gamma.canvas.mpl_connect('close_event', on_close)
-    fig_gamma.canvas.mpl_connect('pick_event', OnPick)
-    fig_gamma.canvas.mpl_connect('button_release_event', OnRelease)
-    fig_gamma.canvas.mpl_connect('motion_notify_event', OnMotion)
+    # Add click event for the figure
+    fig_beta.canvas.mpl_connect('close_event', on_close)
+    fig_beta.canvas.mpl_connect('pick_event', on_pick)
+    fig_beta.canvas.mpl_connect('button_release_event', on_release)
+    fig_beta.canvas.mpl_connect('motion_notify_event', on_motion)
 
-    #Show the figure
-    fig_gamma.show()
+#     fig_beta.tight_layout()
+    grid.tight_layout(fig_beta)
 
+    # Show the figure
+    fig_beta.show()
 
-tktigeid = None
-def show_beta(tige_id=None):
-    global cur_tige, toptige, tktigeid, toptige
-    global floatmenuisopen
-    # Force la fermeture du menu popup dans tk
-    floatmenuisopen = False
-
-    def fit_beta(xdeb, xfin):
-        #Fonction pour fitter A(t), et L(t) pour calculer b =1/sin(a(t=0)) * Da/dt/Dl/dt * R
-        ideb = find(tps>=xdeb)[0]
-        ifin = find(tps>=xfin)[0]
-
-        good_tps = tps[ideb:ifin]
-        good_A = A[ideb:ifin]
-        good_L = tige_taille[ideb:ifin]
-
-        #Need init time tige data
-        ti_xc, ti_yc = tiges_data.xc[cur_tige,0], tiges_data.yc[cur_tige,0] #raw tige xc,yc
-        dx, dy = diff(ti_xc,1), diff(-ti_yc,1)
-        Atotti = ma.arctan2( -dx, dy )
-
-        fitA = ma.polyfit(good_tps, good_A, 1)
-        fitL = ma.polyfit(good_tps, good_L, 1)
-
-        xfit = linspace(xdeb, xfin)
-        plfitA.set_data(xfit, fitA[0]*xfit+fitA[1])
-
-        if scale_cmpix is None:
-            plfitL.set_data(xfit, fitL[0]*xfit+fitL[1] )
-        else:
-            plfitL.set_data(xfit, scale_cmpix*(fitL[0]*xfit+fitL[1]) )
-
-        figt.canvas.draw_idle()
-
-        DADT = abs(deg2rad(fitA[0]))
-        DLDT = fitL[0]
-        Ainit = abs(Atotti.mean()) #Angle moyen de la tige au temps 0 (deja en radiant)
-
-        R = tiges_data.diam[cur_tige].mean()/2.
-        Runit = R
-        DLDTunit = DLDT
-        lscale = 'pix'
-        if scale_cmpix is None:
-            printR = r'$R=%0.2f$ (pix)'%R
-        else:
-            printR = r'$R=%0.2f$ (cm)'%(R*scale_cmpix)
-            Runit *= scale_cmpix
-            DLDTunit *= scale_cmpix
-            lscale = 'cm'
-
-        Betat = R/sin(Ainit) * (DADT/DLDT)
-        print("""R=%0.2f (%s), sin(Ainit)=%0.2f, DADT=%0.3f (rad/min),"""
-              """DLDT=%0.3f (%s/min), DADT/DLDT=%0.3f, Betatilde=%0.4f"""%(
-                  Runit, lscale, sin(Ainit), DADT, DLDTunit, lscale, DADT/DLDT, Betat))
-        textB.set_text(r"""$\tilde{\beta} = %0.4f$"""
-                       """\n"""
-                       r"""%s"""%(Betat, printR))
 
         # Sauvegarde des données dans le fichier hdf5
 
