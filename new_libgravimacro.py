@@ -27,7 +27,6 @@ except:
     print('OpenCv is not installed, image loading will be slower')
     _iscv2 = False
 
-# Imports des bibliothéques
 from math import factorial
 import numpy
 from numpy import (array, asarray, uint8, ma, arctan2, sqrt,
@@ -42,7 +41,6 @@ from numpy.linalg import pinv
 warnings.filterwarnings('ignore')
 
 from pylab import find, where
-# from scipy.signal import argrelmax
 from scipy.stats import circmean  # Pour faire des moyenne d'angle correcte!!!
 from scipy import ndimage
 from scipy import signal
@@ -1028,7 +1026,8 @@ def load_results(file_name):
 #                     TRAITEMENT DES TIGES EXTRAITES                          #
 ###############################################################################
 
-def moving_avg(x, W):
+def moving_avg_historical(x, W):
+    # no longer used
     W = int(W)
     # S = array( [ mean( x[i-W/2:i+W/2] ) for i in arange(W/2, len(x)-W/2)] )
     xT = ma.hstack([x[W / 2 - 1:0:-1], x, x[-1:-W / 2 - 1:-1]])
@@ -1041,7 +1040,7 @@ def moving_avg(x, W):
     return S
 
 
-def moving_avg_cookbook(x, window_len=11, window='hanning'):
+def moving_average(x, window_width=11, window='hanning'):
     """Smooth the data using a window with requested size.
 
     This method is based on the convolution of a scaled window with the signal.
@@ -1051,7 +1050,7 @@ def moving_avg_cookbook(x, window_len=11, window='hanning'):
 
     input:
         x: the input signal
-        window_len: the dimension of the smoothing window; should be an odd integer
+        window_width: the dimension of the smoothing window; should be an odd integer
         window: the type of window from 'flat', 'hanning', 'hamming', 'bartlett', 'blackman'
             flat window will produce a moving average smoothing.
 
@@ -1070,114 +1069,32 @@ def moving_avg_cookbook(x, window_len=11, window='hanning'):
     scipy.signal.lfilter
 
     TODO: the window parameter could be the window itself if an array instead of a string
-    NOTE: length(output) != length(input), to correct this: return y[(window_len/2-1):-(window_len/2)] instead of just y.
+    NOTE: length(output) != length(input), to correct this:
+    return y[(window_width/2-1):-(window_width/2)] instead of just y.
     """
 
     if x.ndim != 1:
         raise ValueError, "smooth only accepts 1 dimension arrays."
 
-    if x.size < window_len:
-       raise ValueError, "Input vector needs to be bigger than window size."
+    if x.size < window_width:
+       raise ValueError, "Input vector needs to be bigger than window width."
 
-    window_len = int(window_len)
-    if window_len<3:
+    window_width = int(window_width)
+    if window_width < 3:
         return x
 
     if not window in ['flat', 'hanning', 'hamming', 'bartlett', 'blackman']:
         raise ValueError, "Window is on of 'flat', 'hanning', 'hamming', 'bartlett', 'blackman'"
 
-    s = numpy.r_[x[window_len-1:0:-1], x, x[-2:-window_len-1:-1]]
-    if window == 'flat': #moving average
-        w = ones(window_len, 'd')
+    s = numpy.r_[x[window_width-1:0:-1], x, x[-2:-window_width-1:-1]]
+    if window == 'flat':
+        w = ones(window_width, 'd')
     else:
-        w = eval('numpy.'+window+'(window_len)')
+        w = eval('numpy.'+window+'(window_width)')
 
     y = numpy.convolve(w/w.sum(), s, mode='valid')
 #     return y
-    return y[(window_len//2-1):-(window_len//2)]
-
-
-def savitzky_golay(y, window_size, order=1, deriv=0, rate=1):
-    r"""Smooth (and optionally differentiate) data with a Savitzky-Golay filter.
-
-    The Savitzky-Golay filter removes high frequency noise from data. It has the advantage
-    of preserving the original shape and features of the signal better than other types of
-    filtering approaches, such as moving averages techniques.
-
-    Parameters
-    ----------
-    y : array_like, shape (N,)
-        the values of the time history of the signal.
-    window_size : int
-        the length of the window. Must be an odd integer number.
-    order : int
-        the order of the polynomial used in the filtering.
-        Must be less then `window_size` - 1.
-        (default = 0 means simple moving averages)
-    deriv: int
-        the order of the derivative to compute
-        (default = 0 means only smoothing)
-
-    Returns
-    -------
-    ys : ndarray, shape (N)
-        the smoothed signal (or it's n-th derivative).
-
-    Notes
-    -----
-    The Savitzky-Golay is a type of low-pass filter, particularly suited for smoothing
-    noisy data. The main idea behind this approach is to make for each point a
-    least-square fit with a polynomial of high order over a odd-sized window centered at
-    the point.
-
-    Examples
-    --------
-    t = np.linspace(-4, 4, 500)
-    y = np.exp( -t**2 ) + np.random.normal(0, 0.05, t.shape)
-    ysg = savitzky_golay(y, window_size=31, order=4)
-    import matplotlib.pyplot as plt
-    plt.plot(t, y, label='Noisy signal')
-    plt.plot(t, np.exp(-t**2), 'k', lw=1.5, label='Original signal')
-    plt.plot(t, ysg, 'r', label='Filtered signal')
-    plt.legend()
-    plt.show()
-
-    References
-    ----------
-    .. [1] A. Savitzky, M. J. E. Golay, Smoothing and Differentiation of
-       Data by Simplified Least Squares Procedures. Analytical
-       Chemistry, 1964, 36 (8), pp 1627-1639.
-    .. [2] Numerical Recipes 3rd Edition: The Art of Scientific Computing
-       W.H. Press, S.A. Teukolsky, W.T. Vetterling, B.P. Flannery
-       Cambridge University Press ISBN-13: 9780521880688
-
-    This code is from the SciPy cookbook:
-    http://wiki.scipy.org/Cookbook/SavitzkyGolay
-    """
-    try:
-        window_size = numpy.abs(numpy.int(window_size))
-        order = numpy.abs(numpy.int(order))
-    except ValueError:
-        raise ValueError("window_size and order have to be of type int")
-    if window_size < order + 2:
-        # window_size is too small for the polynomials order
-        return y
-    if window_size % 2 != 1:
-        # window_size size must be an odd number
-        window_size += 1
-    order_range = range(order + 1)
-    half_window = (window_size - 1) // 2
-    # precompute coefficients
-    b = mat([[k**i for i in order_range]
-            for k in range(-half_window, half_window + 1)])
-    m = pinv(b).A[deriv] * rate**deriv * factorial(deriv)
-    # pad the signal at the extremes with
-    # values taken from the signal itself
-    firstvals = y[0] - numpy.abs(y[1:half_window+1][::-1] - y[0])
-    lastvals = y[-1] + numpy.abs(y[-half_window - 1:-1][::-1] - y[-1])
-    y_padded = concatenate((firstvals, y, lastvals))
-    z = convolve(m[::-1], y_padded, mode='valid')
-    return z
+    return y[(window_width//2-1):-(window_width//2)]
 
 
 def traite_tige2(xc, yc, R, pas, cutoff=5):
@@ -1228,8 +1145,8 @@ def traite_tige2(xc, yc, R, pas, cutoff=5):
         y = -y
 
         W = round(R.mean() / pas)      # smoothing window
-        smoothed_x = moving_avg_cookbook(x, W)
-        smoothed_y = moving_avg_cookbook(y, W)
+        smoothed_x = moving_average(x, W)
+        smoothed_y = moving_average(y, W)
 
         # Add zero at the begining (because moving avg remove W/2 pts at stat and W/2 pts at the end)
         # smoothed_x = hstack((x[0], smoothed_x))
@@ -1434,15 +1351,26 @@ def get_arc_length(tiges_data, tige, image, cutoff=5, pas=0.3, scale=None):
     return s
 
 
-def get_tige_curvature(angle, window_len, cutoff=15, pas=0.3, scale_cmpix=None):
-    """Return the curvature along a tige."""
-    imax = find(angle.mask == False).max()
-    angle = angle[:imax-cutoff]
-    smooth_angle = moving_avg_cookbook(angle, window_len=window_len)
-    if scale_cmpix is not None:
-        pas *= scale_cmpix
-    curvature = gradient(smooth_angle, pas)
-    return curvature
+def get_tige_curvature(angles, s, smoothing=False, window_width=30):
+    """Return the curvature along a tige.
+
+    If 'smoothing' is True, 'angles' is smoothed with a moving window
+    of width 'window_width'.
+    """
+    if smoothing:
+        smooth_angles = moving_average(angles, window_width=window_width)
+    else:
+        smooth_angles = angles
+    # Computing the gradient with central differences
+    y1 = hstack((smooth_angles[0], smooth_angles[:-1]))
+    y2 = hstack((smooth_angles[1:], smooth_angles[-1]))
+    dx1 = hstack((0, diff(s)))
+    dx2 = hstack((diff(s), 0))
+    curvatures = (y2 - y1) / (dx2 + dx1)
+    if smoothing:
+        return curvatures, smooth_angles
+    else:
+        return curvatures
 
 
 def get_tiges_lines(xc, yc):
