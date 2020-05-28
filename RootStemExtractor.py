@@ -2150,9 +2150,9 @@ def show_growth_length():
     _, _, s, _, angles, _, _, _ = load_postprocessed_data(hdf5file, hdf_tige_id)
 
     # Scaling
-    unit, inv_unit = "pix", r"pix$^{-1}$"
+    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
     if scale_cmpix is not None:
-        unit, inv_unit = "cm", r"cm$^{-1}$"
+        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
         s *= scale_cmpix
 
     # If photo times are given, convert photo numbers into minutes
@@ -2179,9 +2179,10 @@ def show_growth_length():
             mpl.figure("Estimation de la longueur de croissance pour l'organe %i"%(
                        cur_tige+1), figsize=(12, 10))
 
-    G = mpl.GridSpec(2, 2)
+#     grid = mpl.GridSpec(2, 2, wspace=.2, hspace=.2)
+    grid = mpl.GridSpec(2, 2)
 
-    axProfile = fig_growth_length.add_subplot(G[0, 1])
+    axProfiles = fig_growth_length.add_subplot(grid[0, 1])
 
     xc, yc = tiges_data.xc[cur_tige], tiges_data.yc[cur_tige].copy()
     # Removing shifts along the y-axis due to incorrect camera angles
@@ -2198,13 +2199,13 @@ def show_growth_length():
 
     t_i = h5store.open_hdf5_image(hdf5file, initial_image, 0)
     img_i = t_i[imgymin:imgymax, imgxmin:imgxmax]
-    axProfile.imshow(img_i, 'gray', alpha=0.7)
+    axProfiles.imshow(img_i, 'gray', alpha=0.7)
 
-    axProfile.plot(xc[0] - imgxmin, yc[0] - imgymin, 'g-', lw=2)
-    pl_profile_cur, = axProfile.plot(xc[cur_image] - imgxmin,
+    axProfiles.plot(xc[0] - imgxmin, yc[0] - imgymin, 'g-', lw=2)
+    pl_profile_cur, = axProfiles.plot(xc[cur_image] - imgxmin,
                                      yc[cur_image] - imgymin, 'm--', lw=2)
-    axProfile.axis('equal')
-    axProfile.axis('off')
+    axProfiles.axis('equal')
+    axProfiles.axis('off')
 
     # Size of the averaging window
     W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
@@ -2212,36 +2213,36 @@ def show_growth_length():
     # Smoothing and computation of the curvatures
     smooth_angles = zeros_like(angles) - 3000
     smooth_s = zeros_like(angles) - 3000
-    smooth_curvatures = zeros_like(angles) - 3000
+    curvatures = zeros_like(angles) - 3000
     cutoff = 15
     for i in range(len(angles)):
-        imax = find(angles[i].mask == False).max()
+        imax = find(angles[i].mask == False).max() + 1
         angles_i = angles[i, :imax-cutoff]
         s_i = s[i, :imax-cutoff]
-        smooth_angles_i = moving_avg_cookbook(angles_i, window_len=W)
-        smooth_curvatures_i = gradient(smooth_angles_i, PAS_TRAITEMENT)
+        curvatures_i, smooth_angles_i = get_tige_curvature(angles_i, s_i, smoothing=True,
+                                                           window_width=W)
         smooth_angles_i -= smooth_angles_i[0]
         smooth_angles_i = rad2deg(smooth_angles_i)
         if angle_0_360.get():
             smooth_angles_i = convert_angle(smooth_angles_i)
         smooth_angles[i, :len(smooth_angles_i)] = smooth_angles_i
         smooth_s[i, :len(s_i)] = s_i
-        smooth_curvatures[i, :len(smooth_curvatures_i)] = smooth_curvatures_i
+        curvatures[i, :len(curvatures_i)] = curvatures_i
 
     smooth_angles = ma.masked_equal(smooth_angles, -3000)
     smooth_angles = ma.masked_invalid(smooth_angles)
     smooth_s = ma.masked_equal(smooth_s, -3000)
     smooth_s = ma.masked_invalid(smooth_s)
-    smooth_curvatures = ma.masked_equal(smooth_curvatures, -3000)
-    smooth_curvatures = ma.masked_invalid(smooth_curvatures)
+    curvatures = ma.masked_equal(curvatures, -3000)
+    curvatures = ma.masked_invalid(curvatures)
 
-    time_min, time_max = times.min(), times.max()
+    t_min, t_max = times.min(), times.max()
     s_max = smooth_s.max()
     angle_min, angle_max = smooth_angles.min(), smooth_angles.max()
-    curvature_min, curvature_max = smooth_curvatures.min(), smooth_curvatures.max()
+    curvature_min, curvature_max = curvatures.min(), curvatures.max()
 
-    axAngle = fig_growth_length.add_subplot(G[0,0])
-    axCurvatureMap = fig_growth_length.add_subplot(G[1,:])
+    axAngle = fig_growth_length.add_subplot(grid[0,0])
+    axCurvatureMap = fig_growth_length.add_subplot(grid[1,:])
 
     pl_angles_cur, = axAngle.plot(smooth_s[cur_image],
                                   smooth_angles[cur_image],
@@ -2251,22 +2252,24 @@ def show_growth_length():
                  'g', label='initial')
     axAngle.set_xlim([-s_max/50, s_max + s_max/50])
     axAngle.set_ylim([angle_min, angle_max])
-    axAngle.set_xlabel('s (%s)'%unit)
-    axAngle.set_ylabel(r'Angle $A - A(s=0)$ (deg)')
+    axAngle.set_xlabel('s (%s)'%length_unit)
+    axAngle.set_ylabel(r'angle $A - A(s=0)$ (deg)')
     axAngle.grid(True)
     axAngle.legend()
 
-    imax = find(smooth_s[-1].mask == False).max()
-    curvatures_resized = smooth_curvatures[:,:imax]
+    imax = find(smooth_s[-1].mask == False).max() + 1
+    curvatures_resized = curvatures[:,:imax]
     cmap = mpl.get_cmap('jet')
     colorm = axCurvatureMap.pcolormesh(smooth_s[-1, :imax], times,
                                        curvatures_resized,
+                                       norm=SymLogNorm(linthresh=0.6, linscale=5),
+                                       # linthresh highest normal curvature observed
                                        cmap=cmap, rasterized=True)
-    cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01)
+    cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01, extend='both')
     cbar.ax.tick_params(labelsize=8)
     axCurvatureMap.set_xlim([-s_max/100, s_max + s_max/100])
-    axCurvatureMap.set_ylim([-time_max/50, time_max + time_max/50])
-    axCurvatureMap.set_xlabel('s (%s)'%unit)
+    axCurvatureMap.set_ylim([-t_max/50, t_max + t_max/50])
+    axCurvatureMap.set_xlabel('s (%s)'%length_unit)
     axCurvatureMap.set_ylabel(ylabel)
 
     # Les données enregistrées dans L_data
@@ -2288,8 +2291,8 @@ def show_growth_length():
     s_gz = smooth_s[initial_image, i_gz]
 
     # big red dot on the tige image at s_gz
-    pl_s_gz, = axProfile.plot(xc[initial_image, i_gz] - imgxmin,
-                              yc[initial_image, i_gz] - imgymin, 'ro', ms=10)
+    pl_s_gz, = axProfiles.plot(xc[initial_image, i_gz] - imgxmin,
+                               yc[initial_image, i_gz] - imgymin, 'ro', ms=10)
 
     pl_s_angle, = axAngle.plot([s_gz]*2, axAngle.get_ylim(), 'r--', lw=3, picker=10)
     pl_s_curvaturemap, = axCurvatureMap.plot([s_gz]*2, axCurvatureMap.get_ylim(),
@@ -2298,16 +2301,16 @@ def show_growth_length():
                                              'm--', lw=3, picker=10)
 
     # fixed (non-growing) length
-    L_f = s_gz - smooth_s[initial_image, 0]
+    Lf = s_gz - smooth_s[initial_image, 0]
     # growth length
-    L_gz = smooth_s[cur_image].max() - s_gz
+    Lgz = smooth_s[cur_image].max() - s_gz
 
     dlines = DraggableLines([pl_s_angle, pl_s_curvaturemap, pl_t_curvaturemap],
                             linked=[pl_s_angle, pl_s_curvaturemap])
 
     text_infos = mpl.figtext(.5, 0.01,
             """fixed length (Lf): %0.2f%s | growth length (Lgz): %0.2f%s"""%(
-                L_f, unit, L_gz, unit), fontsize=11, ha='center', color='Red')
+                Lf, length_unit, Lgz, length_unit), fontsize=11, ha='center', color='Red')
 
     def on_pick(evt):
         dlines.on_press(evt)
@@ -2322,10 +2325,10 @@ def show_growth_length():
             dlines.changed = False
 
             time = pl_t_curvaturemap.get_data()[1][0]
-            if time < time_min:
-                time = time_min
-            elif time > time_max:
-                time = time_max
+            if time < t_min:
+                time = t_min
+            elif time > t_max:
+                time = t_max
             image = find(times >= time)[0]
             if time_unit == "min":
                 label = "%imin"%times[image]
@@ -2352,19 +2355,19 @@ def show_growth_length():
             axAngle.legend(loc=0, prop={'size':10})
 
             # fixed (non-growing) length
-            L_f = s_gz - smooth_s[initial_image, 0]
+            Lf = s_gz - smooth_s[initial_image, 0]
             # growth length
-            L_gz = smooth_s[image].max() - s_gz
+            Lgz = smooth_s[image].max() - s_gz
 
-            L_data = {'i_gz': i_gz, 's_gz': s_gz, 'L_f': L_f, 'unit': unit}
+            L_data = {'i_gz': i_gz, 's_gz': s_gz, 'Lf': Lf, 'length_unit': length_unit}
 
             text_infos.set_text(
                 """fixed length (Lf): %0.2f%s | growth length (Lgz): %0.2f%s"""%(
-                    L_data["L_f"], L_data["unit"], L_gz, L_data["unit"]))
+                    L_data["Lf"], L_data["length_unit"], Lgz, L_data["length_unit"]))
 
             fig_growth_length.canvas.draw()
 
-            # Sauvegarde du L_data dans le fichier hdf5
+            # Saving L_data in the hdf5 file
             h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'L_data': L_data})
 
     def on_close(evt):
@@ -2375,12 +2378,15 @@ def show_growth_length():
     fig_growth_length.canvas.mpl_connect('motion_notify_event', on_motion)
     fig_growth_length.canvas.mpl_connect('close_event', on_close)
 
+#     fig_growth_length.tight_layout()
+    # The '0.05' in the 'rect' keyword argument ensures that 'text_infos' does not
+    # overlap with an axis label at the bottom of the figure.
+    grid.tight_layout(fig_growth_length, rect=[0, 0.05, 1, 1])
     fig_growth_length.show()
 
 
 def show_growth_rate():
-    """Interactive estimation of the growth rate.
-    """
+    """Interactive estimation of the growth rate."""
     global floatmenuisopen
     # Force la fermeture du menu popup dans tk
     floatmenuisopen = False
