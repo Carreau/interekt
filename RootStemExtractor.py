@@ -1847,136 +1847,279 @@ def show_one_tige(tige_id=None):
     floatmenuisopen = False
 
     if tige_id is not None:
-        #print(tige_id)
         cur_tige = int(tige_id)
 
-    # On choppe l'id de la tige dans le fichier hdf5
+    # Retrieving the tige id from the hdf5 file
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
-    # Le nom de la tige
-    tname = h5store.get_tiges_names(hdf5file, tige_hdf_id)
 
-    # La mise à l'échelle
+    # Retrieving useful data
+    x, y, s, lengths, angles, tip_angles, measure_zone, lines = \
+            load_postprocessed_data(hdf5file, tige_hdf_id)
+
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    fig_time = mpl.figure('Tige %s'%str(tige_name), figsize=(10, 6))
+
+#     grid = mpl.GridSpec(4, 3, wspace=.4, hspace=.4)
+    grid = mpl.GridSpec(4, 3)
+
+    # Scaling
+    length_unit = "pix"
     scale_cmpix = h5store.get_pixelscale(hdf5file)
+    if scale_cmpix is not None:
+        length_unit = "cm"
+        x *= scale_cmpix
+        y *= scale_cmpix
+        s *= scale_cmpix
+        lengths *= scale_cmpix
+        lines *= scale_cmpix
 
-    # Récuperation des données dont on a besoin
-    tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_measure_zone,\
-            tige_lines = load_postprocessed_data(hdf5file, tige_hdf_id)
-
-    # Création de la figure avec le nom de la tige
-    figt = mpl.figure('tige %s'%str(tname), figsize=(10, 6))
-
-    G = mpl.GridSpec(4, 3, wspace=.7, hspace=1)
-
-    # Gestion de l'axe du temps (a-t-on des temps ou des numéros d'image)
-    dtps = arange(len(tige_taille))
+    # If photo times are given, convert photo numbers into minutes
     if get_photo_datetime.get() and dtphoto != []:
-        tps = dtphoto
-        #Temps en min
-        tps = array([(t - tps[0]).total_seconds() for t in tps]) / 60.
-        xlabel = 'Temps (min)'
+        # Time in minutes
+        time_unit = "min"
+        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
+        cur_time = times[cur_image]
+        xlabel = "temps (%s)"%time_unit
+        graduation = 60   # une graduation par 60 minutes
     else:
-        tps = dtps
-        xlabel = 'Photo'
+        # Time = pphoto-1hoto number
+        time_unit = "photo"
+        # Photo numbers as displayed should start at 1, not 0
+        times = arange(1, len(s)+1)
+        cur_time = cur_image + 1
+        xlabel = "num photo"
+        graduation = 10   # one tick every 60 minutes if photos taken every 6 minutes
 
-    tax1 = figt.add_subplot(G[:,0])
-    lcollec = LineCollection(tige_lines, linewidth=(2,), color='gray')
-    lcollec.set_array(dtps)
-    tax1.add_collection(lcollec)
-    tax1.set_xlim((tige_x.min(), tige_x.max()))
-    tax1.set_ylim((tige_y.min(), tige_y.max()))
-    tax1.set_xlabel('x-x0 (pix)')
-    tax1.set_ylabel('y-y0 (pix)')
-    tax1.axis('equal')
+    # Subplot with tige profiles
+    axProfiles = fig_time.add_subplot(grid[:,0])
+    lcollec = LineCollection(lines, linewidth=(2,), color='gray')
+    lcollec.set_array(times)
+    axProfiles.add_collection(lcollec)
+    axProfiles.set_xlim((x.min(), x.max()))
+    axProfiles.set_ylim((y.min(), y.max()))
+    axProfiles.set_xlabel("x - x0 (%s)"%length_unit)
+    axProfiles.set_ylabel("y - y0 (%s)"%length_unit)
+    axProfiles.axis('equal')
 
-    #Affiche les zones de calcul de l'angle moyen
+    # Displaying the zones on which the mean angle is computed
     #colors = cm.jet(linspace(0,1,len(tps)))
-    xt = tige_x[0, ~tige_x[0].mask]
-    yt = tige_y[0, ~tige_y[0].mask]
-    istart = int(tige_measure_zone[0][0])
-    istop = int(tige_measure_zone[0][1])
-
+    xt = x[cur_image, ~x[cur_image].mask]
+    yt = y[cur_image, ~y[cur_image].mask]
     try:
-        xlims = [xt[istart], xt[istop]]
-        ylims = [yt[istart], yt[istop]]
-        colortige, = tax1.plot(xt, yt, 'k', lw=2.5)
-        lims, = tax1.plot(xlims, ylims,'o', color='m', ms=10)
+        # The current tige profile is black and thicker
+        colortige, = axProfiles.plot(xt, yt, 'k', lw=2.5)
     except Exception as e:
         print('Erreur dans le "plot" de la forme de la tige')
         print(e)
-        print(istart, istop)
 
-    # Creation des subplot
-    tax2 = figt.add_subplot(G[2:, 1:])
-    tax3 = figt.add_subplot(G[:2, 1:], sharex=tax2)
+    axAngle = fig_time.add_subplot(grid[:2, 1:])
+    axLength = fig_time.add_subplot(grid[2:, 1:], sharex=axAngle)
 
-    graduation = 60   # une graduation par 60 minutes
-    tax2.grid(True)
-    tax2.xaxis.set_major_locator(MultipleLocator(graduation))
-    tax3.grid(True)
-    tax3.xaxis.set_major_locator(MultipleLocator(graduation))
+    axLength.grid(True)
+    axLength.xaxis.set_major_locator(MultipleLocator(graduation))
 
-    #Affiche les timeseries Angle au bout et Taille
-    if len(tps) > 1:
-        if scale_cmpix == None:
-            tax2.plot(tps, tige_taille, '+-', color=tiges_colors[cur_tige], lw=2)
-            tax2.set_ylabel('Taille (pix)')
-        else:
-            tax2.plot(tps, tige_taille*scale_cmpix, '+-',
-                      color=tiges_colors[cur_tige], lw=2 )
-            tax2.set_ylabel('Taille (cm)')
+    axAngle.grid(True)
+    axAngle.xaxis.set_major_locator(MultipleLocator(graduation))
 
-        tax2.set_xlabel(xlabel)
+    if angle_0_360.get():
+        tip_angles = convert_angle(tip_angles)
 
-        if angle_0_360.get():
-            A = convert_angle(tige_tip_angle)
-        else:
-            A = tige_tip_angle
+    axAngle.plot(times, tip_angles, '+-', color=tiges_colors[cur_tige], lw=2)
+    axAngle.set_ylabel(r'angle au bout (deg)')
 
-        tax3.plot(tps, A, '+-',  color=tiges_colors[cur_tige], lw=2 )
-        tax3.set_ylabel('Tip angle (deg)')
-        tax3.set_xlabel(xlabel)
+    axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
+    axLength.set_xlabel(xlabel)
+    axLength.set_ylabel("longueur (%s)"%length_unit)
 
-    else:
-        #Si une seul image est traité on montre Angle(f(s)) et Courbure(f(s))
-        tsmoothx, tsmoothy, tangle, ts, tW \
-                = traite_tige2(tiges_data.xc[cur_tige, 0], tiges_data.yc[cur_tige, 0],
-                               tiges_data.diam[cur_tige, 0] /2., pas=PAS_TRAITEMENT)
-        #Recentre tout entre 0 et 2pi (le 0 est verticale et rotation anti-horraire)
-        tangle = rad2deg(tangle)
-        if angle_0_360.get():
-            tangle = convert_angle(tangle)
+    time_select_angle, = axAngle.plot([cur_time, cur_time], axAngle.get_ylim(),
+                                      'k--', lw=1.5)
+    time_select_length, = axLength.plot([cur_time, cur_time], axLength.get_ylim(),
+                                        'k--', lw=1.5)
 
-        if scale_cmpix is None:
-            tax2.plot(ts, tangle, color=tiges_colors[cur_tige], lw=2)
-            tax3.plot(ts[:-5], diff(tangle[:-4]) / diff(ts[:-4]),
-                      color=tiges_colors[cur_tige], lw=2)
-            tax3.set_xlabel('Abscisse curviligne, s (pix)')
-            tax3.set_ylabel('Courbure (deg/pix)')
-        else:
-            tax2.plot(ts*scale_cmpix, tangle, color=tiges_colors[cur_tige], lw=2)
-            tax3.plot(ts[:-5]*scale_cmpix, diff(tangle[:-4])/diff(ts[:-4]*scale_cmpix),
-                      color=tiges_colors[cur_tige], lw=2)
-            tax3.set_xlabel('Abscice curviligne, s (cm)')
-            tax3.set_ylabel('Courbure (deg/cm)')
+    def on_press(event):
 
-        tax2.set_ylabel('Angle (deg)')
+        if event.xdata is not None and (axAngle.contains(event)[0]
+                                        or axLength.contains(event)[0]):
+
+            # image closest to clicked point
+            cur_image = ((times - event.xdata)**2).argmin()
+            xt = x[cur_image, ~x[cur_image].mask]
+            yt = y[cur_image, ~y[cur_image].mask]
+            try:
+                colortige.set_data(xt, yt)
+            except Exception as e:
+                print(e)
+
+            time_select_angle.set_xdata([times[cur_image], times[cur_image]])
+            time_select_length.set_xdata([times[cur_image], times[cur_image]])
+
+            # redraw figure
+            fig_time.canvas.draw()
+
+            # Change figure on main frame
+            plot_image(cur_image, keep_zoom=True)
 
     def on_close(event):
-        global toptige
-        # Gestion fermeture de la figure
-        try:
-            toptige.destroy()
-            toptige = None
-        except:
-            pass
+        mpl.close(fig_time)
 
-        mpl.close('tige %s'%str(tname))
+    # Add events for the figure
+    fig_time.canvas.mpl_connect('button_press_event', on_press)
+    fig_time.canvas.mpl_connect('close_event', on_close)
 
-    #Add click event for the figure
-    figt.canvas.mpl_connect('close_event', on_close)
+    grid.tight_layout(fig_time)
 
-    #Show the figure
-    figt.show()
+    # Show the figure
+    fig_time.show()
+
+
+def show_angle_and_curvature(tige_id=None):
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
+
+    # Retrieving the tige id from the hdf5 file
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+
+    # Retrieving useful data
+    _, _, s, _, angles, _, _, lines = load_postprocessed_data(hdf5file, tige_hdf_id)
+
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    fig_curvature = mpl.figure("Angles et courbures pour l'organe %s"%(tige_name),
+                               figsize=(12, 10))
+
+    # Scaling
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+    unit, inv_unit = "(pix)", r"(pix$^{-1}$)"
+    nb_averaging_points = 80  # default
+    if scale_cmpix is not None:
+        unit, inv_unit = "(cm)", r"(cm$^{-1}$)"
+        s *= scale_cmpix
+        lines *= scale_cmpix
+        nb_averaging_points = int(round(CURVATURE_AVERAGING_LENGTH
+                                        / (scale_cmpix * PAS_TRAITEMENT)))
+
+    # Size of the averaging window
+    W = int(4 * round(tiges_data.diam[cur_tige].mean() / PAS_TRAITEMENT))
+
+#     grid = mpl.GridSpec(3, 2, wspace=.7, hspace=.7)
+    grid = mpl.GridSpec(3, 2)
+
+    axProfiles = fig_curvature.add_subplot(grid[0,:])
+    axAngle = fig_curvature.add_subplot(grid[1,:])
+    axCurvature = fig_curvature.add_subplot(grid[2,:], sharex=axAngle)
+
+    axProfiles.set_xlabel(r"$x - x_0$ %s"%unit)
+    axProfiles.set_ylabel(r"$y - y_0$ %s"%unit)
+
+    axAngle.set_xlabel("abscisse curviligne %s"%unit)
+    axAngle.set_ylabel("angle (deg)")
+    axAngle.grid(True)
+
+    axCurvature.set_xlabel("abscisse curviligne %s"%unit)
+    axCurvature.set_ylabel("courbure %s"%inv_unit)
+    axCurvature.grid(True)
+
+    for mark in marks:
+        image, name = mark["image"], mark["name"]
+        mark_index = mark["intersection_index"]
+        time = mark.get("time")
+        if time is not None:
+            # Time in minutes
+            name = "mark " + str(name) + " (t = %imin)"%time
+        else:
+            # Image number
+            name = "mark " + str(name) + " (t = %i)"%image
+
+        s_i, angles_i, lines_i = s[image], angles[image], lines[image]
+        x, y = lines_i[:, 0], lines_i[:, 1]
+
+        # Remove non-valid values
+        imax = find(angles_i.mask == False).max() + 1
+        angles_i = angles_i[:imax]
+        s_i = s_i[:imax]
+        x = x[:imax]
+        y = y[:imax]
+
+        curvatures, smooth_angles = get_tige_curvature(angles_i, s_i,
+                                                       smoothing=True, window_width=W)
+        smooth_angles = rad2deg(smooth_angles)
+        if angle_0_360.get():
+            angles = convert_angle(angles)
+            smooth_angles = convert_angle(smooth_angles)
+
+        l, = axAngle.plot(s_i, smooth_angles, '-', label=name)
+        color = l.get_color()
+        # Big point where the mark is placed
+        axAngle.plot(s_i[mark_index], smooth_angles[mark_index], 'o', color=color, ms=4)
+
+        axCurvature.plot(s_i, curvatures, '--', color=color, label=name)
+        # Big point where the mark is placed
+        axCurvature.plot(s_i[mark_index], curvatures[mark_index],
+                         'o', color=color, ms=4)
+        # The averaging zone (used for computing mean curvature) as a continuous line
+        averaging_zone = slice(mark_index, mark_index+nb_averaging_points)
+        axCurvature.plot(s_i[averaging_zone], curvatures[averaging_zone], '-',
+                         color=color)
+
+        profile = mpl.Line2D(x, y)
+        profile.set_linestyle("-")
+        profile.set_linewidth(1)
+        profile.set_color(color)
+        axProfiles.add_line(profile)
+        # Big point where the mark is placed
+        xy_mark = mark["intersection_point_from_base"]
+        axProfiles.plot(xy_mark[0], xy_mark[1], 'o', color=color, ms=4)
+
+        # The averaging zone (used for computing mean curvature) as a thicker line
+        averaging_line = mpl.Line2D(x[averaging_zone], y[averaging_zone])
+        averaging_line.set_linestyle("-")
+        averaging_line.set_linewidth(2)
+        averaging_line.set_color(color)
+        axProfiles.add_line(averaging_line)
+
+    if cur_image not in [mark["image"] for mark in marks]:
+        if get_photo_datetime.get() and dtphoto != []:
+            time = int((dtphoto[cur_image] - dtphoto[0]).total_seconds() / 60.)
+            name = "t = %imin"%time  # time in minutes
+        else:
+            name = "t = %i"%cur_image  # image number
+        s_i, angles_i, lines_i = s[cur_image], angles[cur_image], lines[cur_image]
+        x, y = lines_i[:, 0], lines_i[:, 1]
+        # Remove non-valid values
+        imax = find(angles_i.mask == False).max() + 1
+        angles_i = angles_i[:imax]
+        s_i = s_i[:imax]
+        x = x[:imax]
+        y = y[:imax]
+        curvatures, smooth_angles = get_tige_curvature(angles_i, s_i,
+                                                       smoothing=True, window_width=W)
+        smooth_angles = rad2deg(smooth_angles)
+        if angle_0_360.get():
+            angles_i = convert_angle(angles_i)
+            smooth_angles = convert_angle(smooth_angles)
+        l, = axAngle.plot(s_i, smooth_angles, '-', lw=1, label=name)
+        color = l.get_color()
+        axCurvature.plot(s_i, curvatures, '-', color=color, lw=1, label=name)
+        profile = mpl.Line2D(x, y)
+        profile.set_linestyle("-")
+        profile.set_linewidth(1)
+        profile.set_color(color)
+        axProfiles.add_line(profile)
+
+    axProfiles.axis('equal')
+    axAngle.legend()
+    axCurvature.legend()
+
+    def on_close(event):
+        mpl.close(fig_curvature)
+
+    # Add events for the figure
+    fig_curvature.canvas.mpl_connect('close_event', on_close)
+
+    grid.tight_layout(fig_curvature)
+    fig_curvature.show()
 
 
 def show_growth_length():
