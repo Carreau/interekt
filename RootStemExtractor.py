@@ -35,10 +35,12 @@ matplotlib.rcParams['keymap.forward'] = 'v'
 
 #from pylab import *
 import matplotlib.pylab as mpl
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2TkAgg
 from matplotlib.collections import LineCollection
 from matplotlib.ticker import MultipleLocator
-from matplotlib.backend_bases import cursors
+from matplotlib.colors import SymLogNorm
+from matplotlib.widgets import RectangleSelector
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2TkAgg
+from matplotlib.backend_bases import key_press_handler
 
 from numpy import (array, linspace, newaxis, arctan2, sqrt, sin, cos, pi,
                    timedelta64, nonzero, arange, hstack, diff, NaN, isnan,
@@ -54,19 +56,14 @@ import pandas as pd
 
 import cPickle as pkl
 # implement the default mpl key bindings
-from matplotlib.backend_bases import key_press_handler
-from matplotlib.widgets import RectangleSelector
-from new_libgravimacro import (save_results, load_results,
+from new_libgravimacro import (load_results, ProcessImages,
                                traite_tiges2, traite_tige2,
                                get_differential_arc_length,
-                               get_differential_arc_length_for_one_image,
-                               integrate_diff_arc_length, get_arc_length,
+                               integrate_diff_arc_length,
                                get_tige_curvature,
+                               convert_angle,
                                plot_sequence,
-                               convert_angle, get_photo_time, Image,
-                               compute_pattern_motion, ProcessImages,
-                               get_tiges_lines,
-                               do_intersect, moving_avg_cookbook)
+                               do_intersect)
 
 import rootstem_hdf5_store as h5store
 
