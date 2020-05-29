@@ -80,6 +80,7 @@ finddigits = re.compile(r'\d+?')
 from ttk import Style, Button, Frame, Progressbar, Entry, Scale
 from threading import Thread
 import Queue
+from collections import OrderedDict
 
 __version__ = '20012020'
 
@@ -114,6 +115,7 @@ pixel_distance = None
 cm_distance = None
 tk_list_images = None # Contient l'objet TK listbox qui accueil les noms des images
 tk_toplevel_listimages = None # Contient la fenetre TK qui contient la list des images
+tk_tige_offset = None # Contains the offset for tige skeleton detection
 hdf5file = None #Contient l'emplacement du fichier hdf5 qui contient les données
 PAS_TRAITEMENT = 0.3
 CURVATURE_AVERAGING_LENGTH = 2  # Length (in cm) of the zone over which the curvature is averaged
@@ -3765,16 +3767,18 @@ def pixel_calibration():
     calbutton_updatecalibration.pack(fill=Tk.X)
 
 
-def trouve_dict_subkeys(input_dict):
-    """"
-    Fonction pour trouver les clefs d'un dictionnaire contenu dans un autre dictionnaire.
+def find_dict_subkeys(input_dict):
+    """"Find keys of a dictionary nested in another dictionary.
 
-    data = {"0": {"a":0,"b":1},
+    Example
+    -------
+    data = {"0": {"a":0, "b":1},
             "1": {"a": 10, "b": 12}}
 
-    La fonction retourne ["a", "b"] ou [] si les sous dictionnaires sont vides
-    """
+    find_dict_subkeys(data)
 
+    Returns: ["a", "b"]
+    """
     dict_keys = []
     for key in list(input_dict):
         if input_dict[key] is not None:
@@ -3783,91 +3787,145 @@ def trouve_dict_subkeys(input_dict):
 
     return dict_keys
 
-def _export_tige_id_mapper_to_csv():
-    """
-    Fonction pour exporter les données de phénotypage des tiges/racines 
-    Beta et Gamma etc...
-    """
+
+def _export_tige_id_mapper_to_csv(summary=True):
+    """Export phenotyping data into CSV file."""
 
     proposed_filename = "Phenotype_gravi_proprio.csv"
-    outfileName = tkFileDialog.asksaveasfilename(parent=root,
-                                                  filetypes=[("Comma Separated Value, csv","*.csv")],
-                                                  title=u"Export des données de phénotypage",
-                                                  initialfile=proposed_filename,
-                                                  initialdir=base_dir_path)
+    outfileName = tkFileDialog.asksaveasfilename(
+        parent=root,
+        filetypes=[("Comma Separated Value, csv","*.csv")],
+        title=u"Export des données de phénotypage",
+        initialfile=proposed_filename,
+        initialdir=base_dir_path)
 
     if len(outfileName) > 0:
 
         # On récupère les données dans le fichier hdf5
         L_data = h5store.get_postprocessing(hdf5file, 'L_data')
-        G_data = h5store.get_postprocessing(hdf5file, 'G_data')
-        B_data = h5store.get_postprocessing(hdf5file, 'B_data')
-        Beta_data = h5store.get_postprocessing(hdf5file, 'Beta_data')
+        growth_data = h5store.get_postprocessing(hdf5file, 'growth_data')
+        beta_data = h5store.get_postprocessing(hdf5file, 'beta_data')
         gamma_data = h5store.get_postprocessing(hdf5file, 'gamma_data')
+        B_data = h5store.get_postprocessing(hdf5file, 'B_data')
         tiges_names = h5store.get_tiges_names(hdf5file)
         hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
 
         # Il faut trouver les clés des données standards pour chaque dico
-        L_keys = trouve_dict_subkeys(L_data)
-        G_keys = trouve_dict_subkeys(G_data)
-        B_keys = trouve_dict_subkeys(B_data)
-        Beta_keys = trouve_dict_subkeys(Beta_data)
-        gamma_keys = trouve_dict_subkeys(gamma_data)
+        L_keys = find_dict_subkeys(L_data)
+        growth_keys = find_dict_subkeys(growth_data)
+        beta_keys = find_dict_subkeys(beta_data)
+        gamma_keys = find_dict_subkeys(gamma_data)
+        B_keys = find_dict_subkeys(B_data)
 
         scale_cmpix = h5store.get_pixelscale(hdf5file)
 
         ntiges = len(base_tiges)
         output = pd.DataFrame()
-        try:
+        column_names = []  # to keep column name order
+        if summary:
             for i in range(ntiges):
-                tmp_out = {}
-                tmp_out['scale (cm/pix)'] = scale_cmpix
-                tmp_out['id_tige'] = hdf_tiges_id[i]
-                tmp_out['tige_name'] = tiges_names[i]
+                output_i = OrderedDict()
+                output_i['tige_name'] = tiges_names[i]
 
                 hdf_id = hdf_tiges_id[i]
 
-                if hdf_id in L_data:
-                    for key in L_keys:
-                        if L_data[hdf_id] is None:
-                            tmp_out["L_%s" % key] = None
-                        else:
-                            tmp_out["L_%s" % key] = L_data[hdf_id][key]
+                L_dict = L_data.get(hdf_id)
+                growth_dict = growth_data.get(hdf_id)
+                beta_dict = beta_data.get(hdf_id)
+                gamma_dict = gamma_data.get(hdf_id)
 
-                if hdf_id in G_data:
-                    for key in G_keys:
-                        if G_data[hdf_id] is None:
-                            tmp_out["G_%s" % key] = None
-                        else:
-                            tmp_out["G_%s" % key] = G_data[hdf_id][key]
+                if beta_dict is not None and "beta_tilde" in beta_dict:
+                    output_i["beta_tilde"] = beta_dict["beta_tilde"]
+                    output_i["beta_fit_R2"] = beta_dict["R2"]
 
-                if hdf_id in B_data:
-                    for key in B_keys:
-                        if B_data[hdf_id] is None:
-                            tmp_out["B_%s" % key] = None
-                        else:
-                            tmp_out["B_%s" % key] = B_data[hdf_id][key]
+                if gamma_dict is not None and "RER_unit" in gamma_dict:
+                    RER_unit = gamma_dict["RER_unit"]
+                    output_i["gamma_(%s)"%RER_unit] = gamma_dict["gamma"]
+                    output_i["gamma_fit_R2"] = gamma_dict["R2"]
+                    gamma_tilde = gamma_dict.get("gamma_tilde")
+                    if gamma_tilde is not None:
+                        output_i["gamma_tilde"] = gamma_tilde
+                        output_i["RER_gamma_(%s)"%RER_unit] = gamma_dict["RER"]
+                        length_unit = gamma_dict["length_unit"]
+                        output_i["Lgz_gamma_(%s)"%length_unit] = gamma_dict["Lgz"]
 
-                if hdf_id in Beta_data:
-                    for key in Beta_keys:
-                        if Beta_data[hdf_id] is None:
-                            tmp_out["Beta_%s" % key] = None
-                        else:
-                            tmp_out["Beta_%s" % key] = Beta_data[hdf_id][key]
+                if L_dict is not None and "Lf" in L_dict:
+                    length_unit = L_dict["length_unit"]
+                    output_i["Lf_(%s)"%length_unit] = L_dict["Lf"]
 
-                if hdf_id in gamma_data:
-                    for key in gamma_keys:
-                        if gamma_data[hdf_id] is None:
-                            tmp_out["gamma_%s" % key] = None
-                        else:
-                            tmp_out["gamma_%s" % key] = gamma_data[hdf_id][key]
+                if growth_dict is not None and "dLdt" in growth_dict:
+                    dLdt_unit = growth_dict["dLdt_unit"]
+                    output_i["dLdt_(%s)"%dLdt_unit] = growth_dict["dLdt"]
 
-                output = output.append(tmp_out, ignore_index=True)
-        except Exception as e:
-                print(u"Error dans l'export des données\nError (tige %i): %s"%(i, e))
+                if beta_dict is not None and "beta_tilde" in beta_dict:
+                    output_i["radius_(%s)"%length_unit] = beta_dict["radius"]
+                    output_i["Ainit_(rad)"] = beta_dict["Ainit"]
+                    dAdt_unit = beta_dict["dAdt_unit"]
+                    output_i["dAdt_(%s)"%dAdt_unit] = beta_dict["dAdt"]
 
-        print(u"Saved to %s"%outfileName)
+                output_i['scale (cm/pix)'] = scale_cmpix
+
+                new_column_names = list(output_i.keys())
+                if len(new_column_names) > len(column_names):
+                    column_names = new_column_names
+
+                output = output.append(output_i, ignore_index=True)
+        else:
+            try:
+                for i in range(ntiges):
+                    output_i = OrderedDict()
+                    output_i['scale (cm/pix)'] = scale_cmpix
+                    output_i['id_tige'] = hdf_tiges_id[i]
+                    output_i['tige_name'] = tiges_names[i]
+
+                    hdf_id = hdf_tiges_id[i]
+
+                    if hdf_id in L_data:
+                        for key in L_keys:
+                            if L_data[hdf_id] is None:
+                                output_i["L_%s" % key] = None
+                            else:
+                                output_i["L_%s" % key] = L_data[hdf_id][key]
+
+                    if hdf_id in growth_data:
+                        for key in growth_keys:
+                            if growth_data[hdf_id] is None:
+                                output_i["growth_%s" % key] = None
+                            else:
+                                output_i["growth_%s" % key] = growth_data[hdf_id][key]
+
+                    if hdf_id in beta_data:
+                        for key in beta_keys:
+                            if beta_data[hdf_id] is None:
+                                output_i["beta_%s" % key] = None
+                            else:
+                                output_i["beta_%s" % key] = beta_data[hdf_id][key]
+
+                    if hdf_id in gamma_data:
+                        for key in gamma_keys:
+                            if gamma_data[hdf_id] is None:
+                                output_i["gamma_%s" % key] = None
+                            else:
+                                output_i["gamma_%s" % key] = gamma_data[hdf_id][key]
+
+                    if hdf_id in B_data:
+                        for key in B_keys:
+                            if B_data[hdf_id] is None:
+                                output_i["B_%s" % key] = None
+                            else:
+                                output_i["B_%s" % key] = B_data[hdf_id][key]
+
+                    new_column_names = list(output_i.keys())
+                    if len(new_column_names) > len(column_names):
+                        column_names = new_column_names
+
+                    output = output.append(output_i, ignore_index=True)
+            except Exception as e:
+                    print(u"Error during data export.\nError (tige %i): %s"%(i, e))
+
+        output = output.reindex(columns=column_names)
         output.to_csv(outfileName, index=False)
+        print(u"Saved to %s"%outfileName)
 
 ###############################################################################
 
