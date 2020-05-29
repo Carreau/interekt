@@ -688,10 +688,13 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
         ax.set_xlim(0,1)
         ax.set_ylim(0,1)
         if text_object is None:
-            text_object = ax.text(0.5,0.5,"Charger des images \nou\n un fichier de resultat (rootstem_data.pkl)",ha='center',va='center')
+            text_object = ax.text(0.5, 0.5,
+            u"""Charger des images \nou\n un fichier de résultats (rootstem_data.h5)""",
+                    ha='center', va='center')
             fig.tight_layout()
         else:
-            text_object.set_text("Charger des images \nou\n un fichier de resultat (rootstem_data.pkl)")
+            text_object.set_text(u"""Charger des images \nou\n
+                                 un fichier de résultats (rootstem_data.h5)""")
 
     else:
         ax.axis('on')
@@ -708,7 +711,7 @@ def plot_image(img_num, keep_zoom=False, force_clear=False, image_resolution=1):
             root.wm_title("RootStemExtractor | %s" % (h5store.get_images_names(hdf5file,
                                                                                img_num)))
         except Exception as e:
-            print('Erreur dans le changement de nom de la fenêtre')
+            print(u"""Erreur dans le changement de nom de la fenêtre""")
             print(e)
 
         # Mise a jour de la position sélectionnée dans la liste des
@@ -879,7 +882,7 @@ def plot_basetiges(force_redraw=False, ratio=1):
         #print('Ajout de la base %i' %i)
         #check tige name
         try:
-            tname = tiges_names[i]
+            tige_name = tiges_names[i]
             base = base_tiges[i]
         except:
             print('No base data for %i'%i)
@@ -916,9 +919,10 @@ def plot_basetiges(force_redraw=False, ratio=1):
             btige_arrow += [ar]
 
             if btige_text[i] is None:
-                btige_text[i] = ax.text(base[0][0]*ratio, base[0][1]*ratio, '%s'%str(tname), color='r')
+                btige_text[i] = ax.text(base[0][0]*ratio, base[0][1]*ratio,
+                                        '%s'%str(tige_name), color='r')
             else:
-                btige_text[i].set_text('%s'%str(tname))
+                btige_text[i].set_text('%s'%str(tige_name))
                 btige_text[i].set_x(base[0][0]*ratio)
                 btige_text[i].set_y(base[0][1]*ratio)
 
@@ -1218,9 +1222,9 @@ def _export_to_csv():
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
                     _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
-            tname = tiges_names[i]
+            tige_name = tiges_names[i]
                 
-            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
+            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
                                      'angle_0_360': convert_angle(tige_tip_angle)})
@@ -1291,9 +1295,9 @@ def _export_xytemps_to_csv():
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
                     _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
-            tname = tiges_names[i]
+            tige_name = tiges_names[i]
                 
-            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
+            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
                                      'x': tige_x.tolist(),
@@ -1345,9 +1349,9 @@ def _export_mean_to_csv():
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
                     _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
-            tname = tiges_names[i]
+            tige_name = tiges_names[i]
                 
-            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
+            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
                                      'angle_0_360': convert_angle(tige_tip_angle)})
@@ -1402,9 +1406,9 @@ def _export_meandata_for_each_tiges():
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
                     _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
-            tname = tiges_names[i]
+            tige_name = tiges_names[i]
                 
-            data_tmp = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
+            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1),
                                      'angle_0_360': convert_angle(tige_tip_angle)})
@@ -1713,9 +1717,10 @@ def remove_tige():
     
     # Récupération des ids dans le fichier hdf5
     tigeid = get_hdf5_tigeid(hdf5file, cur_tige)
-    tname = h5store.get_tiges_names(hdf5file, tigeid)
+    tige_name = h5store.get_tiges_names(hdf5file, tigeid)
     
-    print('Suppression de la tige %s (gui: %i, h5:tige%i)'%(str(tname), cur_tige, tigeid))
+    print('Suppression de la tige %s (gui: %i, h5:tige%i)'%(str(tige_name), cur_tge,
+          tigeid))
     
     # Suppression de la tige dans le fichier hdf5
     h5store.delete_tige(hdf5file, tigeid)
@@ -1741,11 +1746,11 @@ def export_one_tige():
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Le nom de la tige
-    tname = h5store.get_tiges_names(hdf5file, hdf_tige_id)
-    proposed_filename = "tige_%s_image_%i.csv"%(tname, cur_image+1)
+    tige_name = h5store.get_tiges_names(hdf5file, hdf_tige_id)
+    proposed_filename = "tige_%s_image_%i.csv"%(tige_name, cur_image+1)
     outfileName = tkFileDialog.asksaveasfilename(parent=toptige,
                                               filetypes=[("Comma Separated Value, csv","*.csv")],
-                                              title="Export des données tige %s"%tname,
+                                              title="Export des données tige %s"%tige_name,
                                               initialfile=proposed_filename,
                                               initialdir=base_dir_path)
     if len(outfileName) > 0:
@@ -1758,7 +1763,7 @@ def export_one_tige():
         tsmoothy = tsmoothy[:-1]
         tcourbure = diff(tangle)/diff(ts)
         tcourbure = hstack((tcourbure,tcourbure[-1]))
-        data_tmp = {'tige':[tname]*len(tsmoothx),'image':[cur_image+1]*len(tsmoothy),
+        data_tmp = {'tige':[tige_name]*len(tsmoothx),'image':[cur_image+1]*len(tsmoothy),
                     'angle (deg)': tangle,'x (pix)': tsmoothx,'y (pix)': tsmoothy,
                     'abscisse curviligne (pix)': ts, 'courbure c (deg/pix)':tcourbure,
                     'angle_0_360 (pix)': convert_angle(tangle)}
@@ -1769,42 +1774,35 @@ def export_one_tige():
 
         data_tmp.to_csv(outfileName, index=False)
 
-        print("Export finit")
-        
+
 def save_tige_options():
     """
     Fonction pour sauvegarder les options modifiées dans le gui
     (fonction show_tiges_options) dans le fichier hdf5
     """
-    
     reset_graph_data()
 
     new_tige_name = tktigeid.get()
     new_offset = tk_tige_offset.get()
-    id_tige_h5 = get_hdf5_tigeid(hdf5file, cur_tige)
-    
+    hdf5_tigeid = get_hdf5_tigeid(hdf5file, cur_tige)
+
     try:
-        h5store.save_tige_name(hdf5file, id_tige_h5, new_tige_name)
+        h5store.save_tige_name(hdf5file, hdf5_tigeid, new_tige_name)
         # Mise a jour des données de la tiges dans le fichier hdf5
         new_data_tige = {"Tiges_seuil_offset": new_offset}
         #besoin de recup l'id de la tiges dans le fichier hdf5
-        h5store.save_tige_dict_to_hdf(hdf5file, id_tige_h5,
-                                      new_data_tige)
-        
+        h5store.save_tige_dict_to_hdf(hdf5file, hdf5_tigeid, new_data_tige)
     except Exception as e:
         print(u"La mise à jour des options a raté")
         print(e)
-
 
     # Rechargement des données des tiges a partir du hdf5
     load_hdf5_tiges(hdf5file)
     
     # Replot the main image
-    plot_image(cur_image, keep_zoom=True, force_clear=True)
+    plot_image(cur_image, keep_zoom=False, force_clear=True)
 
 
-toptige = None
-tk_tige_offset = None
 def show_tige_options():
     global toptige, tktigeid, tk_tige_offset
 
@@ -1813,32 +1811,35 @@ def show_tige_options():
     floatmenuisopen = False
     
     # Récupération des données du fichier hdf5 et de la variable tige_id_mapper
-    tname = tiges_names[cur_tige]
-    id_tige_hdf = get_hdf5_tigeid(hdf5file, cur_tige)
-    seuil = h5store.get_postprocessing(hdf5file, 'Tiges_seuil_offset', id_tige_hdf)
+    tige_name = tiges_names[cur_tige]
+    hdf5_tigeid = get_hdf5_tigeid(hdf5file, cur_tige)
+    seuil = h5store.get_postprocessing(hdf5file, 'Tiges_seuil_offset', hdf5_tigeid)
 
     # Ajout d'une boite tk pour l'export
     toptige = Tk.Toplevel(master=root)
-    toptige.title("Réglage des option pour la tige: tige%i du fichier hdf"%id_tige_hdf)
+    toptige.title("Réglage des option pour la tige: tige%i du fichier hdf"%hdf5_tigeid)
 
     #Case pour changer nom de la tige
     idframe = Tk.Frame(toptige)
     Tk.Label(idframe, text='Nom de la tige:').pack(fill='x', expand=True)
     tktigeid = Tk.Entry(idframe)
-    tktigeid.insert(0, str(tname))
+    tktigeid.insert(0, str(tige_name))
     tktigeid.pack(fill='x', expand=True)
 
-    Tk.Label(idframe, text='Sensibilité du seuil\n (offset n x seuil):').pack(fill='x', expand=True)
+    Tk.Label(idframe, text='Sensibilité du seuil\n (offset n x seuil):').pack(fill='x',
+                                                                              expand=True)
     tk_tige_offset = Tk.DoubleVar()
 
     if seuil is not None:
         tk_tige_offset.set(seuil)
 
     #label = Tk.Label(idframe, textvariable=tk_tige_offset).pack(fill='x', expand=True)
-    w2 = Tk.Scale(idframe, from_=-5, to=5, resolution=0.1, variable=tk_tige_offset, orient=Tk.HORIZONTAL)
+    w2 = Tk.Scale(idframe, from_=-5, to=5, resolution=0.1, variable=tk_tige_offset,
+                  orient=Tk.HORIZONTAL)
     w2.pack(fill='x', expand=True)
 
-    Tk.Button(idframe,text="Sauvegarder", command = save_tige_options).pack(fill='x', expand=True)
+    Tk.Button(idframe, text="Sauvegarder", command=save_tige_options).pack(fill='x',
+                                                                           expand=True)
 
     idframe.pack(fill='x', expand=True)
 
@@ -3285,8 +3286,8 @@ def plot_moyenne():
         # La figure
         legendtige=["tige %s"%str(i) for i in tiges_names]
         fig = mpl.figure(u'Série temporelles avec moyenne',figsize=(10,5))
-        G = mpl.GridSpec(2,4)
-        ax1 = mpl.subplot(G[0,:3])
+        grid = mpl.GridSpec(2,4)
+        ax1 = mpl.subplot(grid[0,:3])
         if angle_0_360.get():
             dataa = "angle_0_360"
         else:
@@ -3299,7 +3300,7 @@ def plot_moyenne():
             mpl.xlabel("Number of images")
         mpl.grid()
 
-        mpl.subplot(G[1,:3], sharex=ax1)
+        mpl.subplot(grid[1,:3], sharex=ax1)
         yplot = 'taille'
         if scale_cmpix is not None:
             data_out['taille(cm)'] = data_out['taille'] * scale_cmpix
@@ -3475,14 +3476,14 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
         if icur_img >= sdx.shape[0] - 1:
             icur_img = sdx.shape[0] - 1
 
-        unit='pix'
+        length_unit='pix'
         if scale_cmpix is not None:
-            unit = 'cm'
+            length_unit = 'cm'
 
         
         newb_data = {'s0': is_start, 'num_img_fit': icur_img, 'Lgz': GoodL,
                      'Lc (fit Log(A over A0))':Lc, 'Lc (fit exp(A over A0))': Lcexp,
-                     'unit': unit, 'B (log)': B, 'B (exp)': Bexp}
+                     'unit': length_unit, 'B (log)': B, 'B (exp)': Bexp}
 
         # Sauvegarde dans le fichier h5
         datadict = {'B_data': newb_data}
@@ -3544,8 +3545,8 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
 
     fig = mpl.figure('B for organ %i'%(cur_tige), figsize=(12,10))
 
-    G = mpl.GridSpec(3,4)
-    ax1 = mpl.subplot(G[:2,2:])
+    grid = mpl.GridSpec(3,4)
+    ax1 = mpl.subplot(grid[:2,2:])
 
     tmpi = h5store.open_hdf5_image(hdf5file, image_debut, 0)
     imgi = tmpi[imgymi:imgyma, imgxmi:imgxma]
@@ -3576,7 +3577,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     if scale_cmpix is not None:
         lscale = 'cm'
 
-    ax2 = mpl.subplot(G[0,:2])
+    ax2 = mpl.subplot(grid[0,:2])
     if cur_tps == -1:
         print_tps = sdx.shape[0] - 1
     else:
@@ -3608,7 +3609,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     pl_seuil_pts, = ax1.plot(tiges.xc[cur_tige,0,ds_start]-imgxmi, tiges.yc[cur_tige,0,ds_start]-imgymi, 'ro', ms=12)
     ax2.legend(loc=0,prop={'size':10})
 
-    ax3 = mpl.subplot(G[1,:2], sharex=ax2)
+    ax3 = mpl.subplot(grid[1,:2], sharex=ax2)
     #print(sfinal, type(sfinal), sfinal.shape)
     #print(dx.shape[0])
     colorm = ax3.pcolormesh(sfinal[~sfinal.mask], arange(sdx.shape[0]), A[:,~sfinal.mask])
@@ -3626,14 +3627,14 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     mpl.xlabel('s (%s)'%lscale)
 
     #Fit sur le log(A/A0)
-    ax4 = mpl.subplot(G[2,:2])
+    ax4 = mpl.subplot(grid[2,:2])
     pl_A_exp,= ax4.plot([], [], 'o')
     fit4exp, = ax4.plot([], [], 'r', lw=2, label='R')
     fit4log, = ax4.plot([], [], 'g--', lw=2, label='R')
     mpl.ylabel('A/A0')
     mpl.xlabel('Sc (%s)'%lscale)
 
-    ax5 = mpl.subplot(G[2,2:])
+    ax5 = mpl.subplot(grid[2,2:])
     pl_A_log, = ax5.plot([], [], 'o')
     fit5, = ax5.plot([], [], 'g', lw=2, label='R')
     mpl.ylabel('log(A/A0)')
@@ -3954,15 +3955,15 @@ if __name__ == '__main__':
     #Floating menu (pour afficher des infos pour une tige)
     floatmenu = Tk.Menu(root, tearoff=0)
     #floatmenu.add_command(label="Inverser la base", command=_reverse_tige)
-    floatmenu.add_command(label="Réglages", command=show_tige_options)
     floatmenu.add_command(label="Séries temporelles", command=show_one_tige)
     floatmenu.add_command(label="Angles et courbures", command=show_angle_and_curvature)
     floatmenu.add_command(label="Obtenir la longueur de croissance",
                           command=show_growth_length)
     floatmenu.add_command(label="Obtenir le taux de croissance", command=show_growth_rate)
-    floatmenu.add_command(label="Obtenir gamma", command=show_gamma)
     floatmenu.add_command(label="Obtenir beta", command=show_beta)
+    floatmenu.add_command(label="Obtenir gamma", command=show_gamma)
     floatmenu.add_command(label="Obtenir B", command=show_B)
+    floatmenu.add_command(label="Réglages", command=show_tige_options)
     floatmenu.add_command(label="Supprimer la base", command=remove_tige)
     floatmenuisopen = False
 
