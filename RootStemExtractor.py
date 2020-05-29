@@ -359,7 +359,7 @@ def convert_pkl_to_hdf(pklfile, hdf5file):
 
     # Sauvegarde de l'échelle
     h5store.save_pixelscale(hdf5file, scale_cmpix)
-    
+
 def load_hdf5_tiges(hdf5file, display_message=True):
     """
     Fonction pour recharger toutes les tiges depuis le fichier hdf5
@@ -371,7 +371,7 @@ def load_hdf5_tiges(hdf5file, display_message=True):
     """
     global tiges_data, base_tiges, btige_plt, btige_text, tiges_names
     global tiges_plot_object
-    
+
     # On trouve combien on a de tiges traitées
     Ntiges = h5store.get_number_of_tiges(hdf5file)
 
@@ -380,7 +380,7 @@ def load_hdf5_tiges(hdf5file, display_message=True):
     btige_plt = [None]*Ntiges
     btige_text = [None]*Ntiges
     tiges_plot_object = [None]*Ntiges
-    
+
     # Chargement du nom des tiges
     if display_message:
         display_mpl_message('Chargement des données en mémoire', ax, canvas)
@@ -388,7 +388,7 @@ def load_hdf5_tiges(hdf5file, display_message=True):
     base_tiges = h5store.get_tiges_bases(hdf5file)
     #Recharge la colormap pour les tiges ouvertes
     set_tiges_colormap()
-    
+
     #Traitement des données
     print(u"Chargement des données du fichier h5 dans la mémoire")    
     tiges_data = h5store.get_tigesmanager(hdf5file)
@@ -400,16 +400,16 @@ def load_hdf5_tiges(hdf5file, display_message=True):
         angle = h5store.get_postprocessing(hdf5file, 'angle', hdf_tige_id)
         if angle is None:
             Traite_data(save_to_hdf5=True)
-            
+
 def load_hdf5_file(hdf5file):
     """
     Fonction pour charger un fichier hdf5 dans rootstemextractor
     """
     global dtphoto
-    
+
     # On charge les données des tiges
     load_hdf5_tiges(hdf5file)
-    
+
     # Doit on charger le temps des photos 
     if get_photo_datetime.get():
         print('Chargement des photos')
@@ -1582,7 +1582,6 @@ def launch_process():
                 print("Taille maximum pour les itérations %i" % max_array_size)
                 
             else:
-
                 max_array_size = 10000
 
             # Creation du thread principal qui va traiter toutes les images
@@ -2797,7 +2796,7 @@ def show_beta(tige_id=None):
         i2 = find(times >= t2)[0]
 
         fit_zone = slice(i1, i2)
-        fit_tip_angles, res, _, _, _ = ma.polyfit(times[fit_zone], tip_angles[fit_zone], 
+        fit_tip_angles, res, _, _, _ = ma.polyfit(times[fit_zone], tip_angles[fit_zone],
                                                   1, full=True)
         dAdt, intercept = fit_tip_angles[0], fit_tip_angles[1]
         plfit_angles.set_data(times[fit_zone], dAdt * times[fit_zone] + intercept)
@@ -3224,40 +3223,14 @@ def show_gamma(tige_id=None, pas=0.3):
     fig_gamma.show()
 
 
-    if cur_image not in [mark["image"] for mark in marks]:
-        if get_photo_datetime.get() and dtphoto != []:
-            time = int((dtphoto[cur_image] - dtphoto[0]).total_seconds() / 60.)
-            name = "t = %imin"%time  # time in minutes
-        else:
-            name = "t = %i"%cur_image  # image number
-        s_i, angles_i, lines_i = s[cur_image], angles[cur_image], lines[cur_image]
-        x, y = lines_i[:, 0], lines_i[:, 1]
-        # Remove non-valid values
-        imax = find(angles_i.mask == False).max()
-        cutoff = 15  # ça c'est une rustine, et je ne comprends pas le problème profond
-        angles_i = angles_i[:imax-cutoff]
-        s_i = s_i[:imax-cutoff]
-        x = x[:imax-cutoff]
-        y = y[:imax-cutoff]
-        smooth_angles = moving_avg_cookbook(angles_i, window_len=W)
-        smooth_curvatures = gradient(smooth_angles, PAS_TRAITEMENT)
-        smooth_angles = rad2deg(smooth_angles)
-        if angle_0_360.get():
-            angles_i = convert_angle(angles_i)
-            smooth_angles = convert_angle(smooth_angles)
-        l, = axAngle.plot(s_i, smooth_angles, '-', lw=1, label=name)
-        color = l.get_color()
-        axCurvature.plot(s_i, smooth_curvatures, '-', color=color, lw=1, label=name)
-        profile = mpl.Line2D(x, y)
-        profile.set_linestyle("-")
-        profile.set_linewidth(1)
-        profile.set_color(color)
-        axProfile.add_line(profile)
+def show_B(tige_id=None):
+    global floatmenuisopen
+    # Force la fermeture du menu popup dans tk
+    floatmenuisopen = False
 
-    axProfile.axis('equal')
-    axAngle.legend()
-    axCurvature.legend()
-    fig.show()
+    Nimgs = h5store.get_number_of_images(hdf5file)
+    get_growth_length(tiges_data, cur_tige, image_debut=0, image_fin=Nimgs-1)
+    mpl.gcf().show()
 
 
 def show_curvature_around_mark(mark_number):
@@ -3298,13 +3271,13 @@ def plot_moyenne():
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
                     _ = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
-            tname = tiges_names[i]
+            tige_name = tiges_names[i]
                 
-            data_tmp[i] = pd.DataFrame({'tige': tname, 'angle': tige_tip_angle,
-                                     'temps': tps, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1),
-                                     'angle_0_360': convert_angle(tige_tip_angle),
-                                     'sequence': 0})
+            data_tmp[i] = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
+                                        'temps': tps, 'taille': tige_taille,
+                                        'rayon': tige_R.mean(1),
+                                        'angle_0_360': convert_angle(tige_tip_angle),
+                                        'sequence': 0})
 
         data_out = pd.concat(data_tmp, ignore_index=True)
 
@@ -3340,8 +3313,6 @@ def plot_moyenne():
             mpl.xlabel("Number of images")
         mpl.grid()
 
-        #axl = subplot(G[:,3])
-        #print legendtige
         ax1.legend(legendtige+["Moyenne"], bbox_to_anchor=(1.02, 1), loc=2)
 
         fig.tight_layout()
@@ -4098,7 +4069,6 @@ if __name__ == '__main__':
         global base_tiges, marks, nbclick, add_tige, add_mark
         global floatmenuisopen
         global plt_measure, add_dist_draw, dist_measure_pts, pixel_distance, used_scale
-        #print event
 
         # Restore focus on the current canvas
         canvas.get_tk_widget().focus_force()
@@ -4174,42 +4144,14 @@ if __name__ == '__main__':
                     else:
                         mark = marks[-1]
                         mark["end"] = xy_scaled
-                        if not find_mark_tige_intersection(mark):
-                            marks.pop()
                         nbclick = 0
                         add_mark = False
-
-                        # Création de la marque dans le fichier hdf5.
-                        # On crée un id qui est plus grand que l'id max
-                        # qui se trouve déjà dans le fichier hdf5.
-#                         tiges_ids = h5store.get_tiges_indices(hdf5file)
-#                         print('ids dans le fichier hdf5' + str(tiges_ids))
-#                         if tiges_ids == []:
-#                             # c'est la première base
-#                             new_tige_id = 0
-#                         else:
-#                             # On ajoute 1 au max
-#                             new_tige_id = max(tiges_ids) + 1
-# 
-#                         print('nouvel id pour la tige dans hdf' + str(new_tige_id))
-#                         h5store.create_tige_in_hdf(hdf5file, new_tige_id)
-# 
-#                         # Besoin de sauvegarder les points de base de la tige
-#                         h5store.save_base_tige(hdf5file, new_tige_id,
-#                                                base_tiges[-1])
-#                         
-#                         # Besoin de crée un nom pour la tige (ancien
-#                         # role du tige_id_mapper). On lui donne le nom
-#                         # qui correspond a son tige_id
-#                         h5store.save_tige_name(hdf5file,
-#                                                new_tige_id,
-#                                                str(new_tige_id))
-
-                        # On recharge les données des tiges dans le GUI
-#                         load_hdf5_tiges(hdf5file, display_mpl_message=False)
-
-                        # Tracé des marques
-                        plot_marks(force_redraw=True)
+                        if not find_mark_tige_intersection(mark):
+                            marks.pop()
+                        else:
+                            # TODO: Création de la marque dans le fichier hdf5.
+                            # Tracé des marques
+                            plot_marks(force_redraw=True)
 
                     change_button_state()
 
@@ -4261,7 +4203,6 @@ if __name__ == '__main__':
     def onPick(event):
         
         if isinstance(event.artist, mpl.Line2D):
-            #print event.mouseevent
             thisline = event.artist
             label = thisline.get_label()
             
@@ -4319,7 +4260,6 @@ if __name__ == '__main__':
                 canvas._tkcanvas.config(cursor='crosshair')
             else:
                 canvas._tkcanvas.config(cursor='arrow')
-        #print(cursors.POINTER)
         
     # Connxion de fonctions retours au canvas matplotlib
     cidkey = canvas.mpl_connect('key_press_event', on_key_event)
