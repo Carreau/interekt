@@ -4275,6 +4275,20 @@ if __name__ == '__main__':
 
     root.protocol('WM_DELETE_WINDOW', onclose)
 
+    if len(sys.argv) > 1 and '.h5' in sys.argv[1]:
+
+        # On enregistre le chemin vers le fichier hdf5file
+        hdf5file = sys.argv[1]
+
+        # On charge le fichier
+        load_hdf5_file(hdf5file)
+
+        change_button_state()
+        plot_image(0, force_clear=True)
+
+        #Restore focus on the current canvas
+        canvas.get_tk_widget().focus_force()
+
 
     root.mainloop()
 
