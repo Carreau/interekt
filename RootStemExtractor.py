@@ -5,9 +5,11 @@ Created on Mon May 18 14:14:54 2015
 
 Petite interface graphique pour traiter les tiges ou les racines
 
-@author: hugo chauvet
+@authors: Hugo Chauvet and Félix Hartmann
 
-Change:
+Changes:
+29/05/2020: [Félix] Adding growth rate estimation for computing beta_tilde and beta_tilde
+                    + improved export of phenotyping data to CSV file.
 20/01/2020: [Félix] Adding Lagrangian marks
                     + popup window for manualy estimating the growth length using curvature heatmap
 06/09/2019: [Hugo] Fin de la première version compatible HDF5
@@ -48,14 +50,12 @@ from numpy import (array, linspace, newaxis, arctan2, sqrt, sin, cos, pi,
                    ma, ones, exp, log, argsort, gradient)
 from numpy.linalg import norm
 
-
 from pylab import find
 from scipy.optimize import fmin
 import pandas as pd
-#pd.options.display.mpl_style = 'default'
 
 import cPickle as pkl
-# implement the default mpl key bindings
+
 from new_libgravimacro import (load_results, ProcessImages,
                                traite_tiges2, traite_tige2,
                                get_differential_arc_length,
@@ -82,7 +82,7 @@ from threading import Thread
 import Queue
 from collections import OrderedDict
 
-__version__ = '20012020'
+__version__ = '28052020'
 
 ########################## GLOBAL DATA ########################################
 tiges_data = None
