@@ -1621,9 +1621,12 @@ def Traite_data(save_to_hdf5=False):
     long du profil de la tige ou l'on fait la moyenne de l'angle au
     bout ("tiges_measure_zone", dimension Ntiges x Nimages)
     """
+    if not tiges_data:  # if no tige has been processed
+        return
+
     tiges_x, tiges_y, tiges_s, tiges_tailles, tiges_angles, tiges_tip_angles, \
-            tiges_lines, tiges_measure_zone = traite_tiges2(tiges_data, pas=PAS_TRAITEMENT,
-                                               return_estimation_zone=True)
+            tiges_lines, tiges_measure_zone = traite_tiges2(
+                tiges_data, pas=PAS_TRAITEMENT, return_estimation_zone=True)
 
     if save_to_hdf5:
         for id_tige in range(len(tiges_x)):
