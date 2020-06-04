@@ -446,10 +446,10 @@ def get_images_names(hdf5file, img_pos=None):
             max_img = len(f['/images'].keys())
             for i in range(max_img):
                 key = 'T%i'%i
-                output_names += [f['/images/'+key].attrs['name']]
+                output_names += [f['/images/'+key].attrs['name'].decode()]
         else:
             key = 'T%i' % img_pos
-            output_names = f['/images/'+key].attrs['name']
+            output_names = f['/images/'+key].attrs['name'].decode()
 
     return output_names
 
@@ -707,11 +707,11 @@ def get_tiges_names(hdf5file, tige_num=None):
         with h5py.File(hdf5file, 'r') as f:
             for idt in tiges_ids:
                 if 'data/tige%i/name' % idt in f:
-                    tname = h5todict(hdf5file, path='data/tige%i/name'%idt)
+                    tname = h5todict(hdf5file, path='data/tige%i/name'%idt).decode()
                     tiges_names += [tname]
                 else:
                     print('La tige %i a pas de nom' % idt)
-                    tiges_names += [str(idt)]
+                    tiges_names += [str(idt, "utf-8")]
 
     # Si c'est une seule tige dont on veut le nom on fait pas de liste
     if tige_num is not None:

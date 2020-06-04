@@ -45,9 +45,9 @@ class DraggableLines:
         self.press = None
         self.background = None
         self.changed = False
-	if linked is not None:
-	    self.linked = linked  # self.linked is a subset of self.lines
-	else:
+        if linked is not None:
+            self.linked = linked  # self.linked is a subset of self.lines
+        else:
             self.linked = []
 
     def connect(self):

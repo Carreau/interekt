@@ -47,9 +47,13 @@ from scipy import signal
 import matplotlib.pylab as mpl
 
 import glob
-import cPickle as pickle
 import time
 import os
+
+try:
+    import cPickle as pickle  # only used with Python 2
+except:   # if Python 3, we ignore it
+    pass
 
 try:
     from IPython.display import HTML, Javascript, display, clear_output
@@ -1010,7 +1014,8 @@ def auto_seuil(image, xi, yi):
 
 
 def save_results(results, nameout):
-    # Dump
+    # No longer used.
+    # Left there to document outdated use of pickled data
     with open(nameout, "wb") as out:
         pickle.dump(results, out, protocol=2)
 
@@ -1074,17 +1079,18 @@ def moving_average(x, window_width=11, window='hanning'):
     """
 
     if x.ndim != 1:
-        raise ValueError, "smooth only accepts 1 dimension arrays."
+        raise ValueError("Smooth only accepts 1 dimension arrays.")
 
     if x.size < window_width:
-       raise ValueError, "Input vector needs to be bigger than window width."
+       raise ValueError("Input vector needs to be bigger than window width.")
 
     window_width = int(window_width)
     if window_width < 3:
         return x
 
     if not window in ['flat', 'hanning', 'hamming', 'bartlett', 'blackman']:
-        raise ValueError, "Window is on of 'flat', 'hanning', 'hamming', 'bartlett', 'blackman'"
+        raise ValueError("""Window is on of 'flat', 'hanning', 'hamming', """
+                         """'bartlett', 'blackman'""")
 
     s = numpy.r_[x[window_width-1:0:-1], x, x[-2:-window_width-1:-1]]
     if window == 'flat':
