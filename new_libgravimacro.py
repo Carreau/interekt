@@ -920,7 +920,7 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto",
 
     # Lancement du traitement avec ou sans threads
     ta = time.time()
-    if _windows:
+    if not python2 or python2 and _windows:
         results = mp.Queue()
         tasks = mp.JoinableQueue()
     else:
