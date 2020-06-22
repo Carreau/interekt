@@ -41,7 +41,6 @@ Un groupe qui contient les données relatives à chaque tiges
 
 import h5py
 import numpy as np
-from pylab import find
 import datetime
 import PIL
 import io
@@ -822,7 +821,7 @@ class TigesManager():
 
         # Find the maximum of unmasked data using the first non-null sum on xc data
         try:
-            iend_data = find(self.xc.sum(axis=(0, 1)).mask == True)[0]
+            iend_data = np.flatnonzero(self.xc.sum(axis=(0, 1)).mask == True)[0]
         except:
             iend_data = 0
 

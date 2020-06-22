@@ -13,6 +13,12 @@ Modif
 13/10/2016 Hugo: Clean the file libgravimacro to only keep one method and usefull functions
 
 """
+import sys, os
+if sys.version_info[0] < 3:
+    python2 = True
+else:
+    python2 = False
+
 import platform
 if (platform.system().lower() == "windows"):
     _windows = True
@@ -29,7 +35,7 @@ except:
 
 from math import factorial
 import numpy
-from numpy import (array, asarray, uint8, ma, arctan2, sqrt,
+from numpy import (array, asarray, uint8, ma, arctan2, sqrt, flatnonzero,
                    gradient, sign, ctypeslib, ones, vstack, hstack,
                    arange, sin, cos, diff, linspace, tan, convolve,
                    cumsum, rad2deg, zeros, zeros_like, pi, log, exp,
@@ -40,8 +46,8 @@ from numpy.linalg import pinv
 # futurs version de Numpy > 1.11) changement de mode de copy du mask
 warnings.filterwarnings('ignore')
 
-from pylab import find, where
-from scipy.stats import circmean  # Pour faire des moyenne d'angle correcte!!!
+from pylab import where
+from scipy.stats import circmean  # for correct means of angular values
 from scipy import ndimage
 from scipy import signal
 import matplotlib.pylab as mpl
@@ -50,10 +56,8 @@ import glob
 import time
 import os
 
-try:
+if python2:
     import cPickle as pickle  # only used with Python 2
-except:   # if Python 3, we ignore it
-    pass
 
 try:
     from IPython.display import HTML, Javascript, display, clear_output
@@ -80,7 +84,6 @@ except:
 
 import datetime
 import re
-from scipy.misc import fromimage
 import rootstem_hdf5_store as h5store
 from rootstem_hdf5_store import TigesManager, get_photo_time
 
@@ -152,9 +155,9 @@ class Image():
         imgc = imgobj.crop(crop).convert('L')
 
         if self.use_bw:
-            return fromimage(imgc) / 255.0
+            return asarray(imgc) / 255.0
         else:
-            return fromimage(imgc, 'gray') / 255.0
+            return asarray(imgc, 'gray') / 255.0
 
     def load(self, fname):
         """ 
@@ -301,7 +304,7 @@ class TigesNew():
 
         # Find the maximum of unmasked data using the first non-null sum on xc data
         try:
-            iend_data = find(self.xc.sum(axis=(0, 1)).mask == True)[0]
+            iend_data = flatnonzero(self.xc.sum(axis=(0, 1)).mask == True)[0]
         except:
             iend_data = 0
 
@@ -396,8 +399,8 @@ def get_min_max(z, coupure=0.1):
         # Recup le gradient position du gradient max pour obtenir le bord
         gradz = gradient(sign(zic))
         # On va chercher tous les pics positifs et negatifs
-        ib1 = find(gradz == 1.0)
-        ib2 = find(gradz == -1.0)
+        ib1 = flatnonzero(gradz == 1.0)
+        ib2 = flatnonzero(gradz == -1.0)
 
         if len(ib1) > 0 and len(ib2) > 0:
             ib1 = ib1[0]
@@ -482,7 +485,7 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
 
     # Boucle jusqu'au sommet
     if xc != 30000.0 and yc != 30000.0:
-        for i in xrange(Max_iter - 1):
+        for i in range(Max_iter - 1):
             if show_tige:
                 # mpl.figure('test')
                 linedetect.set_data(xi, yi)
@@ -530,7 +533,8 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
                     # CAR singularité quand on passe de -180 a +180 (vers le bas aligné avec g !!!!) ou de +0 à -0
                     # BUG RESOLVED WITH CIRCMEAN
 
-                    thetatmp = circmean(arctan2(-diff(buffx[-bufferangle / 2:]), -diff(buffy[-bufferangle / 2:])))
+                    thetatmp = circmean(arctan2(-diff(buffx[-bufferangle // 2:]),
+                                        -diff(buffy[-bufferangle // 2:])))
                     theta = circmean(ma.hstack([bufftheta[-bufferangle:], thetatmp]))
                     # print theta
                     tthetas[id_tige, cpt] = theta
@@ -1232,10 +1236,10 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
     measure_zone = []  # List to store indices where we do the mean of values
 
     # boucle sur les tiges
-    for i in xrange(Ntige):
+    for i in range(Ntige):
         measure_zonet = []
         # boucle sur le temps
-        for t in xrange(Ntime):
+        for t in range(Ntime):
             # Test si pas de detection des le debut
             tmp = ma.masked_invalid(tiges.xc[itige[i], t, :])
 
@@ -1312,7 +1316,7 @@ def get_differential_arc_length(tiges_data, tige, cutoff=5, pas=0.3):
     dx, dy = diff(xt, 1), diff(-yt, 1)
     sdx, sdy = zeros_like(dx) - 3000, zeros_like(dy) - 3000
 
-    for i in xrange(dx.shape[0]):
+    for i in range(dx.shape[0]):
         sdxi, sdyi = get_differential_arc_length_for_one_image(tiges_data, tige, i,
                                                                cutoff=cutoff, pas=pas)
         sdx[i], sdy[i] = sdxi, sdyi
@@ -1396,11 +1400,11 @@ def get_tiges_lines(xc, yc):
     Ntime = len(xc[0, :, 0])
     lines = [None] * Ntige
     # boucle sur les tiges
-    for i in xrange(Ntige):
+    for i in range(Ntige):
         """
         linest = []
         # boucle sur le temps
-        for t in xrange(Ntime):
+        for t in range(Ntime):
             linest += [zip(xc[i, t], yc[i, t])]
         lines[i] = linest
         """
@@ -1443,7 +1447,7 @@ def plot_tiges(xt, yt, Lt, Tt, linest):
     cmin = -Tt.mean(0).max()
     cmax = Tt.mean(0).max()
 
-    for it in xrange(Ntige):
+    for it in range(Ntige):
         lcollec = LineCollection(linest[it], cmap=mpl.cm.PiYG_r, linewidth=(2,), alpha=1,
                                  norm=mpl.Normalize(vmin=cmin, vmax=cmax))
 
@@ -1463,7 +1467,7 @@ def plot_tiges(xt, yt, Lt, Tt, linest):
     axa1 = mpl.subplot(G[1, :])
     mpl.plot(Lt.T)
     mpl.plot(Lt.mean(0), 'k', lw=3)
-    mpl.legend([str(i) for i in xrange(Ntige)], loc=0, ncol=3, title='tiges',
+    mpl.legend([str(i) for i in range(Ntige)], loc=0, ncol=3, title='tiges',
                framealpha=0.3)
     mpl.subplot(G[2, :], sharex=axa1)
     mpl.plot(Tt.T)

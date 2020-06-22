@@ -30,6 +30,11 @@ Changes:
 
 import sys, os
 if sys.version_info[0] < 3:
+    python2 = True
+else:
+    python2 = False
+
+if python2:
     import Tkinter as Tk, tkFileDialog as filedialog, tkMessageBox as messagebox
     from ttk import Style, Button, Frame, Progressbar, Entry, Scale
     import Queue as queue
@@ -39,7 +44,7 @@ else:
     from tkinter.ttk import Style, Button, Frame, Progressbar, Entry, Scale
     import queue
 
-if sys.version_info[0] < 3:
+if python2:
     import cPickle as pkl
 
 import matplotlib
@@ -55,19 +60,19 @@ from matplotlib.ticker import MultipleLocator
 from matplotlib.colors import SymLogNorm
 from matplotlib.widgets import RectangleSelector
 from matplotlib.backend_bases import key_press_handler
-if sys.version_info[0] < 3:
+if python2:
     from matplotlib.backends.backend_tkagg import (
         FigureCanvasTkAgg, NavigationToolbar2TkAgg as NavigationToolbar2Tk)
 else:
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 
-from numpy import (array, linspace, newaxis, arctan2, sqrt, sin, cos, pi,
-                   timedelta64, nonzero, arange, hstack, diff, NaN, isnan,
-                   rad2deg, deg2rad, mean, argmin, zeros_like, zeros,
-                   ma, ones, exp, log, argsort, gradient)
+from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, NaN, isnan,
+                   hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
+                   timedelta64, argmin, argsort, nonzero, flatnonzero, diff, gradient,
+                   rad2deg, deg2rad,
+                   )
 from numpy.linalg import norm
 
-from pylab import find
 from scipy.optimize import fmin
 import pandas as pd
 
@@ -2072,7 +2077,7 @@ def show_angle_and_curvature(tige_id=None):
         x, y = lines_i[:, 0], lines_i[:, 1]
 
         # Remove non-valid values
-        imax = find(angles_i.mask == False).max() + 1
+        imax = flatnonzero(angles_i.mask == False).max() + 1
         angles_i = angles_i[:imax]
         s_i = s_i[:imax]
         x = x[:imax]
@@ -2124,7 +2129,7 @@ def show_angle_and_curvature(tige_id=None):
         s_i, angles_i, lines_i = s[cur_image], angles[cur_image], lines[cur_image]
         x, y = lines_i[:, 0], lines_i[:, 1]
         # Remove non-valid values
-        imax = find(angles_i.mask == False).max() + 1
+        imax = flatnonzero(angles_i.mask == False).max() + 1
         angles_i = angles_i[:imax]
         s_i = s_i[:imax]
         x = x[:imax]
@@ -2243,7 +2248,7 @@ def show_growth_length():
     curvatures = zeros_like(angles) - 3000
     cutoff = 15
     for i in range(len(angles)):
-        imax = find(angles[i].mask == False).max() + 1
+        imax = flatnonzero(angles[i].mask == False).max() + 1
         angles_i = angles[i, :imax-cutoff]
         s_i = s[i, :imax-cutoff]
         curvatures_i, smooth_angles_i = get_tige_curvature(angles_i, s_i, smoothing=True,
@@ -2284,7 +2289,7 @@ def show_growth_length():
     axAngle.grid(True)
     axAngle.legend()
 
-    imax = find(smooth_s[-1].mask == False).max() + 1
+    imax = flatnonzero(smooth_s[-1].mask == False).max() + 1
     curvatures_resized = curvatures[:,:imax]
     cmap = mpl.get_cmap('jet')
     colorm = axCurvatureMap.pcolormesh(smooth_s[-1, :imax], times,
@@ -2356,7 +2361,7 @@ def show_growth_length():
                 time = t_min
             elif time > t_max:
                 time = t_max
-            image = find(times >= time)[0]
+            image = flatnonzero(times >= time)[0]
             if time_unit == "min":
                 label = "%imin"%times[image]
             else:
@@ -2370,7 +2375,7 @@ def show_growth_length():
             elif s_gz > smooth_s[initial_image].max():
                 s_gz = smooth_s[initial_image].max()
             # array index at the beginning of the growth zone
-            i_gz = find(smooth_s[initial_image] >= s_gz)[0]
+            i_gz = flatnonzero(smooth_s[initial_image] >= s_gz)[0]
 
             pl_s_gz.set_data(xc[0, i_gz] - imgxmin,
                              yc[0, i_gz] - imgymin)
@@ -2537,11 +2542,11 @@ def show_growth_rate():
         if t1 < times[0] or t1 > times[-1]:
             i1 = "out"
         else:
-            i1 = find(times >= t1)[0]
+            i1 = flatnonzero(times >= t1)[0]
         if t2 < times[0] or t2 > times[-1]:
             i2 = "out"
         else:
-            i2 = find(times >= t2)[0]
+            i2 = flatnonzero(times >= t2)[0]
 
         growth_data = {"L1": L1, "L2": L2, "t1": t1, "t2": t2, "i1": i1, "i2": i2,
                        "dLdt": dLdt, "RER": RER, "Lgz": Lgz,
@@ -2770,11 +2775,11 @@ def show_beta(tige_id=None):
             lengths_fitted = dLdt * (times - t1) + L1
         axLength.plot(times, lengths_fitted, 'k--')
         try:
-            i1 = find(times >= t1)[0]
+            i1 = flatnonzero(times >= t1)[0]
         except:
             ii = 0
         try:
-            i2 = find(times >= t2)[0]
+            i2 = flatnonzero(times >= t2)[0]
         except:
             i2 = -1
         axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
@@ -2818,8 +2823,8 @@ def show_beta(tige_id=None):
         t1 = min(ta, tb)
         t2 = max(ta, tb)
         # Find indices
-        i1 = find(times >= t1)[0]
-        i2 = find(times >= t2)[0]
+        i1 = flatnonzero(times >= t1)[0]
+        i2 = flatnonzero(times >= t2)[0]
 
         fit_zone = slice(i1, i2)
         fit_tip_angles, res, _, _, _ = ma.polyfit(times[fit_zone], tip_angles[fit_zone],
@@ -3065,8 +3070,8 @@ def show_gamma(tige_id=None, pas=0.3):
         else:
             lengths_fitted = dLdt * (times - t1) + L1
         axLength.plot(times, lengths_fitted, 'k--')
-        i1 = find(times >= t1)[0]
-        i2 = find(times >= t2)[0]
+        i1 = flatnonzero(times >= t1)[0]
+        i2 = flatnonzero(times >= t2)[0]
         axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
         # The fixed length Lf is stored in L_data
         L_data = h5store.get_postprocessing(hdf5file, 'L_data', hdf_tige_id)
@@ -3101,8 +3106,8 @@ def show_gamma(tige_id=None, pas=0.3):
         t2 = max(ta, tb)
 
         # Indices de début et fin de la plage de fit
-        i1 = find(times >= t1)[0]
-        i2 = find(times >= t2)[0]
+        i1 = flatnonzero(times >= t1)[0]
+        i2 = flatnonzero(times >= t2)[0]
 
         # Tableaux pour le fit de la différence d'angle
         time_range = times[i1:i2]
@@ -3496,7 +3501,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
     def On_close(evt):
         #Do things when close the B windows.
 
-        is_start = find(sinit >= pl_seuil_tps.get_data()[0][0])[0]
+        is_start = flatnonzero(sinit >= pl_seuil_tps.get_data()[0][0])[0]
         icur_img = int(pl_curv_img.get_data()[1][0])
 
         #Check if it is possible
@@ -3533,7 +3538,7 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
             if cur_tps >= sdx.shape[0]:
                 cur_tps = -1
 
-            ds_start = find(sinit >= pl_seuil_tps.get_data()[0][0])[0]
+            ds_start = flatnonzero(sinit >= pl_seuil_tps.get_data()[0][0])[0]
             pl_seuil_pts.set_data(tiges.xc[cur_tige,0,ds_start]-imgxmi,
                                   tiges.yc[cur_tige,0,ds_start]-imgymi)
 
@@ -3624,7 +3629,8 @@ def get_growth_length(tiges, cur_tige, thresold='auto',
         ds_start = B_data['s0']
     else:
         try:
-            ds_start = len(A.mean(0)) - find( abs( (A.mean(0)-A.mean(0)[0]) - seuil )[::-1] < 5.0 )[0]
+            ds_start = len(A.mean(0)) \
+                    - flatnonzero(abs( (A.mean(0) - A.mean(0)[0]) - seuil)[::-1] < 5. )[0]
         except:
             ds_start = 0
 
