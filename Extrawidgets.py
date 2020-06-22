@@ -174,7 +174,7 @@ class DraggablePoints:
             self.lines.pop(0).remove()
         # Create the line
         if self.linked and len(self.points) >= 2:
-            self.couples = zip(self.points, self.points[1:])
+            self.couples = list(zip(self.points, self.points[1:]))
             if self.closed:
                 self.couples.append([self.points[-1], self.points[0]])
             for P1, P2 in self.couples:
