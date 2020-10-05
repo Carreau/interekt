@@ -1,4 +1,4 @@
-# RootStemExtractor
+# Interekt
 
 **MOVE FROM GITHUB ([https://github.com/hchauvet/RootStemExtractor](https://github.com/hchauvet/RootStemExtractor)) TO THE INRA Gitlab**
 
@@ -9,6 +9,7 @@ This an early public release of the code, a documentation is in preparation.
 ![Screenshot](https://github.com/hchauvet/RootStemExtractor/raw/master/img/Screenshot1.png "screenshot")
 
 # ChangeLog
+
 * version 06092019:
   Passage au format hdf5 pour stocker les données, nombreuses
   amélioration et ajout de fonctions pour le phénotypage. 
@@ -24,7 +25,7 @@ This an early public release of the code, a documentation is in preparation.
 
 # Install
 
-For mac and windows user, the simplest way to install it is to download the Anaconda distribution of python (use the branch 2.x of python)
+For Mac and Windows user, the simplest way to install it is to download the Anaconda distribution of python (use the branch 2.x of python)
 
 https://www.continuum.io/downloads
 
@@ -43,12 +44,8 @@ Their are all part of the Anaconda python distribution
 
 ## Windows
 
-double click on **RootStemExtractor.bat** file
+double click on **Windows_Interekt.bat** file
 
 ## On Linux or Mac
 
-open a terminal, go to the RootStemExtractor directory and run `python2 ./RootStemExtractor.py`
-
-### On Mac 
-
-You could try to run the **Mac_RootStemExtractor.app**, it should work...
+open a terminal, go to the RootStemExtractor directory and run `python ./interekt.py`

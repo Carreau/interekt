@@ -99,7 +99,7 @@ from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
                                do_intersect,
                                load_results) # 'load_results' is old method for pkl files
 
-import rootstem_hdf5_store as h5store
+import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
