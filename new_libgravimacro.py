@@ -84,8 +84,8 @@ except:
 
 import datetime
 import re
-import rootstem_hdf5_store as h5store
-from rootstem_hdf5_store import TigesManager, get_photo_time
+import interekt_hdf5_store as h5store
+from interekt_hdf5_store import TigesManager, get_photo_time
 
 import traceback
 # Regexp pour trouver des nombres dans une ligne de texte
