@@ -1,10 +1,9 @@
-# English translations for PACKAGE package.
-# Copyright (C) 2020 ORGANIZATION
-# Felix Hartmann <felix.hartmann@inrae.fr>, 2020.
+# English translations for Interekt package.
+# Felix Hartmann <felix.hartmann@inrae.fr>, 2021.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: PACKAGE VERSION\n"
+"Project-Id-Version: 2021-04-09\n"
 "POT-Creation-Date: 2020-06-17 15:26+CEST\n"
 "PO-Revision-Date: 2020-06-17 15:36+0200\n"
 "Last-Translator: Felix Hartmann <felix.hartmann@inrae.fr>\n"
