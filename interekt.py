@@ -443,7 +443,6 @@ def load_hdf5_tiges(hdf5file, display_message=True):
     # Chargement du nom des tiges
     if display_message:
         interekt.display_message(_("""Loading data"""))
-        #interekt.display_message(_("""Chargement des données"""))
     tiges_names = h5store.get_tiges_names(hdf5file)
     base_tiges = h5store.get_tiges_bases(hdf5file)
     #Recharge la colormap pour les tiges ouvertes
@@ -3883,20 +3882,23 @@ class Interekt:
 
     def onmousemove(self, event):
         """
-        Fonction déclancher à chaque mouvement de la souris dans le
-        canvas matplotlib
+        Method called each time the mouse moves within the Matplotlib canvas.
+        It changes the mouse pointer icon depending on the current mode.
         """
-        if self.toolbar._active == 'PAN':
-            self.canvas._tkcanvas.config(cursor='hand2')
-
-        if self.toolbar._active == 'ZOOM':
-            self.canvas._tkcanvas.config(cursor='sizing')
-
-        if self.toolbar._active is None:
+        # for Interekt-specific actions
+        if not self.toolbar.mode:  # no zoom nor span
             if add_tige:
                 self.canvas._tkcanvas.config(cursor='crosshair')
             else:
                 self.canvas._tkcanvas.config(cursor='arrow')
+
+        # if zoom button pressed, set a 'resize' icon
+        elif self.toolbar.mode == 'zoom rect':
+            self.canvas._tkcanvas.config(cursor='sizing')
+
+        # if pan button pressed, set a hand icon
+        elif self.toolbar.mode == 'pan/zoom':
+            self.canvas._tkcanvas.config(cursor='hand2')
 
 
     def change_button_state(self):
