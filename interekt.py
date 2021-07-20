@@ -844,7 +844,7 @@ def none_print(**kwargs):
 def check_process():
     global root, infos_traitement
 
-    if thread_process.isAlive():
+    if thread_process.is_alive():
         update_tk_progress(infos_traitement, root)
         root.after(20, check_process)
 
