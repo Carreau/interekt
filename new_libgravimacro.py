@@ -414,7 +414,7 @@ def get_min_max(z, coupure=0.1):
 
 
 def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
-                   seuil_coupure=0.2, show_tige=False, rayonfilter=True,
+                   seuil_coupure=0.2, percent_diam=1.4, show_tige=False, rayonfilter=True,
                    target=None, output_fig=None):
     """
     Methode d'Olivier
@@ -431,7 +431,6 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
     passflag = True
     imp = image
     # Mon reglage avnt 0.9 et oliv 1.4
-    percent_diam = 1.4
 
     # Astuce pour petit grain de temps dans la boucle
     add_tiges_pts = tige_table.add_point
@@ -682,10 +681,10 @@ class Queue(multiprocessing.queues.Queue):
     
 class TraiteImageThread:
 
-    def __init__(self, image_file, image_num, xypoints, max_iter,
-                 pas=0.3, seuil="auto", Np=100, show_tige=False,
-                 rayonfilter=False, method="Olivier", end_points={},
-                 tiges_seuil_offset={}, output_fig=None):
+    def __init__(self, image_file, image_num, xypoints, max_iter, pas=0.3, seuil="auto",
+                 Np=100, show_tige=False, rayonfilter=False, method="Olivier",
+                 end_points={}, tiges_seuil_offset={}, tiges_percent_diam={},
+                 output_fig=None):
 
         self.img = image_file
         self.image_num = image_num
@@ -699,6 +698,7 @@ class TraiteImageThread:
         self.method = method
         self.end_points = end_points
         self.tiges_seuil_offset = tiges_seuil_offset
+        self.tiges_percent_diam = tiges_percent_diam
         self.output_fig = output_fig
 
         # Create memory space and special variables
@@ -717,7 +717,7 @@ class TraiteImageThread:
         imageprocessor.load(self.img)
         image_bw = imageprocessor.render()
 
-        # TODO: Clean the tige_data to default value before porcessing
+        # TODO: Clean the tige_data to default value before processing
 
         for i in range(self.Ntige):
             xystart = self.xypoints[i]
@@ -732,18 +732,24 @@ class TraiteImageThread:
 
             if self.method == "Olivier":
                 if self.seuil == "auto":
-                    seuiln = auto_seuil(image_bw, xi, yi)
+                    seuil_i = auto_seuil(image_bw, xi, yi)
                 else:
-                    seuiln = self.seuil
+                    seuil_i = self.seuil
 
                 if i in self.tiges_seuil_offset:
-                    dseuil = seuiln * (float(self.tiges_seuil_offset[i]))
+                    dseuil = seuil_i * (float(self.tiges_seuil_offset[i]))
 
                     # Quand sensibilité negative on doit augmenter le seuil pour être moins sensible au gradient d'intentensité
-                    seuiln -= dseuil
+                    seuil_i -= dseuil
 
-                MethodeOlivier(image_bw, self.tige_data, i, self.image_num, xi, yi, self.pas, self.Np, seuiln,
-                               self.show_tige, self.rayonfilter, target, self.output_fig)
+                if i in self.tiges_percent_diam:
+                    percent_diam_i = float(self.tiges_percent_diam[i])
+                else:
+                    percent_diam_i = 1.4  # default value chosen by Hugo
+
+                MethodeOlivier(image_bw, self.tige_data, i, self.image_num, xi, yi,
+                               self.pas, self.Np, seuil_i, percent_diam_i, self.show_tige,
+                               self.rayonfilter, target, self.output_fig)
 
         return self.image_num, self.tige_data
 
@@ -826,12 +832,13 @@ def default_output_print(**kwargs):
     print("Traitement de %i / %i" % (imnum, tot))
 
 
-def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto",
-                  Np=100, thread=False, show_tige=False, base_points=None,
-                  rois=None, gains=20, cut_off=0.2, disk_size=4, rayonfilter=False,
-                  method="Olivier", use_bw=True, color_transform=None, color_band=None,
-                  output_function=default_output_print, output_function_args={}, outputdata=None,
-                  end_points={}, tiges_seuil_offset={}, memory_size=10000, crops=[], output_fig=None):
+def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto", Np=100,
+                  thread=False, show_tige=False, base_points=None, rois=None, gains=20,
+                  cut_off=0.2, disk_size=4, rayonfilter=False, method="Olivier",
+                  use_bw=True, color_transform=None, color_band=None,
+                  output_function=default_output_print, output_function_args={},
+                  outputdata=None, end_points={}, tiges_seuil_offset={},
+                  tiges_percent_diam={}, memory_size=10000, crops=[], output_fig=None):
     """
     Fonction pour lancer le traitement des tiges par recherche de maximum
 
@@ -870,6 +877,9 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto",
             Allow to stop the iterative processe when the distance between the last detected point and the end point is lest than R
 
     -tiges_seuil_offset: dict[tige_id] = offset seuil, en % pour ajouter au seuil auto afin de rendre + (+xx%) ou - (-xx%) sensible la detection
+
+    -tiges_percent_diam: dict[tige_id] = percent_diam, width of the transverse range for
+                         skeleton detection, in units of the actual diameter.
 
     -output_fig: [optional, default: None] store the figure to display the result of the treatment in live
     """
@@ -947,12 +957,13 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto",
 
     # Add callable class to our task list
     for i, img_name in enumerate(imgs):
-        tasks.put( TraiteImageThread( img_name, i, xypoints, memory_size, pas, seuil, Np, show_tige, rayonfilter,
-                                      method, end_points, tiges_seuil_offset, output_fig) )
+        tasks.put(TraiteImageThread( img_name, i, xypoints, memory_size, pas, seuil, Np,
+                show_tige, rayonfilter, method, end_points, tiges_seuil_offset,
+                tiges_percent_diam, output_fig))
 
     # Add the stop to kill workers at the end
     for i in range(num_worker):
-        tasks.put( None )
+        tasks.put(None)
 
     # Loop to display information
     while tasks.qsize() > 0:

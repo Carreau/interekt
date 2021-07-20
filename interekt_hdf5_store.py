@@ -601,6 +601,33 @@ def get_pixelscale(hdf5file):
 
     return scaleout
 
+
+def save_detection_step(hdf5file, step):
+    """
+    Fonction pour sauvegarder le pas d'espace pour la détection des squelettes.
+    """
+    if step is None:
+        goods = None
+    else:
+        goods = float(step)
+
+    dict_data = {'detection_step': goods}
+    dicttoh5(treedict=dict_data, hdf5file=hdf5file, h5path='/', mode='a')
+
+def get_detection_step(hdf5file):
+    """
+    Fonction pour récupérer le pas d'espace pour la détection des squelettes.
+    """
+    step = None
+    with h5py.File(hdf5file, 'r') as f:
+        if 'detection_step' in f:
+            step = h5todict(hdf5file, path='detection_step')
+            if step == {}:
+                step = None
+
+    return step
+
+
 def get_postprocessing(hdf5file, postprocessing_name, tige_num=None):
     """
 
