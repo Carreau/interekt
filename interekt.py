@@ -110,6 +110,7 @@ __version__ = '2020-10-05'
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
 tiges_data = None
+tiges_names = []
 img_object = None
 text_object = None
 tiges_plot_object = []
@@ -147,7 +148,6 @@ tk_detection_step = None  # contains the space step for the skeleton detection p
 PERCENT_DIAM_DEFAULT = 1.4    # default value chosen by Hugo
 DETECTION_STEP_DEFAULT = 0.3  # default value chosen by Hugo
 CURVATURE_AVERAGING_LENGTH = 2  # Length (in cm) of the zone over which the curvature is averaged
-tiges_names = [] #Contient un nom pour les tiges
 
 def reset_graph_data():
     global img_object, text_object, tiges_plot_object
@@ -166,22 +166,23 @@ def reset_graph_data():
 
 def reset_globals_data():
     """
-    Fonction pour remettre à zéro les variables globales, ala Fortran
+    Reset all global variables, ala Fortran.
 
-    utile lors du chargement d'un nouveau fichier
+    Useful when loading a new file.
     """
-    print("Remise à zéro des données")
+    print("Reset all variables and data.")
 
     global data_out, text_object, tige_plot_object, base_pts_out, base_dir_path
     global cur_image, cur_tige, toptige, add_tige, btige_arrow
     global nbclick, base_tiges, btige_plt, btige_text, tiges_colors
     global marks, mark_plt, mark_text
     global dtphoto, local_photo_path, thread_process, infos_traitement
-    global old_step, add_dist_draw, dist_measure_pts, pixel_distance
-    global cm_distance, tk_list_images, tk_toplevel_listimages
+    global old_step, add_dist_draw, dist_measure_pts, pixel_distance, cm_distance
+    global tk_list_images, tk_toplevel_listimages
+    global tk_tige_offset, tk_tige_percent_diam, tk_detection_step
     global hdf5file, tiges_data, tiges_names
 
-    # Reset des dicos
+    # Reset all gl;obalvariables
     # RAZ des autres valeurs
     data_out = None
     img_object = None
@@ -189,7 +190,7 @@ def reset_globals_data():
     tige_plot_object = None
     base_pts_out = None
     base_dir_path = None
-    cur_image=None
+    cur_image = None
     cur_tige = None
     toptige = None
     add_tige = False
@@ -213,6 +214,9 @@ def reset_globals_data():
     pixel_distance = None
     cm_distance = None
     tk_list_images = None
+    tk_tige_offset = None
+    tk_tige_percent_diam = None
+    tk_detection_step = None
     hdf5file = None
     tiges_data = None
     tiges_names = []
@@ -554,6 +558,99 @@ def destroy_list_images():
 ###############################################################################
 
 
+########################## HANDLING OF TIMES ##################################
+
+def get_time_data():
+    """Returns useful variables for plotting time series.
+
+    Returns:
+    --------
+    - times: 1D array of photo times
+    - time_units: dictionary with time-related units
+    - time_label: label for the time axis in plots (str)
+    - graduation: on the time axis of a plot, a tick will be placed
+      at each multiple of 'graduation'
+    - excluded_image: index of the image to be excluded from time
+      series (otberwise, 'None')
+    - mask: a mask array for excluding the above-mentioned image
+    """
+
+    nb_images = h5store.get_number_of_images(hdf5file)
+
+    # We define a mask which will be useful if the steady-state image
+    # has to be excluded from time series.
+    mask = ones(nb_images, dtype=bool)
+    if (interekt.steady_state_image is not None
+            and interekt.exclude_steady_state_from_time_series.get()):
+        excluded_image = interekt.steady_state_image
+        mask[excluded_image] = False
+    else:
+        excluded_image = None
+
+    if interekt.get_photo_datetime.get() and dtphoto:
+        # photos have timestamps
+
+        # time in minutes
+        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
+
+        # total duration of the experiment in minutes
+        total_minutes = times[mask].max()
+
+        # choose time unit and graduation for the graphs,
+        # based on the total duration
+        if total_minutes < 12 * 60:  # less than 12 hours
+            time_unit = strings["min"]
+            graduation = 60   # a graduation every hour
+        elif total_minutes < 24 * 60:  # between 12 and 24 hours
+            times /= 60  # time in hours
+            time_unit = strings["hours"]
+            graduation = 1   # a graduation every hour
+        elif total_minutes <  7 * 24 * 60:  # between one day and one week
+            times /= 60  # time in hours
+            time_unit = strings["hours"]
+            graduation = 24   # a graduation every day
+        elif total_minutes < 30 * 24 * 60:  # between one week and one month
+            times /= 24 * 60  # time in days
+            time_unit = strings["days"]
+            graduation = 1   # a graduation every day
+        elif total_minutes < 3 * 30 * 24 * 60:  # between one month and three month
+            times /= 24 * 60  # time in days
+            time_unit = strings["days"]
+            graduation = 7   # a graduation every week
+        elif total_minutes >= 3 * 30 * 24 * 60:  # more than three month
+            times /= 24 * 60  # time in days
+            time_unit = strings["days"]
+            graduation = 30   # a graduation every 30 days
+
+        time_label = strings["time"] + " (%s)"%time_unit
+        time_units = {"time unit": time_unit,
+                      "RER unit": "h-1",
+                      "RER unit TeX": r"h$^{-1}$",
+                      "dAdt unit": "rad.h-1",
+                      "dAdt unit TeX": r"rad.h$^{-1}$"}
+
+    else:
+        times = arange(1, nb_images+1)  # time = image number
+
+        # one tick every 60 minutes if photos taken every 6 minutes
+        # (this is a legacy from the Murinas project)
+        graduation = 10
+
+        time_label = strings["image number"]
+        RER_unit = strings["image"] + "-1"
+        RER_unit_TeX = strings["image"] + r"$^{-1}$"
+        time_units = {"time unit": strings["image"],
+                      "RER unit": RER_unit,
+                      "RER unit TeX": RER_unit_TeX,
+                      "dAdt unit": "rad." + RER_unit,
+                      "dAdt unit TeX": r"rad." + RER_unit_TeX}
+
+    return times, time_units, time_label, graduation, excluded_image, mask
+
+
+##########W####################################################################
+
+
 ########################## Pour le Traitement #################################
 def _export_to_csv():
     """
@@ -584,7 +681,7 @@ def _export_to_csv():
         pictures_names = h5store.get_images_names(hdf5file)
 
         # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto != []:
+        if interekt.get_photo_datetime.get() and dtphoto:
             tps = dtphoto
         else:
             tps = arange(len(pictures_names))
@@ -658,7 +755,7 @@ def _export_xytemps_to_csv():
         pictures_names = h5store.get_images_names(hdf5file)
 
         # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto != []:
+        if interekt.get_photo_datetime.get() and dtphoto:
             tps = dtphoto
         else:
             tps = arange(len(pictures_names))
@@ -713,7 +810,7 @@ def _export_mean_to_csv():
         pictures_names = h5store.get_images_names(hdf5file)
 
         # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto != []:
+        if interekt.get_photo_datetime.get() and dtphoto:
             tps = dtphoto
         else:
             tps = arange(len(pictures_names))
@@ -771,7 +868,7 @@ def _export_meandata_for_each_tiges():
         pictures_names = h5store.get_images_names(hdf5file)
 
         # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto != []:
+        if interekt.get_photo_datetime.get() and dtphoto:
             tps = dtphoto
         else:
             tps = arange(len(pictures_names))
@@ -1301,7 +1398,7 @@ def show_tige_options():
 
 tktigeid = None
 def show_time_series(tige_id=None):
-    global cur_tige, toptige
+    global cur_tige
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
 
@@ -1335,42 +1432,19 @@ def show_time_series(tige_id=None):
         radii *= scale_cmpix
         lines *= scale_cmpix
 
-    # If photo times are given, convert photo numbers into minutes
-    if interekt.get_photo_datetime.get() and dtphoto != []:
-        # Time in minutes
-        time_unit = "min"
-        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
-        cur_time = times[cur_image]
-        xlabel = strings["time"] + " (%s)"%time_unit
-        graduation = 60   # une graduation par 60 minutes
-    else:
-        # Time = photo number
-        time_unit = strings["photo"]
-        # Photo numbers as displayed should start at 1, not 0
-        times = arange(1, len(x)+1)
-        cur_time = cur_image + 1
-        xlabel = strings["photo number"]
-        graduation = 10   # one tick every 60 minutes if photos taken every 6 minutes
+    # if a steady-state image has been defined
+    if interekt.steady_state_image is not None:
+        steady_state_line = lines[interekt.steady_state_image]
 
-    ss_image = interekt.steady_state_image  # steady-state image
-    ss_line = None  # profile at steady state
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+    cur_time = times[cur_image]
 
-    # A Boolean variable to know whether the steady-state image has to be excluded from
-    # time series (for instance because it has been taken a very long time after other
-    # images)
-    exclude_ss_from_time_series = (
-            ss_image is not None
-            and interekt.exclude_steady_state_from_time_series.get())
-
-    if exclude_ss_from_time_series:
-        mask = ones(len(times), dtype=bool)
-        mask[ss_image] = False
+    if excluded_image is not None:  # steady-state image excluded from time series
         times = times[mask]
         lengths = lengths[mask]
         radii = radii[mask]
         angles = angles[mask]
         tip_angles = tip_angles[mask]
-        ss_line = lines[ss_image]
         lines = lines[mask]
 
     # Subplot with tige profiles
@@ -1383,9 +1457,9 @@ def show_time_series(tige_id=None):
     axProfiles.set_xlabel("x - x0 (%s)"%length_unit)
     axProfiles.set_ylabel("y - y0 (%s)"%length_unit)
     axProfiles.axis('equal')
-    if ss_line is not None:
+    if interekt.steady_state_image is not None:
         # The steady-state profile is colored in red
-        lcollec_ss = LineCollection([ss_line], linewidth=(2,), color='red')
+        lcollec_ss = LineCollection([steady_state_line], linewidth=(2,), color='red')
         axProfiles.add_collection(lcollec_ss)
 
     axAngle = fig_time.add_subplot(grid[:2, 1:])
@@ -1407,11 +1481,11 @@ def show_time_series(tige_id=None):
     axRadius = fig_time.add_subplot(grid[4:6, 1:], sharex=axAngle)
     axRadius.grid(True)
     axRadius.xaxis.set_major_locator(MultipleLocator(graduation))
-    axRadius.set_xlabel(xlabel)
+    axRadius.set_xlabel(time_label)
     axRadius.set_ylabel(strings["radius"] + " (%s)"%length_unit)
     axRadius.plot(times, radii, '+-', color=tiges_colors[cur_tige], lw=2)
 
-    if exclude_ss_from_time_series and ss_image == cur_image:
+    if excluded_image == cur_image:
         # If the steady-state image has to be excluded from time series and is the current
         # image, just create empty Line2D.
         colortige, = axProfiles.plot([], [], 'k', lw=2.5)
@@ -1465,7 +1539,7 @@ def show_time_series(tige_id=None):
     fig_time.show()
 
 
-def show_angle_and_curvature(tige_id=None):
+def show_angle_and_curvature():
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
 
@@ -1501,6 +1575,10 @@ def show_angle_and_curvature(tige_id=None):
     # Size of the averaging window
     W = int(4 * round(tiges_data.diam[cur_tige].mean() / detection_step))
 
+    # Time array and unit
+    times, time_units = get_time_data()[:2]
+    time_unit = time_units["time unit"]
+
 #     grid = mpl.GridSpec(3, 2, wspace=.7, hspace=.7)
     grid = mpl.GridSpec(3, 2)
 
@@ -1522,13 +1600,11 @@ def show_angle_and_curvature(tige_id=None):
     for mark in marks:
         image, name = mark["image"], mark["name"]
         mark_index = mark["intersection_index"]
-        time = mark.get("time")
-        if time is not None:
-            # Time in minutes
-            name = "mark " + str(name) + " (t = %imin)"%time
-        else:
-            # Image number
-            name = "mark " + str(name) + " (t = %i)"%image
+        time = times[image]
+        if time_unit == strings["image"]:
+            mark_label = "mark " + str(name) + " (" + strings["image"] + " %i)"%image
+        else:  # if there is a proper time unit
+            mark_label = "mark " + str(name) + " (t = %.1f "%time + time_unit + ")"
 
         s_i, angles_i, lines_i = s[image], angles[image], lines[image]
         x, y = lines_i[:, 0], lines_i[:, 1]
@@ -1547,12 +1623,12 @@ def show_angle_and_curvature(tige_id=None):
             angles = convert_angle(angles)
             smooth_angles = convert_angle(smooth_angles)
 
-        l, = axAngle.plot(s_i, smooth_angles, '-', label=name)
+        l, = axAngle.plot(s_i, smooth_angles, '-', label=mark_label)
         color = l.get_color()
         # Big point where the mark is placed
         axAngle.plot(s_i[mark_index], smooth_angles[mark_index], 'o', color=color, ms=4)
 
-        axCurvature.plot(s_i, curvatures, '--', color=color, label=name)
+        axCurvature.plot(s_i, curvatures, '--', color=color, label=mark_label)
         # Big point where the mark is placed
         axCurvature.plot(s_i[mark_index], curvatures[mark_index],
                          'o', color=color, ms=4)
@@ -1578,11 +1654,11 @@ def show_angle_and_curvature(tige_id=None):
         axProfiles.add_line(averaging_line)
 
     if cur_image not in [mark["image"] for mark in marks]:
-        if interekt.get_photo_datetime.get() and dtphoto != []:
-            time = int((dtphoto[cur_image] - dtphoto[0]).total_seconds() / 60.)
-            name = "t = %imin"%time  # time in minutes
-        else:
-            name = "t = %i"%cur_image  # image number
+        if time_unit == strings["image"]:
+            name = strings["image"] + " %i"%cur_image  # image number
+        else:  # if there is a proper time unit
+            time = times[cur_image]
+            name = "t = %.1f "%time + time_unit
         s_i, angles_i, lines_i = s[cur_image], angles[cur_image], lines[cur_image]
         x, y = lines_i[:, 0], lines_i[:, 1]
         # Remove non-valid values
@@ -1644,37 +1720,16 @@ def show_growth_rate():
         lengths *= scale_cmpix
         lines *= scale_cmpix
 
-    # If photo times are given, convert photo numbers into minutes
-    if interekt.get_photo_datetime.get() and dtphoto != []:
-        # Time in minutes
-        time_unit = "min"
-        RER_unit = "h-1"
-        RER_unit_tex = r"h$^{-1}$"
-        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
-        xlabel = strings["time"] + " (%s)"%time_unit
-        graduation = 60   # une graduation par 60 minutes
-    else:
-        # Time = photo number
-        time_unit = strings["photo"]
-        RER_unit = "photo-1"
-        RER_unit_tex = strings["photo"] + r"$^{-1}$"
-        # Photo numbers as displayed should start at 1, not 0
-        times = arange(1, len(lengths)+1)
-        xlabel = strings["photo number"]
-        graduation = 10   # une graduation par 60 minutes si photo chaque 6 minutes
-    dLdt_unit = "%s.%s"%(length_unit, RER_unit)
-    dLdt_unit_tex = "%s.%s"%(length_unit, RER_unit_tex)
+    # if a steady-state image has been defined
+    if interekt.steady_state_image is not None:
+        steady_state_line = lines[interekt.steady_state_image]
 
-    # If the steady-state image has to be excluded from time series
-    # (for instance because it has been taken a very long time after other images)
-    ss_image = interekt.steady_state_image
-    ss_line = None  # profile at steady state
-    if ss_image is not None and interekt.exclude_steady_state_from_time_series.get():
-        mask = ones(len(times), dtype=bool)
-        mask[ss_image] = False
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+    cur_time = times[cur_image]
+
+    if excluded_image is not None:  # steady-state image excluded from time series
         times = times[mask]
         lengths = lengths[mask]
-        ss_line = lines[ss_image]
         lines = lines[mask]
 
     t_min, t_max = times.min(), times.max()
@@ -1696,29 +1751,30 @@ def show_growth_rate():
     axProfiles.set_xlabel("x - x0 (%s)"%length_unit)
     axProfiles.set_ylabel("y - y0 (%s)"%length_unit)
     axProfiles.axis('equal')
-    if ss_line is not None:
-        lcollec_ss = LineCollection([ss_line], linewidth=(2,), color='red')
+    if interekt.steady_state_image is not None:
+        # The steady-state profile is colored in red
+        lcollec_ss = LineCollection([steady_state_line], linewidth=(2,), color='red')
         axProfiles.add_collection(lcollec_ss)
 
     text_growth = axProfiles.text(xmin + (xmax - xmin) / 20, ymax, '')
 
     axSelect = fig_growth_rate.add_subplot(grid[0, 1:])
     axSelect.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
-    axSelect.set_xlabel(xlabel)
+    axSelect.set_xlabel(time_label)
     axSelect.set_ylabel(strings["length"] + " (%s)"%length_unit)
     axSelect.grid(True)
     axSelect.xaxis.set_major_locator(MultipleLocator(graduation))
 
     axFit = fig_growth_rate.add_subplot(grid[1, 1:])
     axFit.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
-    axFit.set_xlabel(xlabel)
+    axFit.set_xlabel(time_label)
     axFit.set_ylabel(strings["length"] + " (%s)"%length_unit)
     axFit.grid(True)
     axFit.xaxis.set_major_locator(MultipleLocator(graduation))
 
     axResiduals = fig_growth_rate.add_subplot(grid[2, 1:])
     axResiduals.set_xlim((t_min, t_max))
-    axResiduals.set_xlabel(xlabel)
+    axResiduals.set_xlabel(time_label)
     axResiduals.set_ylabel(strings["residuals"])
     axResiduals.grid(True)
     axResiduals.xaxis.set_major_locator(MultipleLocator(graduation))
@@ -1735,27 +1791,38 @@ def show_growth_rate():
             L1, L2 = L2, L1
         dLdt = (L2 - L1) / (t2 - t1)
         lengths_fitted = dLdt * (times - t1) + L1
-        if time_unit == "min":
+
+        # create unit strings
+        time_unit = time_units["time unit"]
+        RER_unit, RER_unit_TeX = time_units["RER unit"], time_units["RER unit TeX"]
+        dLdt_unit = "%s.%s"%(length_unit, RER_unit)
+        dLdt_unit_TeX = "%s.%s"%(length_unit, RER_unit_TeX)
+
+        if time_unit == strings["min"]:
             # The Relative Elongation Rate (RER) should be in h¯¹.
             # Hence the multiplication by 60.
             dLdt *= 60
+        elif time_unit == strings["days"]:
+            dLdt /= 24
+
         text = (r"""$\frac{dL}{dt} = %0.4f$ %s"""
-                """\n"""%(dLdt, dLdt_unit_tex))
+                """\n"""%(dLdt, dLdt_unit_TeX))
         text_growth.set_text(text)
 
-        if t1 < times[0] or t1 > times[-1]:
+        # look for the indices i1 and i2 associated with time t1 and t2
+        if t1 < t_min or t1 > t_max:  # out of bounds
             i1 = "out"
         else:
             i1 = flatnonzero(times >= t1)[0]
-        if t2 < times[0] or t2 > times[-1]:
+        if t2 < t_min or t2 > t_max:  # out of bounds
             i2 = "out"
         else:
             i2 = flatnonzero(times >= t2)[0]
 
         growth_data = {"L1": L1, "L2": L2, "t1": t1, "t2": t2, "i1": i1, "i2": i2,
                        "dLdt": dLdt, "length_unit": length_unit,
-                       "dLdt_unit": dLdt_unit, "dLdt_unit_tex": dLdt_unit_tex,
-                       "RER_unit": RER_unit, "RER_unit_tex": RER_unit_tex}
+                       "dLdt_unit": dLdt_unit, "dLdt_unit_TeX": dLdt_unit_TeX,
+                       "RER_unit": RER_unit, "RER_unit_TeX": RER_unit_TeX}
 
         # Saving growth_data in the hdf5 file
         h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'growth_data': growth_data})
@@ -1896,24 +1963,9 @@ def show_growth_length():
         s *= scale_cmpix
 
     image = cur_image
-    # If photo times are given, convert photo numbers into minutes
-    if interekt.get_photo_datetime.get() and dtphoto != []:
-        # Time in minutes
-        time_unit = "min"
-        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
-        time = times[image]
-        ylabel = strings["time"] + " (%s)"%time_unit
-        line_label = "%imin"%time
-    else:
-        # Time = photo number
-        time_unit = strings["photo"]
-        # Photo numbers as displayed should start at 1, not 0
-        times = arange(1, len(s)+1)
-        time = image + 1
-        ylabel = strings["photo number"]
-        line_label = strings["photo"] + " %i"%time
-
     initial_image = 0
+
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
 
     xc, yc = tiges_data.xc[cur_tige].copy(), tiges_data.yc[cur_tige].copy()
     # Removing shifts along the y-axis due to incorrect camera angles
@@ -1922,25 +1974,23 @@ def show_growth_length():
 
     # If the steady-state image has to be excluded from time series
     # (for instance because it has been taken a very long time after other images)
-    ss_image = interekt.steady_state_image
-    if ss_image is not None and interekt.exclude_steady_state_from_time_series.get():
-        mask = ones(len(times), dtype=bool)
-        mask[ss_image] = False
+    if excluded_image is not None:
         times = times[mask]
         xc = xc[mask]
         yc = yc[mask]
         s = s[mask]
         angles = angles[mask]
-        if ss_image == cur_image:
+        if excluded_image == cur_image:
             # If the current image is the steady-state image to exclude,
             # just take the previous image as the current image.
-            image = ss_image - 1
-            if time_unit == "min":
-                time = times[image]
-                line_label = "%imin"%time
-            elif time_unit == strings["photo"]:
-                time = image + 1
-                line_label = strings["photo"] + " %i"%time
+            image = excluded_image - 1
+
+    time = times[image]
+    time_unit = time_units["time unit"]
+    if time_unit == strings["image"]:
+        line_label = strings["image"] + " %i"%image  # image number
+    else:  # if there is a proper time unit
+        line_label = "t = %.1f "%time + time_unit
 
     xmin, xmax = xc.min(), xc.max()
     ymin, ymax = yc.min(), yc.max()
@@ -2032,14 +2082,23 @@ def show_growth_length():
     axCurvatureMap.set_xlim([-s_max/100, s_max + s_max/100])
     axCurvatureMap.set_ylim([-t_max/50, t_max + t_max/50])
     axCurvatureMap.set_xlabel('s (%s)'%length_unit)
-    axCurvatureMap.set_ylabel(ylabel)
+    axCurvatureMap.set_ylabel(time_label)
 
-    # The growth length is stored in growth_data.
+    # The growth length will be stored in growth_data.
     growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+
+    # The growth rate should have been already estimated and stored in growth_data.
+    try:
+        dLdt = growth_data["dLdt"]
+    except:
+        msg = _("The growth rate has to be estimated before the growth length.")
+        messagebox.showerror(strings["Missing data"], msg)
+        mpl.close(fig_growth_length)
+        return
 
     # array index for the beginning of the growth zone at initial time
     # In case it has already been estimated.
-    if growth_data is not None and 'i_gz0' in growth_data:
+    if 'i_gz0' in growth_data:
         i_gz0 = growth_data['i_gz0']
     else:
         i_gz0 = 0
@@ -2053,20 +2112,15 @@ def show_growth_length():
     # arc-length at the beginning of the growth zone at initial time, s_gz0
     s_gz0 = smooth_s[initial_image, i_gz0]
 
-    # The growth rate is stored in growth_data
-    try:
-        dLdt = growth_data["dLdt"]
-    except:
-        msg = _("The growth rate has to be estimated before the growth length.")
-        messagebox.showerror(strings["Missing data"], msg)
-        mpl.close(fig_growth_length)
-        return
-
     t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
-    if time_unit == "min":
-        # The Relative Elongation Rate (RER) is in h¯¹.
-        # Hence the division by 60 to come back to min¯¹.
+    if time_unit == strings["min"]:
+        # The growth rate (dL/dt) is in [L]h¯¹.
+        # Hence the division by 60 to come back to [L]min¯¹.
         lengths_fitted = dLdt/60 * (times - t1) + L1
+    elif time_unit == strings["days"]:
+        # The growth rate (dL/dt) is in [L]h¯¹.
+        # Hence the division by 60 to come back to [L]day¯¹.
+        lengths_fitted = dLdt * 24 * (times - t1) + L1
     else:
         lengths_fitted = dLdt * (times - t1) + L1
     axCurvatureMap.plot(lengths_fitted, times, 'k--')
@@ -2137,11 +2191,11 @@ def show_growth_length():
             elif time > t_max:
                 time = t_max
             image = flatnonzero(times >= time)[0]
-            if time_unit == "min":
-                label = "%imin"%times[image]
-            else:
-                # Photo numbers start at 1, not 0
-                label = "photo %i"%(image+1)
+            time = times[image]
+            if time_unit == strings["image"]:
+                line_label = strings["image"] + " %i"%image  # image number
+            else:  # if there is a proper time unit
+                line_label = "t = %.1f "%time + time_unit
 
             # arc-length at the beginning of the growth zone
             s_gz0 = pl_s_curvaturemap.get_data()[0][0]
@@ -2167,7 +2221,7 @@ def show_growth_length():
                                  yc[image, i_gz_cur] - imgymin)
 
             pl_angles_cur.set_data(smooth_s[image], smooth_angles[image])
-            pl_angles_cur.set_label(label)
+            pl_angles_cur.set_label(line_label)
             axAngle.legend(loc=0, prop={'size':10})
 
             pl_s_angle_gz0.set_data(s_gz0, smooth_angles[initial_image, i_gz0])
@@ -2208,14 +2262,10 @@ def show_growth_length():
     fig_growth_length.show()
 
 
-def show_beta(tige_id=None):
+def show_beta():
     """Interactive estimation of the angle-response parameter beta."""
-    global cur_tige
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
-
-    if tige_id is not None:
-        cur_tige = int(tige_id)
 
     # Retrieving the tige id from the hdf5 file
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
@@ -2239,47 +2289,25 @@ def show_beta(tige_id=None):
         s *= scale_cmpix
         lengths *= scale_cmpix
 
-    # If photo times are given, convert photo numbers into minutes
-    if interekt.get_photo_datetime.get() and dtphoto != []:
-        # Time in minutes
-        time_unit = "min"
-        dAdt_unit = "rad.h-1"
-        dAdt_unit_tex = r"rad.h$^{-1}$"
-        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
-        xlabel = strings["time"] + " (%s)"%time_unit
-        graduation = 60   # une graduation par 60 minutes
-    else:
-        # Time = photo number
-        time_unit = strings["photo"]
-        dAdt_unit = "rad.photo-1"
-        dAdt_unit_tex = "rad." + strings["photo"] + r"$^{-1}$"
-        # Photo numbers as displayed should start at 1, not 0
-        times = arange(1, len(s)+1)
-        xlabel = strings["photo"]
-        graduation = 10   # une graduation par 60 minutes si photo chaque 6 minutes
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+
+    if len(times) <= 1:
+        return
 
     # If the steady-state image has to be excluded from time series
     # (for instance because it has been taken a very long time after other images)
-    ss_image = interekt.steady_state_image
-    if ss_image is not None and interekt.exclude_steady_state_from_time_series.get():
-        mask = ones(len(times), dtype=bool)
-        mask[ss_image] = False
+    if excluded_image is not None:
         times = times[mask]
         s = s[mask]
         lines = lines[mask]
         lengths = lengths[mask]
         angles = angles[mask]
         tip_angles = tip_angles[mask]
-        if ss_image == cur_image:
-            # If the current image is the steady-state image to exclude,
-            # just take the previous image as the current image.
-            image = ss_image - 1
-            if time_unit == "min":
-                time = times[image]
-                line_label = "%imin"%time
-            elif time_unit == strings["photo"]:
-                time = image + 1
-                line_label = strings["photo"] + " %i"%time
+
+    # create unit strings
+    time_unit = time_units["time unit"]
+    dAdt_unit = time_units["dAdt unit"]
+    dAdt_unit_TeX = time_units["dAdt unit TeX"]
 
     start_title = _("Estimation of beta for organ")
     fig_beta = mpl.figure(start_title + ' %s'%str(tige_name), figsize=(10, 8))
@@ -2307,9 +2335,6 @@ def show_beta(tige_id=None):
     axAngle.xaxis.set_major_locator(MultipleLocator(graduation))
     axLength.grid(True)
 
-    if len(times) <= 1:
-        return
-
     # Les tailles min et max sont resp. le min/max sur les 5 premiers/derniers points.
     length_min = min(lengths[:5])
     length_max = max(lengths[-5:])
@@ -2321,37 +2346,47 @@ def show_beta(tige_id=None):
         span *= scale_cmpix
     axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
     axLength.set_ylim((length_mean - span/2, length_mean + span/2))
-    axLength.set_xlabel(xlabel)
+    axLength.set_xlabel(time_label)
     axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
 
-    # The growth speed is stored in growth_data
+    # The growth rate should have been alreedy estimated and stored in growth_data.
     growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
-    dLdt = growth_data.get("dLdt")
-    if dLdt is not None:
-        t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
-        if time_unit == "min":
-            # The Relative Elongation Rate (RER) is in h¯¹.
-            # Hence the division by 60 to come back to min¯¹.
-            lengths_fitted = dLdt/60 * (times - t1) + L1
-        else:
-            lengths_fitted = dLdt * (times - t1) + L1
-        axLength.plot(times, lengths_fitted, 'k--')
-        try:
-            i1 = flatnonzero(times >= t1)[0]
-        except:
-            ii = 0
-        try:
-            i2 = flatnonzero(times >= t2)[0]
-        except:
-            i2 = -1
-        axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
+    try:
+        dLdt = growth_data["dLdt"]
+    except:
+        msg = _("The growth rate has to be estimated before beta.")
+        messagebox.showerror(strings["Missing data"], msg)
+        mpl.close(fig_beta)
+        return
+
+    t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
+    if time_unit == strings["min"]:
+        # The growth rate (dL/dt) is in [L]h¯¹.
+        # Hence the division by 60 to come back to [L]min¯¹.
+        lengths_fitted = dLdt/60 * (times - t1) + L1
+    elif time_unit == strings["days"]:
+        # The growth rate (dL/dt) is in [L]h¯¹.
+        # Hence the division by 60 to come back to [L]day¯¹.
+        lengths_fitted = dLdt * 24 * (times - t1) + L1
+    else:
+        lengths_fitted = dLdt * (times - t1) + L1
+    axLength.plot(times, lengths_fitted, 'k--')
+    try:
+        i1 = flatnonzero(times >= t1)[0]
+    except:
+        ii = 0
+    try:
+        i2 = flatnonzero(times >= t2)[0]
+    except:
+        i2 = -1
+    axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
 
     if interekt.angle_0_360.get():
         tip_angles = convert_angle(tip_angles)
 
     axAngle.plot(times, tip_angles, '+-', color=tiges_colors[cur_tige], lw=2)
     axAngle.set_ylabel(strings["tip angle"] + " " + strings["degree"])
-    axAngle.set_xlabel(xlabel)
+    axAngle.set_xlabel(time_label)
 
     # Taquets mobiles pour définir la plage de fit
     try:
@@ -2360,7 +2395,7 @@ def show_beta(tige_id=None):
         select_end, = axAngle.plot([times[-5]] * 2, axAngle.get_ylim(),
                                    'b', lw=2, picker=5)
     except:
-        print('Not enough images for estimation of gamma.')
+        print('Not enough images for estimation of beta.')
         select_start, = axAngle.plot([times[0]] * 2, axAngle.get_ylim(), 'b',
                                      lw=2, picker=5)
         select_end, = axAngle.plot([times[0]] * 2, axAngle.get_ylim(), 'b',
@@ -2395,17 +2430,16 @@ def show_beta(tige_id=None):
         S_tot = ma.sum((tip_angles[fit_zone] - mean(tip_angles[fit_zone]))**2)
         R2 = 1 - S_res / S_tot
 
-        growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
-        if "dLdt" not in growth_data:
-            return  # dLdt required to compute beta tilde
-        dLdt = growth_data["dLdt"].astype(float)
-        dLdt_unit_tex = growth_data["dLdt_unit_tex"].astype(str)
+        dLdt = growth_data["dLdt"]
+        dLdt_unit_TeX = growth_data["dLdt_unit_TeX"].astype(str)
 
         dAdt = abs(deg2rad(dAdt))
-        if time_unit == "min":
-            # The Relative Elongation Rate (RER) is in h¯¹.
-            # We want dAdt in the same unit.
+        # If photo timestamps are given, the Relative Elongation Rate (RER) is in h¯¹.
+        # We want dAdt in the same unit.
+        if time_unit == strings["min"]:
             dAdt *= 60
+        elif time_unit == strings["days"]:
+            dAdt /= 24
 
         angle_init = abs(angles[0].mean()) #Angle moyen de la tige au temps 0 (deja en radians)
         beta_tilde = radius / sin(angle_init) * (dAdt / dLdt)
@@ -2420,7 +2454,7 @@ def show_beta(tige_id=None):
                            """\n"""
                            r"""$\frac{dL}{dt} = %0.4f$ %s"""
                            """\n""" %(beta_tilde, radius, length_unit, angle_init*180/pi,
-                                      dAdt, dAdt_unit_tex, dLdt, dLdt_unit_tex))
+                                      dAdt, dAdt_unit_TeX, dLdt, dLdt_unit_TeX))
 
         text_R2.set_text(r"$R^2 = %0.3f$"%R2)
 
@@ -2491,7 +2525,7 @@ def show_beta(tige_id=None):
     fig_beta.show()
 
 
-def show_gamma(tige_id=None):
+def show_gamma():
     """Estimation interactive du paramètre de proprioception gamma.
 
     Ce code s'applique aux résultats issus du protocole expérimental suivant :
@@ -2518,12 +2552,8 @@ def show_gamma(tige_id=None):
     Le code de cette fonction reprend en partie celui de la fonction 'show_time_series'
     initialement écrit par Hugo Chauvet.
     """
-    global cur_tige
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
-
-    if tige_id is not None:
-        cur_tige = int(tige_id)
 
     # Retrieving the tige id from the hdf5 file
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
@@ -2545,51 +2575,34 @@ def show_gamma(tige_id=None):
         s *= scale_cmpix
         lengths *= scale_cmpix
 
-    # If photo times are given, convert photo numbers into minutes
-    if interekt.get_photo_datetime.get() and dtphoto != []:
-        time_unit = "min"
-        gamma_unit = "h-1"
-        gamma_unit_tex = r"h$^{-1}$"
-        times = array([(t - dtphoto[0]).total_seconds() for t in dtphoto]) / 60.
-        xlabel = strings["time"] + " (%s)"%time_unit
-        graduation = 60   # une graduation par 60 minutes
-    else:
-        messagebox.showerror(
-                _("""No times associated with photographs"""),
-                _("""Without time data, the computation of gamma will be meaningless. """
-"""The computation of gamma_tilde is still possible."""))
-        # Time = photo number
-        time_unit = strings["photo"]
-        gamma_unit = "photo-1"
-        gamma_unit_tex = strings["photo"] + r"$^{-1}$"
-        # Photo numbers as displayed should start at 1, not 0
-        times = arange(1, len(s)+1)
-        xlabel = strings["photo"]
-        graduation = 10   # une graduation par 60 minutes si photo chaque 6 minutes
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
 
     # If the steady-state image has to be excluded from time series
     # (for instance because it has been taken a very long time after other images)
-    ss_image = interekt.steady_state_image
-    if ss_image is not None and interekt.exclude_steady_state_from_time_series.get():
-        mask = ones(len(times), dtype=bool)
-        mask[ss_image] = False
+    if excluded_image is not None:
         times = times[mask]
         s = s[mask]
         lines = lines[mask]
         lengths = lengths[mask]
         angles = angles[mask]
         tip_angles = tip_angles[mask]
-        if ss_image == cur_image:
-            # If the current image is the steady-state image to exclude,
-            # just take the previous image as the current image.
-            image = ss_image - 1
-            if time_unit == "min":
-                time = times[image]
-            elif time_unit == strings["photo"]:
-                time = image + 1
+
+    if len(times) <= 1:
+        return
+
+    # create unit strings
+    time_unit = time_units["time unit"]
+    gamma_unit = time_units["RER unit"]
+    gamma_unit_TeX = time_units["RER unit TeX"]
+
+    if time_unit == strings["image"]:
+        messagebox.showerror(
+                _("""No times associated with photographs"""),
+                _("""Without time data, the computation of gamma will be meaningless. """
+"""The computation of gamma_tilde is still possible."""))
 
     start_title = _("Estimation of gamma for organ")
-    fig_gamma = mpl.figure(start_title +  ' %s'%str(tige_name), figsize=(10, 8))
+    fig_gamma = mpl.figure(start_title + ' %s'%str(tige_name), figsize=(10, 8))
 
 #     grid = mpl.GridSpec(6, 3, wspace=.4, hspace=.4)
     grid = mpl.GridSpec(6, 3)
@@ -2631,9 +2644,6 @@ def show_gamma(tige_id=None):
     axAngle.set_ylim((-30, 100))
     axLength.grid(True)
 
-    if len(times) <= 1:
-        return
-
     # Les tailles min et max sont resp. le min/max sur les 5 premiers/derniers points.
     length_min = min(lengths[:5])
     length_max = max(lengths[-5:])
@@ -2641,28 +2651,48 @@ def show_gamma(tige_id=None):
     # Tracé de la taille en fonction du temps
     length_mean = (length_min + length_max) / 2
     span = 300    # ask Jérôme for details
-    if scale_cmpix is not None:
+    if length_unit == "cm":
         span *= scale_cmpix
     axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
     axLength.set_ylim((length_mean - span/2, length_mean + span/2))
-    axLength.set_xlabel(xlabel)
+    axLength.set_xlabel(time_label)
     axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
 
-    # Plot linearized growth
+    # The Relative Elongation Rate (RER) should have been alreedy estimated
+    # through the estimation of the growth rate and the growth length.
     growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
-    if "dLdt" in growth_data:
-        dLdt = growth_data["dLdt"].astype(float)
-        t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
-        if time_unit == "min":
-            # The growth rate (dL/dt) is in [L]h¯¹.
-            # Hence the division by 60 to come back to [L]min¯¹.
-            lengths_fitted = dLdt/60 * (times - t1) + L1
-        else:
-            lengths_fitted = dLdt * (times - t1) + L1
-        axLength.plot(times, lengths_fitted, 'k--')
-        i1 = flatnonzero(times >= t1)[0]
-        i2 = flatnonzero(times >= t2)[0]
-        axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
+    try:
+        RER = growth_data["RER"]
+    except:
+        msg = _("The growth length has to be estimated before gamma.")
+        messagebox.showerror(strings["Missing data"], msg)
+        mpl.close(fig_gamma)
+        return
+
+    # Check whether time units are consistent
+    if time_units["RER unit"] != growth_data["RER_unit"].astype(str):
+        msg = _("""Time units do not match. """
+"""Compute the growth rate and growth length again.""")
+        messagebox.showerror(strings["Unit mismatch"], msg)
+        return
+
+    # Plot linearized growth
+    dLdt = growth_data["dLdt"]
+    t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
+    if time_unit == strings["min"]:
+        # The growth rate (dL/dt) is in [L]h¯¹.
+        # Hence the division by 60 to come back to [L]min¯¹.
+        lengths_fitted = dLdt/60 * (times - t1) + L1
+    elif time_unit == strings["days"]:
+        # The growth rate (dL/dt) is in [L]h¯¹.
+        # Hence the division by 60 to come back to [L]day¯¹.
+        lengths_fitted = dLdt * 24 * (times - t1) + L1
+    else:
+        lengths_fitted = dLdt * (times - t1) + L1
+    axLength.plot(times, lengths_fitted, 'k--')
+    i1 = flatnonzero(times >= t1)[0]
+    i2 = flatnonzero(times >= t2)[0]
+    axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
 
     angles = rad2deg(angles)
 
@@ -2678,11 +2708,11 @@ def show_gamma(tige_id=None):
     log_A_dev = log(angle_deviations)
     axLogAngle.plot(times, log_A_dev, '+-', color=tiges_colors[cur_tige], lw=2)
     axLogAngle.set_ylabel(r'$\log(A_{bout} - A_{base})$')
-    axLogAngle.set_xlabel(xlabel)
+    axLogAngle.set_xlabel(time_label)
 
     axAngle.plot(times, angle_deviations, '+-', color=tiges_colors[cur_tige], lw=2)
     axAngle.set_ylabel(r'$A_{bout} - A_{base}$ (deg)')
-    axAngle.set_xlabel(xlabel)
+    axAngle.set_xlabel(time_label)
 
     def fit_gamma():
         global gamma_data   # is it necessary?
@@ -2721,32 +2751,25 @@ def show_gamma(tige_id=None):
         plfit_log_A_dev.set_data(time_range, log_A_dev_fitted[i1:i2])
         plfit_A_dev.set_data(times[i1:], exp(log_A_dev_fitted[i1:]))
 
-        gamma = -fit_log_A_dev[0] * 60  # Unit: h¯¹
+        gamma = -fit_log_A_dev[0] * 60  # unit is h¯¹ if times are given
+        gamma_tilde = gamma / RER
+
+        RER_unit_TeX = growth_data["RER_unit_TeX"].astype(str)
         text = (r"""$\gamma = %0.3f$ %s"""
-                """\n"""%(gamma, gamma_unit_tex))
-
-        gamma_data = {"t1":t1, "t2":t2, 'i1':i1, 'i2':i2, "gamma":gamma, 'R2':R2,
-                      "gamma_unit":gamma_unit}
-
-        if "RER" in growth_data:
-            RER = growth_data["RER"]
-            RER_unit_tex = growth_data["RER_unit_tex"].astype(str)
-            if RER_unit_tex != gamma_unit_tex:
-                msg = _("""Units of relative growth rate and gamma do not match. """
-"""Compute the growth rate again.""")
-#                 msg = _("""Les unités de taux de croissance et de gamma ne """
-# """correspondent pas. Recalculez la croissance.""")
-                messagebox.showerror(strings["Unit mismatch"], msg)
-            gamma_tilde = gamma / RER
-            gamma_data['gamma_tilde'] = gamma_tilde
-            text += (r"""$\tilde{\gamma} = %0.2f$"""
-                     """\n"""
-                     r"""$\dot{E} = %0.4f$ %s"""
-                     """\n"""%(gamma_tilde, RER, RER_unit_tex))
+                """\n"""
+                r"""$\tilde{\gamma} = %0.2f$"""
+                """\n"""
+                r"""$\dot{E} = %0.4f$ %s"""
+                """\n"""%(gamma, gamma_unit_TeX, gamma_tilde, RER, RER_unit_TeX))
 
         text_gamma.set_text(text)
         text_R2.set_text(r"$R^2 = %0.3f$"%R2)
+
         fig_gamma.canvas.draw_idle()
+
+        gamma_data = {"t1":t1, "t2":t2, 'i1':i1, 'i2':i2,
+                      "gamma":gamma, 'R2':R2, "gamma_unit":gamma_unit,
+                      "gamma_tilde": gamma_tilde}
 
         # Saving gamma_data in the hdf5 file
         h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'gamma_data': gamma_data})
@@ -4481,11 +4504,14 @@ class Interekt:
         # Scaling factor (conversion from pixels to cm)
         scale_cmpix = h5store.get_pixelscale(hdf5file)
 
+        times, time_units = get_time_data()[:2]
+        time_unit = time_units["time unit"]
+
         for i, mark in enumerate(marks):
             name = mark["name"]
             tige = mark['tige']
             image = mark['image']
-            time = mark.get("image")
+            time = times[image]
             start, end = mark["start"], mark["end"]
 
             if len(mark_plt) <= i:
@@ -4505,12 +4531,10 @@ class Interekt:
                                      [start[1] * ratio, end[1] * ratio])
 
             text = "%i\n"%(name)
-            if time is not None:
-                # Time in minutes
-                text += "%imin"%time
-            else:
-                # Image number
-                text += "i%i"%(image+1)
+            if time_unit == strings["image"]:
+                text += strings["image"] + " %i"%time
+            else:  # if there is a proper time unit
+                text += "%.1f "%time + time_unit
 
             # Arc length of the mark along the tige
             s = mark["s"]
@@ -4729,10 +4753,14 @@ def set_string_variables():
     strings["organ"] = _("organ")
     strings["Organ"] = _("organ")
     strings["image"] = _("image")
-    strings["time"] = _("time")
-    strings["Time"] = _("Time")
+    strings["image number"] = _("image number")
     strings["photo"] = _("photo")
     strings["photo number"] = _("photo number")
+    strings["time"] = _("time")
+    strings["Time"] = _("Time")
+    strings["min"] = _("min")
+    strings["days"] = _("days")
+    strings["hours"] = _("hours")
     strings["length"] = _("length")
     strings["s"] = _("curvilinear abscissa")
     strings["radius"] = _("radius")
