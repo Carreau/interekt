@@ -602,6 +602,44 @@ def get_pixelscale(hdf5file):
     return scaleout
 
 
+def save_steady_state(hdf5file, steady_state, exclude_steady_state_from_time_series):
+    """
+    Save the steady state image, and whether it should be excluded from time series.
+    """
+    if steady_state is None:
+        steady_state_good = None
+    else:
+        steady_state_good = int(steady_state)
+
+    if exclude_steady_state_from_time_series is None:
+        exclude = False
+    else:
+        exclude = bool(exclude_steady_state_from_time_series)
+
+    dict_data = {'steady_state': steady_state_good, 'exclude_steady_state': exclude}
+    dicttoh5(treedict=dict_data, hdf5file=hdf5file, h5path='/', mode='a')
+
+def get_steady_state(hdf5file):
+    """
+    Return
+    - steady_state (int): the number of the steady state image
+    - exclude_steady_state (bool): whether it should be excluded from time series
+    """
+    steady_state = None
+    exclude_steady_state = False
+    with h5py.File(hdf5file, 'r') as f:
+        if 'steady_state' in f:
+            steady_state = h5todict(hdf5file, path='steady_state')
+            if steady_state == {}:
+                steady_state = None
+        if 'exclude_steady_state' in f:
+            exclude_steady_state = h5todict(hdf5file, path='exclude_steady_state')
+            if exclude_steady_state == {}:
+                exclude_steady_state = False
+
+    return steady_state, exclude_steady_state
+
+
 def save_detection_step(hdf5file, step):
     """
     Fonction pour sauvegarder le pas d'espace pour la détection des squelettes.
