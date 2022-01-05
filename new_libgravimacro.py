@@ -403,8 +403,11 @@ def get_min_max(z, coupure=0.1):
         ib2 = flatnonzero(gradz == -1.0)
 
         if len(ib1) > 0 and len(ib2) > 0:
-            ib1 = ib1[0]
-            ib2 = ib2[-1]
+            if ib1[0] <= ib2[0]:  # the organ is brighter than the background
+                ib1 = ib1[0]
+                ib2 = ib2[-1]
+            else:  # the organ is darker than the background
+                ib1, ib2 = ib2[0], ib1[-1]
         else:
             ib1 = None
             ib2 = None
@@ -1133,8 +1136,6 @@ def traite_tige2(xc, yc, R, pas, cutoff=5):
         Smoothed x-coordinates of points along the tige.
     smoothed_y : 1-D ndarray
         Smoothed y-coordinates of points along the tige.
-    dy : 1-D ndarray
-        Differentials of the smoothed y-coordinates along the tige.
     angle : 1-D ndarray
         Angle along the tige.
     s : 1-D ndarray
