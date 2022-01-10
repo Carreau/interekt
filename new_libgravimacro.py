@@ -1159,9 +1159,9 @@ def traite_tige2(xc, yc, R, pas, cutoff=5):
     # Filtre les tiges trop petites
     if L > 1.5 * R.mean() and len(x) > cutoff * 2:
         # Retire coupe point au bout
-        x = x[:-cutoff]
-        y = y[:-cutoff]
-        R = R[:-cutoff]
+        x = x[:-cutoff or None]  # -0 is replaced with None
+        y = y[:-cutoff or None]
+        R = R[:-cutoff or None]
 
         # Retourne y car photo axes dans autre sens
         y = -y
@@ -1193,7 +1193,8 @@ def traite_tige2(xc, yc, R, pas, cutoff=5):
     return smoothed_x, smoothed_y, angle, s, W
 
 
-def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_zone=False):
+def traite_tiges2(tiges, itige=None, pas=0.3, causette=True,
+                  return_estimation_zone=False, cutoffs=None):
     """
     Fonction pour traiter les tiges detectées pour l'expérience du gravitron
     **return x, y, dx, dy, s, L, angle, tip_angle, lines**
@@ -1207,6 +1208,10 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
         Si *None* (option par default) prend toute les tiges, sinon doit etre une liste contenant les indices des tiges a traiter
     return_estimation_zone : Bool
         If True, the averaging zone for the tip angle computation is returned.
+
+    cutoff : list of int
+        Number of points which will be removed from the end of the
+        each organ skeleton. If None, no points are removed.
 
     Returns
     -------
@@ -1234,6 +1239,9 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
     else:
         Ntige = len(itige)
 
+    if cutoffs is None:
+        cutoffs = zeros(Ntige)
+
     lines = [None] * Ntige
 
     bad_value = -30000
@@ -1259,7 +1267,8 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True, return_estimation_z
                 xt, yt, anglet, st, W = \
                         traite_tige2(tiges.xc[itige[i], t, :],
                                      tiges.yc[itige[i], t, :],
-                                     tiges.diam[itige[i], t, :] / 2., pas)
+                                     tiges.diam[itige[i], t, :] / 2.,
+                                     pas, cutoff=cutoffs[i])
 
                 if xt is None and yt is None:
                     if causette:

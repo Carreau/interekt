@@ -767,6 +767,72 @@ def get_tiges_bases(hdf5file, tige_num=None):
 
     return output
 
+
+def get_number_of_points_to_remove_from_organ_end(hdf5file, tige_id=None):
+    """
+    Return the number of points to remove from the end of the
+    skeleton of the organ.
+
+    Parameters:
+    -----------
+
+    hdf5file, str:
+        HDF5 file containing the data.
+
+    tige_id, int:
+        Organ index. If None, return a list with the numbers of
+        points for all organs.
+    """
+    if tige_id is None:
+        tiges_ids = get_tiges_indices(hdf5file)
+    else:
+        tiges_ids = [tige_id]
+
+    nb_points = []
+
+    if tiges_ids != []:
+        with h5py.File(hdf5file, 'r') as f:
+            for idx in tiges_ids:
+                if 'data/tige%i/nb_points_to_remove_from_end'%idx in f:
+                    nb = h5todict(
+                            hdf5file,
+                            path='data/tige%i/nb_points_to_remove_from_end'%idx)
+                    nb_points.append(nb)
+                else:
+                    # by default, return 0
+                    nb_points.append(0)
+
+    # If an organ index has been given, do not return a list
+    if tige_id is not None:
+        nb_points = nb_points[-1]
+
+    return nb_points
+
+def save_number_of_points_to_remove_from_organ_end(hdf5file, tige_id, nb_points):
+    """
+    Save the number of points to remove from the end of the
+    skeleton of the organ.
+
+    Parameters:
+    -----------
+
+    hdf5file, str:
+        HDF5 file containing the data.
+
+    tige_id, int:
+        Organ index.
+
+    nb_points, int:
+        Number of points to remove.
+    """
+
+    tige_points_dict = {'nb_points_to_remove_from_end': int(nb_points)}
+
+    dicttoh5(treedict=tige_points_dict, hdf5file=hdf5file,
+             h5path='/data/tige%i'%tige_id,
+             mode="a")
+
+
 def get_tiges_names(hdf5file, tige_num=None):
     """
     Fonction pour récupérer le nom d'une tige si tige_num est un
