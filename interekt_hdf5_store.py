@@ -899,15 +899,15 @@ def get_tigesmanager(hdf5file):
 
             # Creation du tiges manager
             if Sshape == 0:
-                print('Pas de données pour les tiges')
+                # print('Pas de données pour les tiges')
                 output = None
             else:
-                print(u'Création du tableau des tiges en mémoire')
+                # print(u'Création du tableau des tiges en mémoire')
                 output = TigesManager(len(tiges_ids), Nimg, Sshape)
 
                 #Ajout des données
                 for i, tid in enumerate(tiges_ids):
-                    print("Chargement de la tige (gui: %i, h5: tige%i)" % (i, tid))
+                    # print("Chargement de la tige (gui: %i, h5: tige%i)" % (i, tid))
                     for comp in ('xc', 'yc', 'theta', 'diam', 'xb1',
                                  'yb1', 'xb2', 'yb2'):
                         # Test si il y a des données pour la tige
@@ -916,13 +916,13 @@ def get_tigesmanager(hdf5file):
                             tmp = getattr(output, comp)
                             tmp[i, :, :] = f[h5_data_loc][:,:]
                         else:
-                            print("Pas de données pour la tige (gui: %i, h5: tige%i)" % (i, tid))
+                            print("No data for the organ (gui: %i, h5: tige%i)" % (i, tid))
 
                 output.Mask_invalid()
-                print("Fin du chargement")
+                # print("Fin du chargement")
     else:
         output = None
-        print('Pas de tiges dans le fichier hdf5')
+        # print('Pas de tiges dans le fichier hdf5')
 
     return output
 
