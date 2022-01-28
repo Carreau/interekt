@@ -93,9 +93,9 @@ from collections import OrderedDict
 import gettext  # internationalization
 
 from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
-                               get_differential_arc_length,
+                               moving_average, compute_moving_window_size,
                                integrate_diff_arc_length,
-                               get_tige_curvature,
+                               get_tige_curvatures, get_tige_curvatures_for_one_image,
                                convert_angle,
                                plot_sequence,
                                do_intersect,
@@ -147,7 +147,6 @@ tk_nb_points_to_remove_from_end = None
 tk_tige_offset = None # contains the offset for tige skeleton detection
 tk_tige_percent_diam = None # contains the diameter multplier for the transverse range of tige skeleton detection
 PERCENT_DIAM_DEFAULT = 1.4    # default value chosen by Hugo
-DETECTION_STEP_DEFAULT = 0.3  # default value chosen by Hugo
 CURVATURE_AVERAGING_LENGTH = 2  # Length (in cm) of the zone over which the curvature is averaged
 
 def reset_graph_data():
@@ -489,12 +488,9 @@ def load_hdf5_file(hdf5file):
     if dtphoto == []:
         interekt.get_photo_datetime.set(False)
 
-    # Retrieve the space step for organ skeleton detection
+    # Retrieve the space step for organ skeleton detection from the hdf5 file
     detection_step = h5store.get_detection_step(hdf5file)
-    if detection_step is not None:
-        interekt.detection_step.set(detection_step)
-    else:
-        interekt.detection_step.set(DETECTION_STEP_DEFAULT)
+    interekt.detection_step.set(detection_step)
 
     # Retrieve the data on the steady state from the h5 file
     steady_state, exclude_steady_state = h5store.get_steady_state(hdf5file)
@@ -1007,7 +1003,6 @@ def launch_process():
     """
     global data_out, old_step, thread_process, Crops_data
 
-
     Crops_data = []
     #Windows OK in thread now
     is_thread = True
@@ -1024,8 +1019,11 @@ def launch_process():
 
         # Retrieve the detection step from the Tkinter DoubleVar
         detection_step = interekt.detection_step.get()
-        if detection_step is None:
-            detection_step = DETECTION_STEP_DEFAULT
+        if not detection_step:
+            # Look in the h5 file for a stored value.
+            # If no value is stored, h5store.get_detection_step
+            # will return the default value 0.3
+            detection_step = h5store.get_detection_step(hdf5file)
 
         # Save the value of detection step into the hdf5 file
         try:
@@ -1148,9 +1146,6 @@ def Traite_data(save_to_hdf5=False):
     # Retrieve the detection step from the h5 file
     detection_step = h5store.get_detection_step(hdf5file)
 
-    if detection_step is None:
-        detection_step = DETECTION_STEP_DEFAULT
-
     cutoffs = h5store.get_number_of_points_to_remove_from_organ_end(hdf5file)
 
     tiges_x, tiges_y, tiges_s, tiges_tailles, tiges_angles, tiges_tip_angles, \
@@ -1261,9 +1256,6 @@ def export_one_tige():
     """
 
     detection_step = h5store.get_detection_step(hdf5file)
-
-    if detection_step is None:
-        detection_step = DETECTION_STEP_DEFAULT
 
     # Id de la tige dans le fichier h5
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
@@ -1566,7 +1558,7 @@ def show_heatmaps():
     s, angles = load_postprocessed_data(hdf5file, tige_hdf_id)[2:5:2]
 
     if len(s) <= 1:  # if the time series is too short, no heatmap
-        msg = _("Heatmaps cannot be created from a series of less then two images.")
+        msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
         messagebox.showerror(_("Not enough images"), msg)
         return
 
@@ -1589,47 +1581,23 @@ def show_heatmaps():
         radii = radii[mask]
         angles = angles[mask]
 
-    # Retrieve the detection step from the h5 file
-    detection_step = h5store.get_detection_step(hdf5file)
-    if detection_step is None:
-        detection_step = DETECTION_STEP_DEFAULT
-
     # Size of the averaging window
-    W = int(4 * round(2 * radii.mean() / detection_step))
+    W = compute_moving_window_size(tiges_data, cur_tige, hdf5file)
 
-    # Smoothing and computation of the curvatures
-    smooth_s = zeros_like(angles) - 3000
-    C = zeros_like(angles) - 3000  # curvatures
-    R = zeros_like(angles) - 3000  # radii
-    cutoff_left, cutoff_right = 2, 2
-    for i in range(len(angles)):
-        angles_i_bool = angles[i].mask == False
-        if not angles_i_bool.any():  # if no measurement at time i
-            continue
-        imax = flatnonzero(angles_i_bool).max() + 1
-        angles_i = angles[i, cutoff_left:imax-cutoff_right]
-        s_i = s[i, cutoff_left:imax-cutoff_right]
-        R_i = radii[i, cutoff_left:imax-cutoff_right]
-        C_i, d = get_tige_curvature(angles_i, s_i, smoothing=True, window_width=W)
-        smooth_s[i, :len(s_i)] = s_i
-        C[i, :len(C_i)] = C_i
-        R[i, :len(R_i)] = R_i
+    # Get organ curvatures as a spatio-temporal 2D-array,
+    # along with curvilinear abscissa and radii with same array shape.
+    C, s, R = get_tige_curvatures(
+            angles, s, radii=radii, angle_smoothing=True, window_width=W, trim_left=2,
+            return_s=True, return_radii=True)
 
-    smooth_s = ma.masked_equal(smooth_s, -3000)
-    smooth_s = ma.masked_invalid(smooth_s)
-    C = ma.masked_equal(C, -3000)
-    C = ma.masked_invalid(C)
-    R = ma.masked_equal(R, -3000)
-    R = ma.masked_invalid(R)
-
-    imax = flatnonzero(smooth_s[-1].mask == False).max() + 1
-    smooth_s = smooth_s[:,:imax]
+    imax = flatnonzero(s[-1].mask == False).max() + 1
+    s = s[:,:imax]
     C = C[:,:imax]
     R = R[:,:imax]
     CR = C * R
 
     t_min, t_max = times.min(), times.max()
-    s_max = smooth_s.max()
+    s_max = s.max()
     C_min, C_max = C.min(), C.max()
     R_min, R_max = R.min(), R.max()
 
@@ -1647,11 +1615,15 @@ def show_heatmaps():
 
     axC.set_xlim([-s_max/100, s_max + s_max/100])
     axC.set_ylim([-t_max/50, t_max + t_max/50])
-    axC.set_xlabel('s (%s)'%length_unit)
     axC.set_ylabel(time_label)
 
+    # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+    # threshold value, 'linear_max'. This way, rare extreme values fall in the logarithmic
+    # part of the scale, and have therefore little influence.
+    # 'linear_max' is defined such that only the top percentile of curvatures fall in the
+    # logarithmic part of the scale.
     linear_max = quantile(abs(C), 0.99)
-    cmeshC = axC.pcolormesh(smooth_s[-1], times, C,
+    cmeshC = axC.pcolormesh(s[-1], times, C,
                             norm=SymLogNorm(linthresh=linear_max, linscale=4),
                             cmap=cmap, rasterized=True)
 
@@ -1685,8 +1657,7 @@ def show_heatmaps():
     axR.set_ylim([-t_max/50, t_max + t_max/50])
     axR.set_ylabel(time_label)
 
-    cmeshR = axR.pcolormesh(smooth_s[-1], times, R,
-                            cmap=cmap, rasterized=True)
+    cmeshR = axR.pcolormesh(s[-1], times, R, cmap=cmap, rasterized=True)
 
     cbarR = mpl.colorbar(cmeshR, use_gridspec=True, pad=0.01, extend='both')
     cbarR.ax.tick_params(labelsize=8)
@@ -1702,7 +1673,7 @@ def show_heatmaps():
     axCR.set_ylabel(time_label)
 
     linear_max = quantile(abs(CR), 0.99)
-    cmeshCR = axCR.pcolormesh(smooth_s[-1], times, CR,
+    cmeshCR = axCR.pcolormesh(s[-1], times, CR,
                               norm=SymLogNorm(linthresh=linear_max, linscale=4),
                               cmap=cmap, rasterized=True)
 
@@ -1720,42 +1691,40 @@ def show_angle_and_curvature():
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
 
-    # Retrieve the detection step from the h5 file
-    detection_step = h5store.get_detection_step(hdf5file)
-
-    if detection_step is None:
-        detection_step = DETECTION_STEP_DEFAULT
-
     # Retrieving the tige id from the hdf5 file
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data ('d' is for 'dummy')
     d, d, s, d, angles, d, d, lines = load_postprocessed_data(hdf5file, tige_hdf_id)
 
-    # Create the figure with the tige name
-    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    start_title = _("Angles and curvatures") + " " + strings["for organ"]
-    fig_curvature = mpl.figure(start_title + " %s"%(tige_name), figsize=(12, 10))
+    # Number of points past a mark over which the curvature is average
+    nb_averaging_points = 80  # default to 80 points
 
     # Scaling
     scale_cmpix = h5store.get_pixelscale(hdf5file)
     unit, inv_unit = "(pix)", r"(pix$^{-1}$)"
-    nb_averaging_points = 80  # default
     if scale_cmpix is not None:
         unit, inv_unit = "(cm)", r"(cm$^{-1}$)"
         s *= scale_cmpix
         lines *= scale_cmpix
+        # Retrieve the detection step from the h5 file
+        detection_step = h5store.get_detection_step(hdf5file)
+        # Compute the number of points along the averaging length
         nb_averaging_points = int(round(CURVATURE_AVERAGING_LENGTH
                                         / (scale_cmpix * detection_step)))
 
     # Size of the averaging window
-    W = int(4 * round(tiges_data.diam[cur_tige].mean() / detection_step))
+    W = compute_moving_window_size(tiges_data, cur_tige, hdf5file)
 
     # Time array and unit
     times, time_units = get_time_data()[:2]
     time_unit = time_units["time unit"]
 
-#     grid = mpl.GridSpec(3, 2, wspace=.7, hspace=.7)
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title = _("Angles and curvatures") + " " + strings["for organ"]
+    fig_curvature = mpl.figure(start_title + " %s"%(tige_name), figsize=(12, 10))
+
     grid = mpl.GridSpec(3, 2)
 
     axProfiles = fig_curvature.add_subplot(grid[0,:])
@@ -1792,8 +1761,8 @@ def show_angle_and_curvature():
         x = x[:imax]
         y = y[:imax]
 
-        curvatures, smooth_angles = get_tige_curvature(angles_i, s_i,
-                                                       smoothing=True, window_width=W)
+        curvatures, smooth_angles = get_tige_curvatures_for_one_image(
+                angles_i, s_i, angle_smoothing=True, window_width=W, return_angles=True)
         smooth_angles = rad2deg(smooth_angles)
         if interekt.angle_0_360.get():
             angles = convert_angle(angles)
@@ -1843,8 +1812,8 @@ def show_angle_and_curvature():
         s_i = s_i[:imax]
         x = x[:imax]
         y = y[:imax]
-        curvatures, smooth_angles = get_tige_curvature(angles_i, s_i,
-                                                       smoothing=True, window_width=W)
+        curvatures, smooth_angles = get_tige_curvatures_for_one_image(
+                angles_i, s_i, angle_smoothing=True, window_width=W, return_angles=True)
         smooth_angles = rad2deg(smooth_angles)
         if interekt.angle_0_360.get():
             angles_i = convert_angle(angles_i)
@@ -2116,21 +2085,15 @@ def show_growth_length():
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
 
-    # Retrieve the detection step from the h5 file
-    detection_step = h5store.get_detection_step(hdf5file)
-
-    if detection_step is None:
-        detection_step = DETECTION_STEP_DEFAULT
-
     # Recup l'id de la tige dans le fichier h5
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
-
-    # Scaling factor (conversion from pixels to cm)
-    scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Récuperation des données dont on a besoin
     d, d, s, d, angles, d, d, d = load_postprocessed_data(hdf5file, hdf_tige_id)
     # 'd' stands for 'dummy'
+
+    # Scaling factor (conversion from pixels to cm)
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Scaling
     length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
@@ -2142,11 +2105,6 @@ def show_growth_length():
     initial_image = 0
 
     times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
-
-    xc, yc = tiges_data.xc[cur_tige].copy(), tiges_data.yc[cur_tige].copy()
-    # Removing shifts along the y-axis due to incorrect camera angles
-    yc0_ref = yc[initial_image, 0]
-    yc -= yc[:, 0, newaxis] - yc0_ref
 
     # If the steady-state image has to be excluded from time series
     # (for instance because it has been taken a very long time after other images)
@@ -2161,12 +2119,31 @@ def show_growth_length():
             # just take the previous image as the current image.
             image = excluded_image - 1
 
+    # Size of the moving window for smoothing
+    W = compute_moving_window_size(tiges_data, cur_tige, hdf5file)
+
+    # Get organ curvatures as a spatio-temporal 2D-array,
+    # along with angles and curvilinear abscissa with same array shape.
+    curvatures, angles, s = get_tige_curvatures(
+            angles, s, angle_smoothing=True, window_width=W, trim_left=2,
+            return_angles=True, return_s=True)
+
+    imax = flatnonzero(s[-1].mask == False).max() + 1
+    s = s[:,:imax]
+    angles = angles[:,:imax]
+    curvatures = curvatures[:,:imax]
+
     time = times[image]
     time_unit = time_units["time unit"]
     if time_unit == strings["image"]:
         line_label = strings["image"] + " %i"%image  # image number
     else:  # if there is a proper time unit
         line_label = "t = %.1f "%time + time_unit
+
+    xc, yc = tiges_data.xc[cur_tige].copy(), tiges_data.yc[cur_tige].copy()
+    # Removing shifts along the y-axis due to incorrect camera angles
+    yc0_ref = yc[initial_image, 0]
+    yc -= yc[:, 0, newaxis] - yc0_ref
 
     xmin, xmax = xc.min(), xc.max()
     ymin, ymax = yc.min(), yc.max()
@@ -2180,7 +2157,6 @@ def show_growth_length():
     start_title = _("Estimation of the growth length for organ")
     fig_growth_length = mpl.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
 
-#     grid = mpl.GridSpec(2, 2, wspace=.2, hspace=.2)
     grid = mpl.GridSpec(2, 2)
 
     axProfiles = fig_growth_length.add_subplot(grid[0, 1])
@@ -2195,49 +2171,15 @@ def show_growth_length():
     axProfiles.axis('equal')
     axProfiles.axis('off')
 
-    # Size of the averaging window
-    W = int(4 * round(tiges_data.diam[cur_tige].mean() / detection_step))
-
-    # Smoothing and computation of the curvatures
-    smooth_angles = zeros_like(angles) - 3000
-    smooth_s = zeros_like(angles) - 3000
-    curvatures = zeros_like(angles) - 3000
-    cutoff_left, cutoff_right = 2, 2
-    for i in range(len(angles)):
-        imax = flatnonzero(angles[i].mask == False).max() + 1
-        angles_i = angles[i, cutoff_left:imax-cutoff_right]
-        s_i = s[i, cutoff_left:imax-cutoff_right]
-        curvatures_i, smooth_angles_i = get_tige_curvature(angles_i, s_i, smoothing=True,
-                                                           window_width=W)
-        smooth_angles_i -= smooth_angles_i[0]
-        smooth_angles_i = rad2deg(smooth_angles_i)
-        if interekt.angle_0_360.get():
-            smooth_angles_i = convert_angle(smooth_angles_i)
-        smooth_angles[i, :len(smooth_angles_i)] = smooth_angles_i
-        smooth_s[i, :len(s_i)] = s_i
-        curvatures[i, :len(curvatures_i)] = curvatures_i
-
-    smooth_angles = ma.masked_equal(smooth_angles, -3000)
-    smooth_angles = ma.masked_invalid(smooth_angles)
-    smooth_s = ma.masked_equal(smooth_s, -3000)
-    smooth_s = ma.masked_invalid(smooth_s)
-    curvatures = ma.masked_equal(curvatures, -3000)
-    curvatures = ma.masked_invalid(curvatures)
-
     t_min, t_max = times.min(), times.max()
-    s_max = smooth_s.max()
-    angle_min, angle_max = smooth_angles.min(), smooth_angles.max()
+    s_max = s.max()
+    angle_min, angle_max = angles.min(), angles.max()
     curvature_min, curvature_max = curvatures.min(), curvatures.max()
 
     axAngle = fig_growth_length.add_subplot(grid[0,0])
-    axCurvatureMap = fig_growth_length.add_subplot(grid[1,:])
 
-    pl_angles_cur, = axAngle.plot(smooth_s[image],
-                                  smooth_angles[image],
-                                  'm', label=line_label)
-    axAngle.plot(smooth_s[initial_image],
-                 smooth_angles[initial_image],
-                 'g', label=strings["initial"])
+    pl_angles_cur, = axAngle.plot(s[image], angles[image], 'm', label=line_label)
+    axAngle.plot(s[initial_image], angles[initial_image], 'g', label=strings["initial"])
     axAngle.set_xlim([-s_max/50, s_max + s_max/50])
     axAngle.set_ylim([angle_min, angle_max])
     axAngle.set_xlabel('s (%s)'%length_unit)
@@ -2245,20 +2187,25 @@ def show_growth_length():
     axAngle.grid(True)
     axAngle.legend()
 
-    imax = flatnonzero(smooth_s[-1].mask == False).max() + 1
-    curvatures_resized = curvatures[:,:imax]
-    cmap = mpl.get_cmap('jet')
-    colorm = axCurvatureMap.pcolormesh(smooth_s[-1, :imax], times,
-                                       curvatures_resized,
-                                       norm=SymLogNorm(linthresh=0.6, linscale=5),
-                                       # linthresh highest normal curvature observed
-                                       cmap=cmap, rasterized=True)
-    cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01, extend='both')
-    cbar.ax.tick_params(labelsize=8)
+    axCurvatureMap = fig_growth_length.add_subplot(grid[1,:])
+
     axCurvatureMap.set_xlim([-s_max/100, s_max + s_max/100])
     axCurvatureMap.set_ylim([-t_max/50, t_max + t_max/50])
     axCurvatureMap.set_xlabel(strings["s"] + ' (%s)'%length_unit)
     axCurvatureMap.set_ylabel(time_label)
+
+    cmap = mpl.get_cmap('jet')
+    # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+    # threshold value, 'linear_max'. This way, rare extreme values fall in the logarithmic
+    # part of the scale, and have therefore little influence.
+    # 'linear_max' is defined such that only the top percentile of curvatures fall in the
+    # logarithmic part of the scale.
+    linear_max = quantile(abs(curvatures), 0.99)
+    colorm = axCurvatureMap.pcolormesh(s[-1, :imax], times, curvatures,
+                                       norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                       cmap=cmap, rasterized=True)
+    cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01, extend='both')
+    cbar.ax.tick_params(labelsize=8)
 
     # The growth length will be stored in growth_data.
     growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
@@ -2282,11 +2229,11 @@ def show_growth_length():
     # Check if the value of i_gz0 is possible, otherwise set it at a bound
     if i_gz0 < 0:
         i_gz0 = 0
-    elif i_gz0 >= len(smooth_s[initial_image]):
-        i_gz0 = len(smooth_s[0]) - 1
+    elif i_gz0 >= len(s[initial_image]):
+        i_gz0 = len(s[0]) - 1
 
     # arc-length at the beginning of the growth zone at initial time, s_gz0
-    s_gz0 = smooth_s[initial_image, i_gz0]
+    s_gz0 = s[initial_image, i_gz0]
 
     t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
     if time_unit == strings["min"]:
@@ -2330,16 +2277,14 @@ def show_growth_length():
                                 yc[initial_image, i_gz0] - imgymin, 'ro', ms=8)
 
     # big red dot on the on the angle plot at s_gz0
-    pl_s_angle_gz0, = axAngle.plot(s_gz0, smooth_angles[initial_image, i_gz0],
-                                   'ro', ms=8)
+    pl_s_angle_gz0, = axAngle.plot(s_gz0, angles[initial_image, i_gz0], 'ro', ms=8)
 
     # big red dots at s_gz at current time
     s_gz_cur = s_gz[image]
-    i_gz_cur = flatnonzero(smooth_s[image] >= s_gz_cur)[0]
+    i_gz_cur = flatnonzero(s[image] >= s_gz_cur)[0]
     pl_s_gz_cur, = axProfiles.plot(xc[image, i_gz_cur] - imgxmin,
                                    yc[image, i_gz_cur] - imgymin, 'ro', ms=8)
-    pl_s_angle_gz_cur, = axAngle.plot(s_gz_cur, smooth_angles[image, i_gz0],
-                                   'ro', ms=8)
+    pl_s_angle_gz_cur, = axAngle.plot(s_gz_cur, angles[image, i_gz0], 'ro', ms=8)
 
     # growth length
     Lgz = lengths_fitted[0] - s_gz0
@@ -2377,17 +2322,17 @@ def show_growth_length():
             s_gz0 = pl_s_curvaturemap.get_data()[0][0]
             if s_gz0 < 0:
                 s_gz0 = 0
-            elif s_gz0 > smooth_s[initial_image].max():
-                s_gz0 = smooth_s[initial_image].max()
+            elif s_gz0 > s[initial_image].max():
+                s_gz0 = s[initial_image].max()
 
             # arc-length at the beginning of the growth zone (for all times)
             s_gz = growth_increments + s_gz0
 
             # array index at the beginning of the growth zone
-            i_gz0 = flatnonzero(smooth_s[initial_image] >= s_gz0)[0]
+            i_gz0 = flatnonzero(s[initial_image] >= s_gz0)[0]
 
             s_gz_cur = s_gz[image]
-            i_gz_cur = flatnonzero(smooth_s[image] >= s_gz_cur)[0]
+            i_gz_cur = flatnonzero(s[image] >= s_gz_cur)[0]
 
             pl_profile_cur.set_data(xc[image] - imgxmin, yc[image] - imgymin)
 
@@ -2396,12 +2341,12 @@ def show_growth_length():
             pl_s_gz_cur.set_data(xc[image, i_gz_cur] - imgxmin,
                                  yc[image, i_gz_cur] - imgymin)
 
-            pl_angles_cur.set_data(smooth_s[image], smooth_angles[image])
+            pl_angles_cur.set_data(s[image], angles[image])
             pl_angles_cur.set_label(line_label)
             axAngle.legend(loc=0, prop={'size':10})
 
-            pl_s_angle_gz0.set_data(s_gz0, smooth_angles[initial_image, i_gz0])
-            pl_s_angle_gz_cur.set_data(s_gz_cur, smooth_angles[image, i_gz0])
+            pl_s_angle_gz0.set_data(s_gz0, angles[initial_image, i_gz0])
+            pl_s_angle_gz_cur.set_data(s_gz_cur, angles[image, i_gz0])
 
             # growth length
             Lgz = lengths_fitted[0] - s_gz0
@@ -3053,12 +2998,6 @@ def show_B(tige_id=None):
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
 
-    # Retrieve the detection step from the h5 file
-    detection_step = h5store.get_detection_step(hdf5file)
-
-    if detection_step is None:
-        detection_step = DETECTION_STEP_DEFAULT
-
     # Recup l'id de la tige dans le fichier h5
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
@@ -3099,9 +3038,9 @@ def show_B(tige_id=None):
     s = s[:imax]
 
     # Size of the averaging window
-    W = int(4 * round(tiges_data.diam[cur_tige].mean() / detection_step))
+    W = compute_moving_window_size(tiges_data, cur_tige, hdf5file)
 
-    dummy, smooth_angles = get_tige_curvature(angles, s, smoothing=True, window_width=W)
+    smooth_angles = moving_average(angles, window_width=W)
 
     smooth_angles_deg = rad2deg(smooth_angles)
     if interekt.angle_0_360.get():
@@ -3499,8 +3438,12 @@ def detection_step_setting():
     w1.pack(fill='x', expand=True)
 
     detection_step = interekt.detection_step.get()
-    if detection_step is None:
-        interekt.detection_step.set(DETECTION_STEP_DEFAULT)
+    if not detection_step:
+        # Look in the h5 file for a stored value.
+        # If no value is stored, h5store.get_detection_step
+        # will return the default value 0.3
+        detection_step = h5store.get_detection_step(hdf5file)
+        interekt.detection_step.set(detection_step)
 
     w2 = Tk.Scale(step_frame, from_=0.1, to=5, resolution=0.01,
                   variable=interekt.detection_step, orient=Tk.HORIZONTAL)
@@ -3900,7 +3843,6 @@ class Interekt:
 
         # Set the space step for skeleton detection process
         self.detection_step = Tk.DoubleVar()
-        self.detection_step.set(DETECTION_STEP_DEFAULT)
         options_menu.add_command(label=_("Step for skeleton detection"),
                                  command=detection_step_setting)
 
@@ -4737,9 +4679,6 @@ class Interekt:
         # Retrieve the detection step from the h5 file
         detection_step = h5store.get_detection_step(hdf5file)
 
-        if detection_step is None:
-            detection_step = DETECTION_STEP_DEFAULT
-
         image = mark['image']
         A, B = mark["start"], mark["end"]
         mark_center = (A + B) / 2
@@ -4781,21 +4720,24 @@ class Interekt:
                     s = s[:imax]
                     angles = angles[:imax]
                     # mark-tige intersection coordinates
-                    intersection_point = array([smoothed_x[image, i], smoothed_y[image, i]])
+                    intersection_point = array([smoothed_x[image, i],
+                                                smoothed_y[image, i]])
                     base_point = array([smoothed_x[image, 0], smoothed_y[image, 0]])
                     intersection_point_from_base = intersection_point - base_point
                     averaging_zone = 80  # in pixels
                     if scale_cmpix is not None:
                         s *= scale_cmpix
-                        averaging_zone = int(round(CURVATURE_AVERAGING_LENGTH / scale_cmpix))
+                        averaging_zone = int(round(CURVATURE_AVERAGING_LENGTH
+                                                   / scale_cmpix))
                         intersection_point *= scale_cmpix
                         intersection_point_from_base *= scale_cmpix
                     mark["s"] = s[i]
                     mark["intersection_point"] = intersection_point
                     mark["intersection_point_from_base"] = intersection_point_from_base
-                    W = int(4 * round(tiges_data.diam[cur_tige].mean() / detection_step))
-                    curvatures = get_tige_curvature(angles, s,
-                                                    smoothing=True, window_width=W)[0]
+                    W = compute_moving_window_size(
+                            tiges_data, tige, hdf5file, image=image)
+                    curvatures = get_tige_curvatures_for_one_image(
+                            angles, s, angle_smoothing=True, window_width=W)
                     mark["curvature"] = curvatures[i]
                     averaging_points = int(round(averaging_zone / detection_step))
                     if i + averaging_points <= len(curvatures):

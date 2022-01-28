@@ -642,7 +642,8 @@ def get_steady_state(hdf5file):
 
 def save_detection_step(hdf5file, step):
     """
-    Fonction pour sauvegarder le pas d'espace pour la détection des squelettes.
+    Save the spatial step size (in pixels) used in the algorithm of
+    skeleton detection.
     """
     if step is None:
         goods = None
@@ -654,7 +655,8 @@ def save_detection_step(hdf5file, step):
 
 def get_detection_step(hdf5file):
     """
-    Fonction pour récupérer le pas d'espace pour la détection des squelettes.
+    Return the spatial step size (in pixels) used in the algorithm of
+    skeleton detection.
     """
     step = None
     with h5py.File(hdf5file, 'r') as f:
