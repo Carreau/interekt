@@ -2261,6 +2261,18 @@ def show_growth_length():
     # growth length
     Lgz = lengths_fitted[0] - s_gz0
 
+    # Relative Elongation Rate
+    RER = dLdt / Lgz
+
+    growth_data["i_gz0"] = i_gz0
+    growth_data["s_gz0"] = s_gz0
+    growth_data["Lgz"] = Lgz
+    growth_data["RER"] = RER
+
+    # Saving growth_data in the hdf5 file
+    h5store.save_tige_dict_to_hdf(
+            hdf5file, hdf_tige_id, {'growth_data': growth_data})
+
     text_infos = mpl.figtext(
             .5, 0.01,
             strings["growth length"] + " (Lgz): %0.2f%s"%(Lgz, length_unit),
