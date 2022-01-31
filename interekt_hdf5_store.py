@@ -575,6 +575,19 @@ def save_tige_dict_to_hdf(hdf5file, tige_id, dict_data):
              mode='a', create_dataset_args=hdf5_create_args)
 
 
+def delete_tige_dict_in_hdf(hdf5file, tige_id, dict_name):
+    """
+    Delete an organ-related data dictionnary from an hdf5 file.
+
+    The dictionnary is supposed to be in /data/tige{tige_id}/postprocessing/...
+    """
+    dict_group = '/data/tige%i/postprocessing/%s' % (tige_id, dict_name)
+    # Test whether the group
+    with h5py.File(hdf5file, 'a') as f:
+        if dict_group in f:
+            del f[dict_group]
+
+
 def save_pixelscale(hdf5file, scale_cmpix):
     """
     Fonction pour sauvegarder l'échelle pixels centimètre de l'image

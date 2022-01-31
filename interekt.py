@@ -1024,6 +1024,11 @@ def launch_process():
         for i in range(len(base_tiges)):
 
             hdf5_tigeid = get_hdf5_tigeid(hdf5file, i)
+
+            # Delete all organ-related dictionaries in the hdf5 file
+            for dict_name in ('growth_data', 'B_data', 'beta_data', 'gamma_data'):
+                h5store.delete_tige_dict_in_hdf(hdf5file, hdf5_tigeid, dict_name)
+
             if hdf5_tigeid in hdf_tiges_seuil_offset:
                 # On regarde si la valeur enregistrée est pas None et
                 # si c'est le cas on met la valeur de l'offset à 0
