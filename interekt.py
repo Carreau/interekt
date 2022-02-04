@@ -3,12 +3,17 @@
 """
 Created on Mon May 18 14:14:54 2015
 
-Petite interface graphique pour traiter les tiges ou les racines
+Interekt: INTERactive Exploration of Kinematics and Tropisms
+
+Graphical user interface for analyzing plant organ movements from sequences of
+photographs.
 
 @authors: Hugo Chauvet and Félix Hartmann
 
 Changes:
-09/04/2021: [Félix] Multilingual support for English, Esperanto and French + bufixes.
+04/02/2022: [Félix] More versatile version, which deals with poplar stems and has a
+                    contextual organ menu based on the conceptual model chosen.
+09/04/2021: [Félix] Multilingual support for English, Esperanto and French + bugfixes.
 05/10/2020: [Félix] A lot of changes: bugfixes for Py2/3 compatibility
                     + multilingual support with gettext (English-only for now)
                     + partial refactoring, for the multilingual support
@@ -105,7 +110,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2020-10-05'
+__version__ = '2022-02-04'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
