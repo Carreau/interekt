@@ -1,348 +1,440 @@
-# List of strings to translate.
+# Interekt PyGettext messages
 # Félix Hartmann <felix.hartmann@inrae.fr>, 2021.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: 2021-04-09\n"
-"POT-Creation-Date: 2021-03-18 16:33+CET\n"
+"Project-Id-Version: PACKAGE VERSION\n"
+"POT-Creation-Date: 2022-02-02 15:44+CET\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=CHARSET\n"
-"Content-Transfer-Encoding: ENCODING\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Generated-By: pygettext.py 1.5\n"
 
 
-#: ../interekt.py:445
+#: interekt.py:442
 msgid "Loading data"
 msgstr ""
 
-#: ../interekt.py:507
+#: interekt.py:504
 msgid "List of open images"
 msgstr ""
 
-#: ../interekt.py:565
+#: interekt.py:657
 msgid "Export time series"
 msgstr ""
 
-#: ../interekt.py:640
+#: interekt.py:730
 msgid "Export skeleton"
 msgstr ""
 
-#: ../interekt.py:817
+#: interekt.py:906
 msgid "Image processing"
 msgstr ""
 
-#: ../interekt.py:869
-msgid "Saving data into the .h5 file"
-msgstr ""
-
-#: ../interekt.py:883
-msgid "Processing extracted data"
-msgstr ""
-
-#: ../interekt.py:1122
+#: interekt.py:1219
 msgid "Export data from organ"
 msgstr ""
 
-#: ../interekt.py:1193
+#: interekt.py:1293
 msgid "Settings for organ"
 msgstr ""
 
-#: ../interekt.py:1201
+#: interekt.py:1301
 msgid "Organ name:"
 msgstr ""
 
-#: ../interekt.py:1206
+#: interekt.py:1306
 msgid "Threshold sensitivity:"
 msgstr ""
 
-#: ../interekt.py:1216
+#: interekt.py:1316
+msgid "Diameter detection range:"
+msgstr ""
+
+#: interekt.py:1328 interekt.py:3658
 msgid "Save"
 msgstr ""
 
-#: ../interekt.py:1221
+#: interekt.py:1333
 msgid "Export organ at"
 msgstr ""
 
-#: ../interekt.py:1222
+#: interekt.py:1334
 msgid "to csv."
 msgstr ""
 
-#: ../interekt.py:1403
-msgid "Angles and curvatures for organ"
+#: interekt.py:1441
+msgid "mean radius"
 msgstr ""
 
-#: ../interekt.py:1599
-msgid "Estimation of the growth rate for organ"
+#: interekt.py:1448
+msgid "mean curvature"
 msgstr ""
 
-#: ../interekt.py:1864
-msgid "Estimation of the growth length for organ"
+#: interekt.py:1535
+msgid "Spatiotemporal heatmaps cannot be created from a series of less then two images."
 msgstr ""
 
-#: ../interekt.py:1970
-msgid "The growth rate has to be estimated before the growth length."
+#: interekt.py:1536
+msgid "Not enough images"
 msgstr ""
 
-#: ../interekt.py:2194
-msgid "Estimation of beta for organ"
-msgstr ""
-
-#: ../interekt.py:2468
-msgid "No times associated with photographs"
-msgstr ""
-
-#: ../interekt.py:2469
-msgid "Without time data, the computation of gamma will be meaningless. The computation of gamma_tilde is still possible."
-msgstr ""
-
-#: ../interekt.py:2501
-msgid "Estimation of gamma for organ"
-msgstr ""
-
-#: ../interekt.py:2645
-msgid "Units of relative growth rate and gamma do not match. Compute the growth rate again."
-msgstr ""
-
-#: ../interekt.py:2768
-msgid "No steady-state image selected"
-msgstr ""
-
-#: ../interekt.py:2769
-msgid "Please select first the steady-state image."
-msgstr ""
-
-#: ../interekt.py:2811
-msgid "The growth length has to be estimated before B."
-msgstr ""
-
-#: ../interekt.py:2826
-msgid "B for organ"
-msgstr ""
-
-#: ../interekt.py:3154 ../interekt.py:3507
-msgid "Scale"
-msgstr ""
-
-#: ../interekt.py:3176
-msgid "Measure distance"
-msgstr ""
-
-#: ../interekt.py:3180
-msgid "Update scale"
-msgstr ""
-
-#: ../interekt.py:3215
-msgid "Steady-state image"
-msgstr ""
-
-#: ../interekt.py:3244
-msgid "Exclude image from time series"
-msgstr ""
-
-#: ../interekt.py:3279
-msgid "Export phenotyping data"
-msgstr ""
-
-#: ../interekt.py:3436
-msgid "version"
-msgstr ""
-
-#: ../interekt.py:3447
-msgid "Average time series"
-msgstr ""
-
-#: ../interekt.py:3452
-msgid "Time series for each organ"
-msgstr ""
-
-#: ../interekt.py:3457
-msgid "Global time series (tip angle and length)"
-msgstr ""
-
-#: ../interekt.py:3462
-msgid "Global time series + skeleton"
-msgstr ""
-
-#: ../interekt.py:3467
-msgid "Phenotype (graviception, proprioception)"
-msgstr ""
-
-#: ../interekt.py:3471
-msgid "Export"
-msgstr ""
-
-#: ../interekt.py:3475 ../interekt.py:3526
-msgid "Time series"
-msgstr ""
-
-#: ../interekt.py:3476
-msgid "Plots"
-msgstr ""
-
-#: ../interekt.py:3484
-msgid "Extract photo time"
-msgstr ""
-
-#: ../interekt.py:3490
-msgid "Angle modulo 360 (0->360)"
-msgstr ""
-
-#: ../interekt.py:3503
-msgid "Select steady-state image"
-msgstr ""
-
-#: ../interekt.py:3514
-msgid "Options"
-msgstr ""
-
-#: ../interekt.py:3530
+#: interekt.py:1699 interekt.py:4044 interekt.py:4109
 msgid "Angles and curvatures"
 msgstr ""
 
-#: ../interekt.py:3534
-msgid "Estimate growth rate"
+#: interekt.py:1857
+msgid "Estimation of the growth rate for organ"
 msgstr ""
 
-#: ../interekt.py:3538
-msgid "Estimate growth length"
+#: interekt.py:2131
+msgid "Estimation of the growth length for organ"
 msgstr ""
 
-#: ../interekt.py:3542
-msgid "Estimate beta"
+#: interekt.py:2191
+msgid "The growth rate has to be estimated before the growth length."
 msgstr ""
 
-#: ../interekt.py:3546
-msgid "Estimate gamma"
+#: interekt.py:2423
+msgid "Estimation of beta for organ"
 msgstr ""
 
-#: ../interekt.py:3550
-msgid "Estimate B"
+#: interekt.py:2468
+msgid "The growth rate has to be estimated before beta."
 msgstr ""
 
-#: ../interekt.py:3554
-msgid "Settings"
+#: interekt.py:2711
+msgid "No times associated with photographs"
 msgstr ""
 
-#: ../interekt.py:3558
-msgid "Suppress the base"
+#: interekt.py:2712
+msgid "Without time data, the computation of gamma will be meaningless. The computation of gamma_tilde is still possible."
 msgstr ""
 
-#: ../interekt.py:3569
+#: interekt.py:2715
+msgid "Estimation of gamma for organ"
+msgstr ""
+
+#: interekt.py:2778
+msgid "The growth length has to be estimated before gamma."
+msgstr ""
+
+#: interekt.py:2785
+msgid "Time units do not match. Compute the growth rate and growth length again."
+msgstr ""
+
+#: interekt.py:3000
+msgid "No steady-state image selected"
+msgstr ""
+
+#: interekt.py:3001
+msgid "Please select first the steady-state image."
+msgstr ""
+
+#: interekt.py:3043
+msgid "The growth length has to be estimated before B."
+msgstr ""
+
+#: interekt.py:3058
+msgid "B for organ"
+msgstr ""
+
+#: interekt.py:3498 interekt.py:3944
+msgid "Scale"
+msgstr ""
+
+#: interekt.py:3514
+msgid "pixels"
+msgstr ""
+
+#: interekt.py:3520
+msgid "Measure distance"
+msgstr ""
+
+#: interekt.py:3524
+msgid "Update scale"
+msgstr ""
+
+#: interekt.py:3535
+msgid "Skeleton detection step"
+msgstr ""
+
+#: interekt.py:3539
+msgid "Size of the detection step (in pixels):"
+msgstr ""
+
+#: interekt.py:3594
+msgid "Points to remove from organ"
+msgstr ""
+
+#: interekt.py:3600
+msgid "Number of points to remove from the end of the organ:"
+msgstr ""
+
+#: interekt.py:3606
+msgid "Apply"
+msgstr ""
+
+#: interekt.py:3623
+msgid "Steady-state image"
+msgstr ""
+
+#: interekt.py:3652
+msgid "Exclude image from time series"
+msgstr ""
+
+#: interekt.py:3724
+msgid "Export phenotyping data"
+msgstr ""
+
+#: interekt.py:3881
+msgid "version"
+msgstr ""
+
+#: interekt.py:3892
+msgid "Average time series"
+msgstr ""
+
+#: interekt.py:3897
+msgid "Time series for each organ"
+msgstr ""
+
+#: interekt.py:3902
+msgid "Global time series (tip angle and length)"
+msgstr ""
+
+#: interekt.py:3907
+msgid "Global time series + skeleton"
+msgstr ""
+
+#: interekt.py:3912
+msgid "Phenotype (graviception, proprioception)"
+msgstr ""
+
+#: interekt.py:3916
+msgid "Export"
+msgstr ""
+
+#: interekt.py:3920 interekt.py:4038 interekt.py:4105
+msgid "Time series"
+msgstr ""
+
+#: interekt.py:3921
+msgid "Plots"
+msgstr ""
+
+#: interekt.py:3929
+msgid "Extract photo time"
+msgstr ""
+
+#: interekt.py:3935
+msgid "Angle modulo 360 (0->360)"
+msgstr ""
+
+#: interekt.py:3948
+msgid "Step for skeleton detection"
+msgstr ""
+
+#: interekt.py:3956
+msgid "Select steady-state image"
+msgstr ""
+
+#: interekt.py:3964
+msgid "Options"
+msgstr ""
+
+#: interekt.py:3971
+msgid "No model"
+msgstr ""
+
+#: interekt.py:3974
+msgid "Linear growth"
+msgstr ""
+
+#: interekt.py:3986
+msgid "Model"
+msgstr ""
+
+#: interekt.py:3998
 msgid "Open"
 msgstr ""
 
-#: ../interekt.py:3571
+#: interekt.py:4000
 msgid "Image list"
 msgstr ""
 
-#: ../interekt.py:3574
+#: interekt.py:4003
 msgid "Add a base"
 msgstr ""
 
-#: ../interekt.py:3577
+#: interekt.py:4006
 msgid "Suppress all bases"
 msgstr ""
 
-#: ../interekt.py:3580
+#: interekt.py:4009
 msgid "Process"
 msgstr ""
 
-#: ../interekt.py:3583
+#: interekt.py:4012
 msgid "Add a mark"
 msgstr ""
 
-#: ../interekt.py:3586
+#: interekt.py:4015
 msgid "Suppress all marks"
 msgstr ""
 
-#: ../interekt.py:3991
+#: interekt.py:4049 interekt.py:4152
+msgid "Settings"
+msgstr ""
+
+#: interekt.py:4052 interekt.py:4154
+msgid "Suppress the base"
+msgstr ""
+
+#: interekt.py:4119
+msgid "Estimate growth rate"
+msgstr ""
+
+#: interekt.py:4123
+msgid "Estimate growth length"
+msgstr ""
+
+#: interekt.py:4131
+msgid "Estimate β̃ (beta tilde)"
+msgstr ""
+
+#: interekt.py:4135
+msgid "Estimate γ̃ (gamma tilde)"
+msgstr ""
+
+#: interekt.py:4137
+msgid "Estimate B"
+msgstr ""
+
+#: interekt.py:4143
+msgid "Estimate Δα(t) (Delta alpha)"
+msgstr ""
+
+#: interekt.py:4148
+msgid "Remove end points"
+msgstr ""
+
+#: interekt.py:4503
 msgid "Load images or result file"
 msgstr ""
 
-#: ../interekt.py:4427
+#: interekt.py:4992
 msgid "Choose images to process"
 msgstr ""
 
-#: ../interekt.py:4552
+#: interekt.py:5113
 msgid ""
 "Creating the file interekt_data.h5\n"
 "in the folder"
 msgstr ""
 
-#: ../interekt.py:4553
+#: interekt.py:5114
 msgid ""
 "\n"
 "Converting images..."
 msgstr ""
 
-#: ../interekt.py:4598 ../interekt.py:4599
+#: interekt.py:5159 interekt.py:5160
 msgid "organ"
 msgstr ""
 
-#: ../interekt.py:4600
+#: interekt.py:5161
+msgid "for organ"
+msgstr ""
+
+#: interekt.py:5162
 msgid "image"
 msgstr ""
 
-#: ../interekt.py:4601
-msgid "time"
+#: interekt.py:5163
+msgid "image number"
 msgstr ""
 
-#: ../interekt.py:4602
-msgid "Time"
-msgstr ""
-
-#: ../interekt.py:4603
+#: interekt.py:5164
 msgid "photo"
 msgstr ""
 
-#: ../interekt.py:4604
+#: interekt.py:5165
 msgid "photo number"
 msgstr ""
 
-#: ../interekt.py:4605
+#: interekt.py:5166
+msgid "time"
+msgstr ""
+
+#: interekt.py:5167
+msgid "Time"
+msgstr ""
+
+#: interekt.py:5168
+msgid "min"
+msgstr ""
+
+#: interekt.py:5169
+msgid "days"
+msgstr ""
+
+#: interekt.py:5170
+msgid "hours"
+msgstr ""
+
+#: interekt.py:5171
 msgid "length"
 msgstr ""
 
-#: ../interekt.py:4606
+#: interekt.py:5172
 msgid "curvilinear abscissa"
 msgstr ""
 
-#: ../interekt.py:4607
+#: interekt.py:5173
+msgid "radius"
+msgstr ""
+
+#: interekt.py:5174
 msgid "angle"
 msgstr ""
 
-#: ../interekt.py:4608
+#: interekt.py:5175
 msgid "tip angle"
 msgstr ""
 
-#: ../interekt.py:4609
+#: interekt.py:5176
 msgid "(deg)"
 msgstr ""
 
-#: ../interekt.py:4610
+#: interekt.py:5177
 msgid "curvature"
 msgstr ""
 
-#: ../interekt.py:4611
+#: interekt.py:5178
+msgid "Spatiotemporal heatmaps"
+msgstr ""
+
+#: interekt.py:5179
 msgid "growth length"
 msgstr ""
 
-#: ../interekt.py:4612
+#: interekt.py:5180
 msgid "residuals"
 msgstr ""
 
-#: ../interekt.py:4613
+#: interekt.py:5181
 msgid "initial"
 msgstr ""
 
-#: ../interekt.py:4614
+#: interekt.py:5182
 msgid "Missing data"
 msgstr ""
 
-#: ../interekt.py:4615
+#: interekt.py:5183
 msgid "Unit mismatch"
 msgstr ""
 
