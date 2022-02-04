@@ -335,7 +335,6 @@ def get_number_of_tiges(hdf5file):
             N = len([i.startswith('tige') for i in f['/data'].keys()])
         else:
             N = 0
-            print("Pas de tiges dans le fichier hdf5")
 
     return N
 
@@ -356,7 +355,6 @@ def get_tiges_indices(hdf5file):
                     outid += [int(dataname.replace('tige', ''))]
         else:
             outid = []
-            print("Pas de tiges dans le fichier hdf5")
 
     return outid
 
@@ -548,9 +546,9 @@ def create_tige_in_hdf(hdf5file, tige_id):
         tige_path = 'data/tige%i' % tige_id
         if tige_path not in f:
             f.create_group(tige_path)
-            print('Tige enregistrée dans %s' % tige_path)
+            # print('Tige enregistrée dans %s' % tige_path)
         else:
-            print('La tige %s existe déjà dans le fichier hdf5' % tige_path)
+            print('Organ %s already exists in the hdf5 file' % tige_path)
 
 
 
@@ -934,10 +932,8 @@ def get_tigesmanager(hdf5file):
                             print("No data for the organ (gui: %i, h5: tige%i)" % (i, tid))
 
                 output.Mask_invalid()
-                # print("Fin du chargement")
     else:
         output = None
-        # print('Pas de tiges dans le fichier hdf5')
 
     return output
 

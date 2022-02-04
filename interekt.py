@@ -1067,8 +1067,8 @@ def launch_process():
 
             # Doit on faire un pre-processing pour estimer la taille max (en faisant la détection sur la dernière image)
             if Nimgs > 5:
-                print('Pre-processing last image (to get maximum plant size)')
-                #Preprocessing to guess the max size of the objects and set crop zone for each of them
+                # Preprocessing to guess the max size of the objects and set the crop zone for each of them
+                # print('Pre-processing last image (to get maximum plant size)')
                 pre_data = {}
 
                 pre_data = ProcessImages(file_names=hdf5file,
@@ -1082,7 +1082,7 @@ def launch_process():
 
                 tiges_x = traite_tiges2(pre_data[0]['tiges_data'], pas=detection_step)[0]
                 max_array_size = tiges_x.shape[2] + 100
-                print("Maximum size for iterations: %i" % max_array_size)
+                # print("Maximum size for iterations: %i" % max_array_size)
 
             else:
                 max_array_size = 10000
@@ -3414,7 +3414,7 @@ def detection_step_setting():
     skeleton detection.
     """
     window_detection_step = Tk.Toplevel(master=root)
-    window_detection_step.title(_("Skeleton detection step"))
+    window_detection_step.title(_("Stepsize for skeleton detection"))
 
     step_frame = Frame(window_detection_step)
 
@@ -3827,7 +3827,7 @@ class Interekt:
 
         # Set the space step for skeleton detection process
         self.detection_step = Tk.DoubleVar()
-        options_menu.add_command(label=_("Step for skeleton detection"),
+        options_menu.add_command(label=_("Stepsize for skeleton detection"),
                                  command=detection_step_setting)
 
         # If we want to select an image as steady state
@@ -4470,8 +4470,8 @@ class Interekt:
                             except Exception as e:
                                 print(u'Erreur de mise à jour des données pour la tige %s en position %i du gui'%(tiges_names[ti], ti))
                                 print(e)
-            else:
-                print("Aucune tige n'a de données")
+            # else:
+            #     print("No organ has data")
 
 
             if keep_zoom:

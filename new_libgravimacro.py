@@ -562,7 +562,7 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
 
             if cpt >= Max_iter:
                 passflag = False
-                print("Iterations coupure")
+                # print("Iterations coupure")
 
             # Add a stop condition if target is defined (distance relative to target less than a value)
             if xc != None and target != None:
@@ -894,7 +894,7 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto", Np=1
         use_h5 = False
     elif isinstance(file_names, str) or isinstance(file_names, unicode):
         if 'h5' in os.path.splitext(file_names)[-1]:
-            print(u"Images obtenues à partir du fichier h5 %s" % file_names)
+#             print(u"Images obtenues à partir du fichier h5 %s" % file_names)
             imgs = arange(0, h5store.get_number_of_images(file_names))
             use_h5 = True
         else:
@@ -923,7 +923,6 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto", Np=1
             img_stop = len(imgs)
 
         imgs = imgs[img_start:img_stop]
-        print("traitement de %s -> %s" % (imgs[0], imgs[-1]))
         num_images = len(imgs)
 
     Num_tiges = num_tiges
@@ -1289,7 +1288,7 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True,
 
                 if xt is None and yt is None:
                     if causette:
-                        print("La taille de la tige %i sur l'image %i est trop faible" % (itige[i], t))
+                        print("The size of organ %i on image %i is too small" % (itige[i], t))
                     measure_zonet += [(0, 0)] # sinon on a des inconsistance de taille 
 
                 else:
@@ -1309,7 +1308,7 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True,
 
             else:
                 if causette:
-                    print(u"La tige %i sur image %i a merdée" % (itige[i], t))
+                    print("A problem occurred with organ %i on image %i" % (itige[i], t))
                 measure_zonet += [(0, 0)] # sinon on a des inconsistance de taille 
 
         lines[i] = ma.dstack((x[i], y[i]))
@@ -1935,11 +1934,10 @@ def compute_pattern_motion(images_names, pattern, pattern_center, output_data=No
 
 
 ###############################################################################
-#                    TRAITEMENT DES MARQUES LAGRANGIENNES                     #
+#                        PROCESSING OF LAGRANGIAN MARKS                       #
 ###############################################################################
 
 # https://www.geeksforgeeks.org/check-if-two-given-line-segments-intersect/
-# https://stackoverflow.com/questions/563198/how-do-you-detect-where-two-line-segments-intersect/565282
 
 def orientation(A, B, C):
     """Return the orientation of the triedron ABC.
@@ -1956,42 +1954,3 @@ def do_intersect(A, B, C, D):
     """Return True if the line segments AB and CD intersect."""
     return orientation(A, C, D) != orientation(B, C, D) \
             and orientation(A, B, C) != orientation(A, B, D)
-
-
-
-
-def find_intersection_point(p0, p1, p2, p3):
-
-    s10_x = p1[0] - p0[0]
-    s10_y = p1[1] - p0[1]
-    s32_x = p3[0] - p2[0]
-    s32_y = p3[1] - p2[1]
-
-    denom = s10_x * s32_y - s32_x * s10_y
-
-    if denom == 0 : return None # collinear
-
-    denom_is_positive = denom > 0
-
-    s02_x = p0[0] - p2[0]
-    s02_y = p0[1] - p2[1]
-
-    s_numer = s10_x * s02_y - s10_y * s02_x
-
-    if (s_numer < 0) == denom_is_positive : return None # no collision
-
-    t_numer = s32_x * s02_y - s32_y * s02_x
-
-    if (t_numer < 0) == denom_is_positive : return None # no collision
-
-    if (s_numer > denom) == denom_is_positive or (t_numer > denom) == denom_is_positive : return None # no collision
-
-
-    # collision detected
-
-    t = t_numer / denom
-
-    intersection_point = [ p0[0] + (t * s10_x), p0[1] + (t * s10_y) ]
-
-
-    return intersection_point
