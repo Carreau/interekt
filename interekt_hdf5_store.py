@@ -669,6 +669,7 @@ def get_detection_step(hdf5file):
     Return the spatial step size (in pixels) used in the algorithm of
     skeleton detection.
     """
+    default_value = 0.3
     step = None
     with h5py.File(hdf5file, 'r') as f:
         if 'detection_step' in f:
@@ -676,6 +677,8 @@ def get_detection_step(hdf5file):
             if step == {}:
                 step = None
 
+    if step is None or not step:
+        step = default_value
     return step
 
 

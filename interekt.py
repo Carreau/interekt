@@ -3834,6 +3834,7 @@ class Interekt:
 
         # Set the space step for skeleton detection process
         self.detection_step = Tk.DoubleVar()
+        self.detection_step.set(0.3)
         options_menu.add_command(label=_("Stepsize for skeleton detection"),
                                  command=detection_step_setting)
 
