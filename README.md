@@ -1,51 +1,40 @@
-# Interekt
+# Interekt (INTERactive Exploration of Kinematics and Tropisms)
 
-**MOVE FROM GITHUB ([https://github.com/hchauvet/RootStemExtractor](https://github.com/hchauvet/RootStemExtractor)) TO THE INRA Gitlab**
+The software Interekt analyses sequences of images taken during plant growth experiments. It can semi-automatically extract the skeleton of one-dimensional organs like shoots, roots, or hypocotyls. Then, the whole motion can be described quantitatively.
 
-Plant motion tracker in python. Extract skeleton of simple rod-shaped object like plants to follow their motions.
+A few models of plant tropism (e.g. [AC](https://doi.org/10.1073/pnas.1214301109) and [ACĖ](https://doi.org/10.3389/fpls.2014.00136)) are implemented in Interekt. They can be used to estimate the graviceptive and proprioceptive sensitivities of plants from the motion tracking.
 
-This an early public release of the code, a documentation is in preparation.
+The following book chapter describes in detail how to quantify shoot gravitropism and postiure control using Interekt:
+
+* Hartmann F.P., Chauvet-Thiry H. *et al.* (2022) Methods for a Quantitative Comparison of Gravitropism and Posture Control Over a Wide Range of Herbaceous and Woody Species. In *Plant Gravitropism*, Humana, New York. https://hal.inrae.fr/hal-03400916
 
 ![Screenshot](https://github.com/hchauvet/RootStemExtractor/raw/master/img/Screenshot1.png "screenshot")
 
-# ChangeLog
-
-* version 06092019:
-  Passage au format hdf5 pour stocker les données, nombreuses
-  amélioration et ajout de fonctions pour le phénotypage. 
-  
-* Version 24092018:
-  Remove test dectection (Bug with Thread and matplotlib!)
-  Correct bug when only one image is loaded, now the processing could be launched.
-  
-* Version 18052018: 
-  Change multiprocessing process (Windows user can now use multiprocessing).
-  Change the value of exploration diameter from 0.9 to 1.4 (line 728 of MethodOlivier in new_libgravimacro.py) 
-  Remove bug with None values 
-
 # Install
 
-For Mac and Windows user, the simplest way to install it is to download the Anaconda distribution of python (use the branch 2.x of python)
+Interekt is written in the Python language, with a graphical user interface in Tkinter.
 
-https://www.continuum.io/downloads
+For Mac and Windows user, the simplest way to get Python and all the required libraries installed is to download the Anaconda distribution of Python:
+https://www.anaconda.com/products/individual
+
+The Anaconda solution is also convenient for Linux users.
 
 ## Python libraries required
 
-Their are all part of the Anaconda python distribution
-
-* pylab (scipy/numpy)
-* pandas
-* matplotlib
-* scikit-image 
+* Numpy
+* Scipy
+* Pandas
+* Matplotlib
+* Scikit-image
 * h5py
-* opencv (optional, but increase processing speed)
+* OpenCV (optional, but increases processing speed)
 
 # Run
 
 ## Windows
 
-double click on **Windows_Interekt.bat** file
+Double click on the `Windows_Interekt.bat` file.
 
 ## On Linux or Mac
 
-open a terminal, go to the RootStemExtractor directory and run `python ./interekt.py`
+Open a terminal, go to the Interet directory and run `python ./interekt.py`.
