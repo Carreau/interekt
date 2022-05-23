@@ -19,12 +19,6 @@ if sys.version_info[0] < 3:
 else:
     python2 = False
 
-import platform
-if (platform.system().lower() == "windows"):
-    _windows = True
-else:
-    _windows = False
-    
 try:
     # Pour charger les image rapidement
     import cv2
@@ -70,13 +64,12 @@ try:
 except:
     _isnotebook = False
 
+import multiprocessing
+import multiprocessing.queues
+# import ctypes
+
 from skimage.exposure import (adjust_sigmoid)
 from skimage.morphology import disk
-import multiprocessing as mp
-import ctypes
-
-# Pour la methode Hugo
-# Pour charger les photos
 try:
     from PIL import Image as pilimage
 except:
@@ -594,12 +587,14 @@ class SharedCounter(object):
     This class comes almost entirely from Eli Bendersky's blog:
     http://eli.thegreenplace.net/2012/01/04/shared-counter-with-pythons-multiprocessing/
 
+    See also:
+    https://gist.github.com/FanchenBao/d8577599c46eab1238a81857bb7277c9
     """
 
-    def __init__(self, n = 0):
-        self.count = mp.Value('i', n)
+    def __init__(self, n=0):
+        self.count = multiprocessing.Value('i', n)
 
-    def increment(self, n = 1):
+    def increment(self, n=1):
         """ Increment the counter by n (default = 1) """
         with self.count.get_lock():
             self.count.value += n
@@ -609,7 +604,6 @@ class SharedCounter(object):
         """ Return the value of the counter """
         return self.count.value
 
-import multiprocessing.queues 
 
 class JoinableQueue(multiprocessing.queues.JoinableQueue):
     """ A portable implementation of multiprocessing.Queue.
@@ -626,17 +620,33 @@ class JoinableQueue(multiprocessing.queues.JoinableQueue):
     """
     
     
-    def __init__(self, *args, **kwargs):
-        super(JoinableQueue, self).__init__(*args, **kwargs)
+    def __init__(self):
+        super().__init__(ctx=multiprocessing.get_context())
         self.size = SharedCounter(0)
 
+    def __getstate__(self):
+        """Help to make JoinableQueue instance serializable.
+        Note that we record the parent class state, which is the state of the
+        actual queue, and the size of the queue, which is the state of MyQueue.
+        self.size is a SharedCounter instance. It is itself serializable.
+        """
+        return {
+            'parent_state': super().__getstate__(),
+            'size': self.size,
+        }
+
+    def __setstate__(self, state):
+        super().__setstate__(state['parent_state'])
+        self.size = state['size']
+
     def put(self, *args, **kwargs):
+        super().put(*args, **kwargs)
         self.size.increment(1)
-        super(JoinableQueue, self).put(*args, **kwargs)
 
     def get(self, *args, **kwargs):
+        item = super().get(*args, **kwargs)
         self.size.increment(-1)
-        return super(JoinableQueue, self).get(*args, **kwargs)
+        return item
 
     def qsize(self):
         """ Reliable implementation of multiprocessing.Queue.qsize() """
@@ -645,6 +655,7 @@ class JoinableQueue(multiprocessing.queues.JoinableQueue):
     def empty(self):
         """ Reliable implementation of multiprocessing.Queue.empty() """
         return not self.qsize()
+
 
 class Queue(multiprocessing.queues.Queue):
     """ A portable implementation of multiprocessing.Queue.
@@ -657,21 +668,44 @@ class Queue(multiprocessing.queues.Queue):
     are called, respectively. This not only prevents NotImplementedError from
     being raised, but also allows us to implement a reliable version of both
     qsize() and empty().
-
+    
+    Note the implementation of __getstate__ and __setstate__ which help to
+    serialize MyQueue when it is passed between processes. If these functions
+    are not defined, MyQueue cannot be serialized, which will lead to the error
+    of "AttributeError: 'MyQueue' object has no attribute 'size'".
+    See the answer provided here: https://stackoverflow.com/a/65513291/9723036
+    
+    For documentation of using __getstate__ and __setstate__ to serialize objects,
+    refer to here: https://docs.python.org/3/library/pickle.html#pickling-class-instances
     """
-    
-    
-    def __init__(self, *args, **kwargs):
-        super(Queue, self).__init__(*args, **kwargs)
+
+    def __init__(self):
+        super().__init__(ctx=multiprocessing.get_context())
         self.size = SharedCounter(0)
 
+    def __getstate__(self):
+        """Help to make Queue instance serializable.
+        Note that we record the parent class state, which is the state of the
+        actual queue, and the size of the queue, which is the state of MyQueue.
+        self.size is a SharedCounter instance. It is itself serializable.
+        """
+        return {
+            'parent_state': super().__getstate__(),
+            'size': self.size,
+        }
+
+    def __setstate__(self, state):
+        super().__setstate__(state['parent_state'])
+        self.size = state['size']
+
     def put(self, *args, **kwargs):
+        super().put(*args, **kwargs)
         self.size.increment(1)
-        super(Queue, self).put(*args, **kwargs)
 
     def get(self, *args, **kwargs):
+        item = super().get(*args, **kwargs)
         self.size.increment(-1)
-        return super(Queue, self).get(*args, **kwargs)
+        return item
 
     def qsize(self):
         """ Reliable implementation of multiprocessing.Queue.qsize() """
@@ -759,15 +793,15 @@ class TraiteImageThread:
     def __str__(self):
         return 'Task for image %i'%self.image_num
 
-class Worker(mp.Process):
+class Worker(multiprocessing.Process):
 
     def __init__(self, task_queue, result_queue, image_processor):
         """
 
-        :param task_queue: an mp.JoinableQueue with a list of collable task
-        :param result_queue: an mp.Queue to store the results
+        :param task_queue: an multiprocessing.JoinableQueue with a list of collable task
+        :param result_queue: an multiprocessing.Queue to store the results
         """
-        mp.Process.__init__(self)
+        multiprocessing.Process.__init__(self)
         self.task_queue = task_queue
         self.result_queue = result_queue
         self.imagep = image_processor
@@ -932,14 +966,10 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto", Np=1
 
     # Lancement du traitement avec ou sans threads
     ta = time.time()
-    if not python2 or python2 and _windows:
-        results = mp.Queue()
-        tasks = mp.JoinableQueue()
-    else:
-        results = Queue() # to store output of workers
-        tasks = JoinableQueue()
+    results = Queue() # to store output of workers
+    tasks = JoinableQueue()
 
-    num_worker = mp.cpu_count()  # Nombre de processeurs
+    num_worker = multiprocessing.cpu_count()  # Nombre de processeurs
     num_images = len(imgs)
 
     # Pas trop de worker si pas beaucoup d'images
