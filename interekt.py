@@ -3637,7 +3637,7 @@ def _export_tige_id_mapper_to_csv(summary=True):
         if summary:
             for i in range(ntiges):
                 output_i = OrderedDict()
-                output_i['tige_name'] = tiges_names[i]
+                output_i['organ_name'] = tiges_names[i]
 
                 hdf_id = hdf_tiges_id[i]
 
@@ -3711,7 +3711,7 @@ def _export_tige_id_mapper_to_csv(summary=True):
                     output_i = OrderedDict()
                     output_i['scale (cm/pix)'] = scale_cmpix
                     output_i['id_tige'] = hdf_tiges_id[i]
-                    output_i['tige_name'] = tiges_names[i]
+                    output_i['organ_name'] = tiges_names[i]
 
                     hdf_id = hdf_tiges_id[i]
 
@@ -3749,7 +3749,7 @@ def _export_tige_id_mapper_to_csv(summary=True):
 
                     output = output.append(output_i, ignore_index=True)
             except Exception as e:
-                    print("Error during data export.\nError (tige %i): %s"%(i, e))
+                    print("Error during data export.\nError (organ %i): %s"%(i, e))
 
         output = output.reindex(columns=column_names)
         output.to_csv(outfileName, index=False)
