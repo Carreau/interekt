@@ -2059,15 +2059,14 @@ def show_growth_length():
 
     The user can select the point on the organ from which the growth begins.
     """
-    # Force la fermeture du menu popup dans tk
+    # Close the popup menu
     interekt.floatmenuisopen = False
 
-    # Recup l'id de la tige dans le fichier h5
+    # Get the organ id from the hdf5 file
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
-    # Récuperation des données dont on a besoin
+    # Retrieve useful data ('d' stands for 'dummy')
     d, d, s, d, angles, d, d, d = load_postprocessed_data(hdf5file, hdf_tige_id)
-    # 'd' stands for 'dummy'
 
     # Scaling factor (conversion from pixels to cm)
     scale_cmpix = h5store.get_pixelscale(hdf5file)
@@ -2078,10 +2077,15 @@ def show_growth_length():
         length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
         s *= scale_cmpix
 
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+
     image = cur_image
     initial_image = 0
 
-    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+    xc, yc = tiges_data.xc[cur_tige].copy(), tiges_data.yc[cur_tige].copy()
+    # Removing shifts along the y-axis due to incorrect camera angles
+    yc0_ref = yc[initial_image, 0]
+    yc -= yc[:, 0, newaxis] - yc0_ref
 
     # If the steady-state image has to be excluded from time series
     # (for instance because it has been taken a very long time after other images)
@@ -2117,10 +2121,13 @@ def show_growth_length():
     else:  # if there is a proper time unit
         line_label = "t = %.1f "%time + time_unit
 
-    xc, yc = tiges_data.xc[cur_tige].copy(), tiges_data.yc[cur_tige].copy()
-    # Removing shifts along the y-axis due to incorrect camera angles
-    yc0_ref = yc[initial_image, 0]
-    yc -= yc[:, 0, newaxis] - yc0_ref
+    # Creating the figure
+    start_title = _("Estimation of the growth length for organ")
+    fig_growth_length = mpl.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
+
+    grid = mpl.GridSpec(2, 2)
+
+    axProfiles = fig_growth_length.add_subplot(grid[0, 1])
 
     xmin, xmax = xc.min(), xc.max()
     ymin, ymax = yc.min(), yc.max()
@@ -2129,14 +2136,6 @@ def show_growth_length():
     imgxmax = int(xmax + 0.02*xmax)
     imgymin = int(ymin - 0.02*ymin)
     imgymax = int(ymax + 0.02*ymax)
-
-    # Creating the figure
-    start_title = _("Estimation of the growth length for organ")
-    fig_growth_length = mpl.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
-
-    grid = mpl.GridSpec(2, 2)
-
-    axProfiles = fig_growth_length.add_subplot(grid[0, 1])
 
     t0 = h5store.open_hdf5_image(hdf5file, initial_image, 0)
     img0 = t0[imgymin:imgymax, imgxmin:imgxmax]
