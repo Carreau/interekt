@@ -456,26 +456,23 @@ def load_hdf5_file(hdf5file):
     """Loads a hdf5 file into Interekt."""
     global dtphoto
 
-    # On charge les données des tiges
+    # Load organ data
     load_hdf5_tiges(hdf5file)
 
     interekt.get_photo_datetime.set(True)
 
-    # Doit on charger le temps des photos
-    #if interekt.get_photo_datetime.get():
     dtphoto = h5store.get_images_datetimes(hdf5file)
 
-    # On regarde si tous les temps sont des datetime sinon on
-    # prends le numéro de la photo
+    # Check whether all elements in dtphoto are not None.
+    # Otherwise, reduce dtphoto to an empty list.
     for t in dtphoto:
         if t is None:
             print("Error: No timestamp for all photos; photo numbers are used instead.")
             dtphoto = []
             break
 
-    # Si pas de temps dans les photos on mets l'option dans
-    # l'interface graphique à False
-    if dtphoto == []:
+    # If dtphoto is empty, set 'get_photo_datetime' to False in the GUI.
+    if not dtphoto:
         interekt.get_photo_datetime.set(False)
 
     # Retrieve the space step for organ skeleton detection from the hdf5 file
@@ -5031,6 +5028,18 @@ class Interekt:
 
                 # Load times from the hdf5 file
                 dtphoto = h5store.get_images_datetimes(hdf5file)
+
+                # Check whether all elements in dtphoto are not None.
+                # Otherwise, reduce dtphoto to an empty list.
+                for t in dtphoto:
+                    if t is None:
+                        print("Error: No timestamp for all photos; photo numbers are used instead.")
+                        dtphoto = []
+                        break
+
+                # If dtphoto is empty, set 'get_photo_datetime' to False in the GUI.
+                if not dtphoto:
+                    interekt.get_photo_datetime.set(False)
 
         self.change_button_state()
         self.plot_image(0, force_clear=True)
