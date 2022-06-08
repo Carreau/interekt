@@ -4409,13 +4409,12 @@ class Interekt:
                 tk_list_images.see(img_num)
 
             if img_object is None:
-                print(imtmp.shape)
-                if imtmp.shape[2] < 3:
+                if len(imtmp.shape) < 3 or imtmp.shape[2] < 3:
+                    # no color
                     img_object = self.ax.imshow(imtmp, cmap=mpl.cm.gray)
                 else:
                     img_object = self.ax.imshow(imtmp)
             else:
-                #print shape(imtmp)
                 img_object.set_data(imtmp)
                 # Mise a jour de l'extent de l'imshow
                 img_object.set_extent((0, imtmp.shape[1], imtmp.shape[0], 0))
