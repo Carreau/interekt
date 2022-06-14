@@ -4062,7 +4062,7 @@ class Interekt:
                 self.plot_image(cur_image + 1, keep_zoom=True)
 
         if event.key == 'left':
-            if cur_image > 1:
+            if cur_image > 0:
                 self.plot_image(cur_image - 1, keep_zoom=True)
 
         if event.key == 'escape':
