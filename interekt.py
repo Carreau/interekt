@@ -60,6 +60,8 @@ else:
 
 if python2:
     import cPickle as pkl
+else:
+    import pickle as pkl
 
 import matplotlib
 matplotlib.use('TkAgg')
@@ -88,6 +90,7 @@ from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, Na
 from numpy.linalg import norm
 
 from scipy.optimize import fmin
+from scipy import interpolate
 import pandas as pd
 
 import re
@@ -119,6 +122,7 @@ tiges_names = []
 img_object = None
 text_object = None
 tiges_plot_object = []
+tiges_spline_plot_object = []
 base_pts_out = None
 base_dir_path = None
 cur_image = None
@@ -155,13 +159,14 @@ PERCENT_DIAM_DEFAULT = 1.4    # default value chosen by Hugo
 CURVATURE_AVERAGING_LENGTH = 2  # Length (in cm) of the zone over which the curvature is averaged
 
 def reset_graph_data():
-    global img_object, text_object, tiges_plot_object
+    global img_object, text_object, tiges_plot_object, tiges_spline_plot_object
     global btige_plt, btige_text, btige_arrow
     global mark_plt, mark_text
 
     img_object = None
     text_object = None
     tiges_plot_object = []
+    tiges_spline_plot_object = []
     btige_plt = []
     btige_text = []
     btige_arrow = []
@@ -430,7 +435,7 @@ def load_hdf5_tiges(hdf5file, display_message=True):
     """Loads organ data from the hdf5 file and set global variables."""
 
     global tiges_data, base_tiges, btige_plt, btige_text, tiges_names
-    global tiges_plot_object
+    global tiges_plot_object, tiges_spline_plot_object
 
     # How many organs have been precessed
     Ntiges = h5store.get_number_of_tiges(hdf5file)
@@ -439,6 +444,7 @@ def load_hdf5_tiges(hdf5file, display_message=True):
     btige_plt = [None]*Ntiges
     btige_text = [None]*Ntiges
     tiges_plot_object = [None]*Ntiges
+    tiges_spline_plot_object = [None]*Ntiges
 
     # Loading organ  names
     if display_message:
@@ -680,8 +686,8 @@ def _export_to_csv():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone, \
-                    dummy = load_postprocessed_data(hdf5file, hdfid)
+            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
+                tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
             tige_name = tiges_names[i]
 
@@ -715,60 +721,57 @@ def _export_to_csv():
         #print datatige.tail()
         dataout.to_csv(outfileName, index=False)
 
-def _export_xytemps_to_csv():
+def _export_time_series_and_skeletons_to_csv():
     """
-    Export du squelette des tiges/racines au cours du temps sous
-    format csv, pour un pas de temps on aura le xy complet (soit pour
-    chaque abscisse curviligne).
+    Export time series and organ skeletons for all images and all
+    organs into a CSV file.
     """
 
     if len(base_tiges) > 0:
-        proposed_filename = "skeleton.csv"
+        proposed_filename = "time_series_and_skeletons.csv"
         outfileName = filedialog.asksaveasfilename(
                 parent=root,
                 filetypes=[("Comma Separated Value, csv","*.csv")],
-                title=_("Export skeleton"),
+                title=_("Export time series and skeletons"),
                 initialfile=proposed_filename,
                 initialdir=base_dir_path)
 
     if len(outfileName) > 0:
-        # Creation du tableau Pandas pour stocquer les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps',
-                                         'taille', 'rayon', 'x', 'y', 'nom photo',
-                                         'angle_0_360'])
+        # Creating a Pandas DataFrame for storing data
+        data_out = pd.DataFrame(columns=[
+            'organ', 'image name', 'time', 'tip angle', 'length', 'mean radius',
+            'mean curvature', 'x', 'y'])
 
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
-        tiges_names = h5store.get_tiges_names(hdf5file)
-        pictures_names = h5store.get_images_names(hdf5file)
+        # Retrieving organ ids from the h5 file
+        hdf_organ_ids = h5store.get_tiges_indices(hdf5file)
+        organ_names = h5store.get_tiges_names(hdf5file)
+        image_names = h5store.get_images_names(hdf5file)
 
-        # Récupère le temps
+        # Retrieving times
         if interekt.get_photo_datetime.get() and dtphoto:
-            tps = dtphoto
+            times = dtphoto
         else:
-            tps = arange(len(pictures_names))
+            times = arange(len(image_names))
 
-        # Boucle sur les tiges
+        # Loop on organs
         for i in range(len(base_tiges)):
 
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone,\
-                    dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i]/2.0
-            tige_name = tiges_names[i]
+            hdfid = hdf_organ_ids[i]
+            x, y, s, lengths, angles, tip_angles, curvatures, lines \
+                    = load_postprocessed_data(hdf5file, hdfid)
+            R = tiges_data.diam[i] / 2.0
+            organ_name = organ_names[i]
 
-            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
-                                     'temps': tps, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1),
-                                     'x': tige_x.tolist(),
-                                     'y': tige_y.tolist(),
-                                     'nom photo': pictures_names,
-                                     'angle_0_360': convert_angle(tige_tip_angle)})
+            data_tmp = pd.DataFrame(
+                    {'organ': organ_name,  'image name': image_names,'time': times,
+                     'tip angle': tip_angles, 'length': lengths,
+                     'mean radius': R.mean(1), 'mean curvature': curvatures.mean(1),
+                     'x': x.tolist(), 'y': y.tolist()})
 
             data_out = data_out.append(data_tmp, ignore_index=True)
 
         print(data_out.head())
-        print("Enregistré dans %s" % outfileName)
+        print("Saved in %s" % outfileName)
         data_out.to_csv(outfileName, index=False)
 
 def _export_mean_to_csv():
@@ -807,8 +810,8 @@ def _export_mean_to_csv():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone, \
-                   dummy = load_postprocessed_data(hdf5file, hdfid)
+            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
+                    tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
             tige_name = tiges_names[i]
 
@@ -865,8 +868,8 @@ def _export_meandata_for_each_tiges():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone, \
-                    dummy = load_postprocessed_data(hdf5file, hdfid)
+            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
+                    tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
             tige_name = tiges_names[i]
 
@@ -1077,12 +1080,12 @@ def launch_process():
                                          num_images=[Nimgs-1, Nimgs],
                                          num_tiges=len(base_tiges),
                                          base_points=base_tiges, thread=is_thread,
-                                         pas=detection_step,
+                                         step=detection_step,
                                          tiges_seuil_offset=Tiges_seuil_offset,
                                          tiges_percent_diam=Tiges_percent_diam,
                                          output_function=none_print)
 
-                tiges_x = traite_tiges2(pre_data[0]['tiges_data'], pas=detection_step)[0]
+                tiges_x = traite_tiges2(pre_data[0]['tiges_data'], step=detection_step)[0]
                 max_array_size = tiges_x.shape[2] + 100
                 # print("Maximum size for iterations: %i" % max_array_size)
 
@@ -1099,7 +1102,7 @@ def launch_process():
                                             'output_function':plot_progress,
                                             #'output_function_args': {'root':root},
                                             'thread':is_thread,
-                                            'pas': detection_step,
+                                            'step': detection_step,
                                             'outputdata':data_out,
                                             'tiges_seuil_offset': Tiges_seuil_offset,
                                             'tiges_percent_diam': Tiges_percent_diam,
@@ -1120,8 +1123,8 @@ def Traite_data(save_to_hdf5=False):
     utilise la fonction traite_tiges2 de new_libgravimacro qui permet
     de lisser les squelettes et renvoie les séries temporelles pour
     l'angle au bout (moyennée sur un certain nombre de points le long
-    de la tige) "tiges_angles" (dimension Ntiges x Nimages), la taille
-    "tiges_tailles" (dimension Ntiges x Nimages), le squelette (x
+    de la tige) "tiges_tip_angles" (dimension Ntiges x Nimages), la taille
+    "tiges_lengths" (dimension Ntiges x Nimages), le squelette (x
     centre et y centre) de la tige lissé ("tiges_x", "tige_y",
     dimension Ntiges x Nimages x abscisse curv), un zip(x,y) contenant
     les squelette ("tiges_lines") et la délimitation de la zone le
@@ -1136,29 +1139,30 @@ def Traite_data(save_to_hdf5=False):
 
     cutoffs = h5store.get_number_of_points_to_remove_from_organ_end(hdf5file)
 
-    tiges_x, tiges_y, tiges_s, tiges_tailles, tiges_angles, tiges_tip_angles, \
-            tiges_lines, tiges_measure_zone = traite_tiges2(
-                tiges_data, pas=detection_step, return_estimation_zone=True,
-                cutoffs=cutoffs)
+    tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles, tiges_tip_angles, \
+            tiges_curvatures, tiges_lines, tiges_measure_zone = traite_tiges2(
+                tiges_data, step=detection_step, return_measure_zone=True,
+                cutoffs=cutoffs, spline_smoothing=interekt.spline_smoothing.get())
 
     if save_to_hdf5:
         for id_tige in range(len(tiges_x)):
             data_tmp = {"smooth_xc": tiges_x[id_tige],
                         "smooth_yc": tiges_y[id_tige],
                         "smooth_s": tiges_s[id_tige],
-                        "taille": tiges_tailles[id_tige],
+                        "taille": tiges_lengths[id_tige],
                         "angle": tiges_angles[id_tige],
                         "angle_au_bout": tiges_tip_angles[id_tige],
+                        "curvatures": tiges_curvatures[id_tige],
                         "angle_zone_de_mesure": tiges_measure_zone[id_tige]}
 
             tigeidhdf = get_hdf5_tigeid(hdf5file, id_tige)
             h5store.save_tige_dict_to_hdf(hdf5file, tigeidhdf, data_tmp)
     else:
-        return (tiges_x, tiges_y, tiges_s, tiges_tailles, tiges_angles,
-                tiges_tip_angles, tiges_lines, tiges_measure_zone)
+        return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
+                tiges_tip_angles, tiges_curvatures, tiges_lines, tiges_measure_zone)
 
 
-def load_postprocessed_data(hdf5file, hdf_tige_id):
+def load_postprocessed_data(hdf5file, hdf_tige_id, return_measure_zone=False):
     """
     Fonction pour charger les données issue de traite_tiges2 et
     enregistrées dans le fichier hdf5 pour la tige définit par son
@@ -1168,35 +1172,38 @@ def load_postprocessed_data(hdf5file, hdf_tige_id):
     """
 
     # Recuperation des données dont on a besoin
-    tige_x = h5store.get_postprocessing(hdf5file, 'smooth_xc', hdf_tige_id)
-    tige_y = h5store.get_postprocessing(hdf5file, 'smooth_yc', hdf_tige_id)
-    tige_s = h5store.get_postprocessing(hdf5file, 'smooth_s', hdf_tige_id)
-    tige_taille = h5store.get_postprocessing(hdf5file, 'taille', hdf_tige_id)
-    tige_angle = h5store.get_postprocessing(hdf5file, 'angle', hdf_tige_id)
-    tige_tip_angle = h5store.get_postprocessing(hdf5file, 'angle_au_bout', hdf_tige_id)
-    tige_measure_zone = h5store.get_postprocessing(hdf5file, 'angle_zone_de_mesure',
-                                                   hdf_tige_id).tolist()
+    tiges_x = h5store.get_postprocessing(hdf5file, 'smooth_xc', hdf_tige_id)
+    tiges_y = h5store.get_postprocessing(hdf5file, 'smooth_yc', hdf_tige_id)
+    tiges_s = h5store.get_postprocessing(hdf5file, 'smooth_s', hdf_tige_id)
+    tiges_lengths = h5store.get_postprocessing(hdf5file, 'taille', hdf_tige_id)
+    tiges_angles = h5store.get_postprocessing(hdf5file, 'angle', hdf_tige_id)
+    tiges_tip_angles = h5store.get_postprocessing(hdf5file, 'angle_au_bout', hdf_tige_id)
+    tiges_curvatures = h5store.get_postprocessing(hdf5file, 'curvatures', hdf_tige_id)
+    if return_measure_zone:
+        tiges_measure_zone = h5store.get_postprocessing(hdf5file, 'angle_zone_de_mesure',
+                                                        hdf_tige_id).tolist()
+
+#    print("load_postprocessed_data")
+#    print(tiges_curvatures)
 
     # Masque les données invalide qui ont une valeur de -30000
     badval = -30000
-    tige_x = ma.masked_equal(tige_x, badval)
-    tige_y = ma.masked_equal(tige_y, badval)
-    tige_s = ma.masked_equal(tige_s, badval)
-    tige_taille = ma.masked_equal(tige_taille, badval)
-    tige_angle = ma.masked_equal(tige_angle, badval)
-    tige_tip_angle = ma.masked_equal(tige_tip_angle, badval)
+    tiges_x = ma.masked_equal(tiges_x, badval)
+    tiges_y = ma.masked_equal(tiges_y, badval)
+    tiges_s = ma.masked_equal(tiges_s, badval)
+    tiges_lengths = ma.masked_equal(tiges_lengths, badval)
+    tiges_angles = ma.masked_equal(tiges_angles, badval)
+    tiges_tip_angles = ma.masked_equal(tiges_tip_angles, badval)
+    tiges_curvatures = ma.masked_equal(tiges_curvatures, badval)
 
-    # Creation d'une liste de la ligne du centre de la tige compatible
-    # avec matplotlib LineCollection pour afficher le squelette de la
-    # tige au cours du temps
-    # Version très lente l'ancienne version
-    # tige_lines = [zip(tige_x[t], tige_y[t]) for t in range(len(tige_x))]
+    tiges_lines = ma.dstack((tiges_x, tiges_y))
 
-    # Version beaucoup plus rapide
-    tige_lines = ma.dstack((tige_x, tige_y))
-
-    return (tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle,
-            tige_measure_zone, tige_lines)
+    if return_measure_zone:
+        return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
+                tiges_tip_angles, tiges_curvatures, tiges_lines, tiges_measure_zone)
+    else:
+        return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
+                tiges_tip_angles, tiges_curvatures, tiges_lines)
 
 ###############################################################################
 
@@ -1215,7 +1222,7 @@ def export_one_tige():
 
     # Le nom de la tige
     tige_name = h5store.get_tiges_names(hdf5file, hdf_tige_id)
-    proposed_filename = "tige_%s_image_%i.csv"%(tige_name, cur_image+1)
+    proposed_filename = "organ_%s_image_%i.csv"%(tige_name, cur_image+1)
     start_title = _("Export data from organ")
     outfileName = filedialog.asksaveasfilename(
             parent=toptige,
@@ -1228,20 +1235,21 @@ def export_one_tige():
         #Creation du tableau avec pandas
         tx = tiges_data.xc[cur_tige,cur_image]
         ty = tiges_data.yc[cur_tige,cur_image]
-        tsmoothx, tsmoothy, tangle, ts, tW = traite_tige2(
-                tx, ty, tiges_data.diam[cur_tige, cur_image]/2.0, pas=detection_step)
+        tsmoothx, tsmoothy, ts, tangles, tcurvatures = traite_tige2(
+                tx, ty, tiges_data.diam[cur_tige, cur_image]/2.0, detection_step,
+                spline_smoothing=interekt.spline_smoothing.get())
         tsmoothx = tsmoothx[:-1]
         tsmoothy = tsmoothy[:-1]
-        tcourbure = diff(tangle)/diff(ts)
-        tcourbure = hstack((tcourbure,tcourbure[-1]))
-        data_tmp = {'tige':[tige_name]*len(tsmoothx),'image':[cur_image+1]*len(tsmoothy),
-                    'angle (deg)': tangle,'x (pix)': tsmoothx,'y (pix)': tsmoothy,
-                    'abscisse curviligne (pix)': ts, 'courbure c (deg/pix)':tcourbure,
-                    'angle_0_360 (pix)': convert_angle(tangle)}
+        # tcourbure = diff(tangle)/diff(ts)
+        # tcourbure = hstack((tcourbure,tcourbure[-1]))
+        data_tmp = {'organ':[tige_name]*len(tsmoothx),'image':[cur_image+1]*len(tsmoothy),
+                    'angle (deg)': tangles,'x (pix)': tsmoothx,'y (pix)': tsmoothy,
+                    'curvilinear abscissa (pix)': ts, 'curvature (deg/pix)':tcurvatures,
+                    'angle_0_360 (pix)': convert_angle(tangles)}
 
-        data_tmp = pd.DataFrame(data_tmp, columns=['tige','image','angle (deg)','x (pix)',
-                                                   'y (pix)', 'abscisse curviligne (pix)',
-                                                   'courbure c (deg/pix)','angle_0_360 (pix)'])
+        data_tmp = pd.DataFrame(data_tmp, columns=['organ','image','angle (deg)','x (pix)',
+                                                   'y (pix)', 'curvilinear abscissa (pix)',
+                                                   'curvature (deg/pix)','angle_0_360 (pix)'])
 
         data_tmp.to_csv(outfileName, index=False)
 
@@ -1356,11 +1364,17 @@ def show_time_series(tige_id=None):
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as time-indexed arrays
-    x, y, s, lengths, angles, tip_angles, dummy, lines = \
+    x, y, s, lengths, angles, tip_angles, curvatures, lines = \
             load_postprocessed_data(hdf5file, tige_hdf_id)
 
+    if interekt.angle_0_360.get():
+        tip_angles = convert_angle(tip_angles)
+
     # Space-average radii along the organ to have mean radii over time
-    radii = tiges_data.diam[cur_tige].mean(axis=1) / 2
+    R_mean = tiges_data.diam[cur_tige].mean(axis=1) / 2
+
+    # The same for curvatures
+    C_mean = curvatures.mean(axis=1)
 
     # Scaling
     length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
@@ -1371,7 +1385,8 @@ def show_time_series(tige_id=None):
         y *= scale_cmpix
         s *= scale_cmpix
         lengths *= scale_cmpix
-        radii *= scale_cmpix
+        R_mean *= scale_cmpix
+        C_mean /= scale_cmpix
         lines *= scale_cmpix
 
     # if a steady-state image has been defined
@@ -1386,21 +1401,69 @@ def show_time_series(tige_id=None):
         lengths = lengths[mask]
         s = s[mask]
         angles = angles[mask]
-        radii = radii[mask]
         tip_angles = tip_angles[mask]
+        R_mean = R_mean[mask]
+        C_mean = C_mean[mask]
         lines = lines[mask]
 
-    W = compute_moving_window_size(tiges_data, cur_tige, hdf5file, mask=mask)
+    ########################################
+    # Curve smoothing with rolling average #
+    ########################################
 
-    # Get curvatures along the organ as 2-D spatio-temporal array
-    curvatures_st = get_tige_curvatures(
-            angles, s, angle_smoothing=True, window_width=W)
-    # Space-average curvatures along the organ to have mean radii over time
-    curvatures_t = curvatures_st.mean(axis=1)
+    # The Numpy 1D-arrays 'C_mean' and 'R_mean' are converted into Pandas time series
+    # in order to apply a rolling average with a fixed time window.
+
+    # choosing the right Pandas time alias for the size the rolling window
+    if time_units["time unit"] == strings["min"]:
+        win_size = '6min'  # 6-minute time window
+    elif time_units["time unit"] == strings["hours"]:
+        win_size = 'H'     # one-hour window
+    elif time_units["time unit"] == strings["days"]:
+        win_size = '3D'    # three-days window
+    else:           # no time unit
+        win_size = None
+
+    if win_size is not None:
+        # conversion into Pandas Series
+        time_index = pd.to_datetime(times, unit='D')
+        R_series = pd.Series(R_mean, index=time_index)
+        C_series = pd.Series(C_mean, index=time_index)
+
+        # rolling means
+        R_smooth = R_series.rolling(
+                win_size, min_periods=1, center=True).mean().to_numpy()
+        C_smooth = C_series.rolling(
+                win_size, min_periods=1, center=True).mean().to_numpy()
+
+    ################################
+    # Curve smoothing with splines #
+    ################################
+
+    # retrieve the number of inner knots in the splines
+    nb_knots = h5store.get_number_of_knots_in_time_splines(hdf5file, tige_hdf_id)
+
+    # spacing of inner knots
+    inner_knots_on_unit_segment = linspace(0, 1, nb_knots+2)[1:-1]
+    inner_knots = quantile(times, inner_knots_on_unit_segment)
+
+    # compute spline parameters
+    tck_R = interpolate.splrep(times, R_mean, t=inner_knots, k=3)
+    tck_C = interpolate.splrep(times, C_mean, t=inner_knots, k=3)
+
+    # new evenly-spaced time array
+    times_resampled = linspace(times[0], times[-1], 200)
+
+    # spline-smoothed radius and curvatures
+    R_smooth_spline = interpolate.splev(times_resampled, tck_R)
+    C_smooth_spline = interpolate.splev(times_resampled, tck_C)
+
+    # time derivatives
+    dRdt_spline = gradient(R_smooth_spline, times_resampled)
+    dCdt_spline = gradient(C_smooth_spline, times_resampled)
 
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    fig_time = mpl.figure(strings["Organ"] + ' %s'%str(tige_name), figsize=(10, 6))
+    fig_time = mpl.figure(strings["Organ"] + ' %s'%str(tige_name), figsize=(12, 10))
 
     grid = mpl.GridSpec(8, 3)
 
@@ -1420,33 +1483,42 @@ def show_time_series(tige_id=None):
         axProfiles.add_collection(lcollec_ss)
 
     axAngle = fig_time.add_subplot(grid[:2, 1:])
+    axAngle.plot(times, tip_angles, '+-', color=tiges_colors[cur_tige], lw=2)
     axAngle.grid(True)
     axAngle.xaxis.set_major_locator(MultipleLocator(graduation))
     axAngle.set_ylabel(strings["tip angle"] + " " + strings["degree"])
 
-    if interekt.angle_0_360.get():
-        tip_angles = convert_angle(tip_angles)
-
-    axAngle.plot(times, tip_angles, '+-', color=tiges_colors[cur_tige], lw=2)
-
     axLength = fig_time.add_subplot(grid[2:4, 1:], sharex=axAngle)
+    axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
     axLength.grid(True)
     axLength.xaxis.set_major_locator(MultipleLocator(graduation))
     axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
-    axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
 
     axRadius = fig_time.add_subplot(grid[4:6, 1:], sharex=axAngle)
+    axRadius.plot(times, R_mean, '+',
+                  color=tiges_colors[cur_tige], label='raw data')
+    if win_size is not None:
+        axRadius.plot(times, R_smooth, '-',
+                      color=tiges_colors[cur_tige], lw=2, label='rolling mean')
+    axRadius.plot(times_resampled, R_smooth_spline, '-',
+                  color='k', lw=2, label='smoothing spline')
+    axRadius.legend()
     axRadius.grid(True)
     axRadius.xaxis.set_major_locator(MultipleLocator(graduation))
     axRadius.set_ylabel(_("mean radius") + " (%s)"%length_unit)
-    axRadius.plot(times, radii, '+-', color=tiges_colors[cur_tige], lw=2)
 
     axCurvature = fig_time.add_subplot(grid[6:8, 1:], sharex=axAngle)
+    axCurvature.plot(times, C_mean, '+', color=tiges_colors[cur_tige], label='raw data')
+    if win_size is not None:
+        axCurvature.plot(times, C_smooth, '-',
+                         color=tiges_colors[cur_tige], lw=2, label='rolling mean')
+    axCurvature.plot(times_resampled, C_smooth_spline, '-',
+                     color='k', lw=2, label='smoothing spline')
+    axCurvature.legend()
     axCurvature.grid(True)
     axCurvature.xaxis.set_major_locator(MultipleLocator(graduation))
     axCurvature.set_xlabel(time_label)
     axCurvature.set_ylabel(_("mean curvature") + " (%s)"%inv_length_unit)
-    axCurvature.plot(times, curvatures_t, '+-', color=tiges_colors[cur_tige], lw=2)
 
     if excluded_image == cur_image:
         # If the steady-state image has to be excluded from time series and is the current
@@ -1457,6 +1529,8 @@ def show_time_series(tige_id=None):
                                             'k--', lw=1.5)
         time_select_radius, = axRadius.plot([None, None], axRadius.get_ylim(),
                                             'k--', lw=1.5)
+        time_select_curvature, = axCurvature.plot([None, None], axCurvature.get_ylim(),
+                                                  'k--', lw=1.5)
     else:
         # Otherwise, make the current tige profile black and thicker...
         xt = x[cur_image, ~x[cur_image].mask]
@@ -1528,8 +1602,8 @@ def show_heatmaps():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as spacetime 2D-arrays
-    radii = tiges_data.diam[cur_tige] / 2
-    s, angles = load_postprocessed_data(hdf5file, tige_hdf_id)[2:5:2]
+    R = tiges_data.diam[cur_tige] / 2
+    s, C = load_postprocessed_data(hdf5file, tige_hdf_id)[2::4]
 
     if len(s) <= 1:  # if the time series is too short, no heatmap
         msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
@@ -1542,7 +1616,8 @@ def show_heatmaps():
     if scale_cmpix is not None:
         length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
         s *= scale_cmpix
-        radii *= scale_cmpix
+        R *= scale_cmpix
+        C /= scale_cmpix
 
     times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
     cur_time = times[cur_image]
@@ -1552,17 +1627,8 @@ def show_heatmaps():
     if excluded_image is not None:
         times = times[mask]
         s = s[mask]
-        radii = radii[mask]
-        angles = angles[mask]
-
-    # Size of the averaging window
-    W = compute_moving_window_size(tiges_data, cur_tige, hdf5file)
-
-    # Get organ curvatures as a spatio-temporal 2D-array,
-    # along with curvilinear abscissa and radii with same array shape.
-    C, s, R = get_tige_curvatures(
-            angles, s, radii=radii, angle_smoothing=True, window_width=W, trim_left=2,
-            return_s=True, return_radii=True)
+        R = R[mask]
+        C = C[mask]
 
     imax = flatnonzero(s[-1].mask == False).max() + 1
     s = s[:,:imax]
@@ -1591,15 +1657,18 @@ def show_heatmaps():
     axC.set_ylim([-t_max/50, t_max + t_max/50])
     axC.set_ylabel(time_label)
 
-    # The scale of the curvature heatmap is linear around 0, and logarithmic above a
-    # threshold value, 'linear_max'. This way, rare extreme values fall in the logarithmic
-    # part of the scale, and have therefore little influence.
-    # 'linear_max' is defined such that only the top percentile of curvatures fall in the
-    # logarithmic part of the scale.
-    linear_max = quantile(abs(C), 0.99)
-    cmeshC = axC.pcolormesh(s[-1], times, C,
-                            norm=SymLogNorm(linthresh=linear_max, linscale=4),
-                            cmap=cmap, rasterized=True)
+    if not interekt.spline_smoothing.get():
+        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+        # threshold value, 'linear_max'. This way, rare extreme values fall in the
+        # logarithmic part of the scale, and have therefore little influence.
+        # 'linear_max' is defined such that only the top percentile of curvatures fall in
+        # the logarithmic part of the scale.
+        linear_max = quantile(abs(C), 0.99)
+        cmeshC = axC.pcolormesh(s[-1], times, C,
+                                norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                cmap=cmap, rasterized=True)
+    else:
+        cmeshC = axC.pcolormesh(s[-1], times, C, cmap=cmap, rasterized=True)
 
     cbarC = mpl.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
     cbarC.ax.tick_params(labelsize=8)
@@ -1646,10 +1715,13 @@ def show_heatmaps():
     axCR.set_xlabel(strings["s"] + ' (%s)'%length_unit)
     axCR.set_ylabel(time_label)
 
-    linear_max = quantile(abs(CR), 0.99)
-    cmeshCR = axCR.pcolormesh(s[-1], times, CR,
-                              norm=SymLogNorm(linthresh=linear_max, linscale=4),
-                              cmap=cmap, rasterized=True)
+    if not interekt.spline_smoothing.get():
+        linear_max = quantile(abs(CR), 0.99)
+        cmeshCR = axCR.pcolormesh(s[-1], times, CR,
+                                  norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                  cmap=cmap, rasterized=True)
+    else:
+        cmeshCR = axCR.pcolormesh(s[-1], times, CR, cmap=cmap, rasterized=True)
 
     cbarCR = mpl.colorbar(cmeshCR, use_gridspec=True, pad=0.01, extend='both')
     cbarCR.ax.tick_params(labelsize=8)
@@ -1669,7 +1741,8 @@ def show_angle_and_curvature():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data ('d' is for 'dummy')
-    d, d, s, d, angles, d, d, lines = load_postprocessed_data(hdf5file, tige_hdf_id)
+    d, d, s, d, angles, d, curvatures, lines = \
+            load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Number of points past a mark over which the curvature is average
     nb_averaging_points = 80  # default to 80 points
@@ -1680,15 +1753,13 @@ def show_angle_and_curvature():
     if scale_cmpix is not None:
         unit, inv_unit = "(cm)", r"(cm$^{-1}$)"
         s *= scale_cmpix
+        curvatures /= scale_cmpix
         lines *= scale_cmpix
         # Retrieve the detection step from the h5 file
         detection_step = h5store.get_detection_step(hdf5file)
         # Compute the number of points along the averaging length
         nb_averaging_points = int(round(CURVATURE_AVERAGING_LENGTH
                                         / (scale_cmpix * detection_step)))
-
-    # Size of the averaging window
-    W = compute_moving_window_size(tiges_data, cur_tige, hdf5file)
 
     # Time array and unit
     times, time_units = get_time_data()[:2]
@@ -1725,35 +1796,34 @@ def show_angle_and_curvature():
         else:  # if there is a proper time unit
             mark_label = "mark " + str(name) + " (t = %.1f "%time + time_unit + ")"
 
-        s_i, angles_i, lines_i = s[image], angles[image], lines[image]
+        s_i, angles_i, curvatures_i, lines_i = \
+                s[image], angles[image], curvatures[image], lines[image]
         x, y = lines_i[:, 0], lines_i[:, 1]
 
         # Remove non-valid values
         imax = flatnonzero(angles_i.mask == False).max() + 1
         angles_i = angles_i[:imax]
+        curvatures_i = curvatures_i[:imax]
         s_i = s_i[:imax]
         x = x[:imax]
         y = y[:imax]
 
-        curvatures, smooth_angles = get_tige_curvatures_for_one_image(
-                angles_i, s_i, angle_smoothing=True, window_width=W, return_angles=True)
-        smooth_angles = rad2deg(smooth_angles)
+        angles = rad2deg(angles)
         if interekt.angle_0_360.get():
             angles = convert_angle(angles)
-            smooth_angles = convert_angle(smooth_angles)
 
-        l, = axAngle.plot(s_i, smooth_angles, '-', label=mark_label)
+        l, = axAngle.plot(s_i, angles_i, '-', label=mark_label)
         color = l.get_color()
         # Big point where the mark is placed
-        axAngle.plot(s_i[mark_index], smooth_angles[mark_index], 'o', color=color, ms=4)
+        axAngle.plot(s_i[mark_index], angles_i[mark_index], 'o', color=color, ms=4)
 
-        axCurvature.plot(s_i, curvatures, '--', color=color, label=mark_label)
+        axCurvature.plot(s_i, curvatures_i, '--', color=color, label=mark_label)
         # Big point where the mark is placed
-        axCurvature.plot(s_i[mark_index], curvatures[mark_index],
+        axCurvature.plot(s_i[mark_index], curvatures_i[mark_index],
                          'o', color=color, ms=4)
         # The averaging zone (used for computing mean curvature) as a continuous line
         averaging_zone = slice(mark_index, mark_index+nb_averaging_points)
-        axCurvature.plot(s_i[averaging_zone], curvatures[averaging_zone], '-',
+        axCurvature.plot(s_i[averaging_zone], curvatures_i[averaging_zone], '-',
                          color=color)
 
         profile = mpl.Line2D(x, y)
@@ -1778,23 +1848,22 @@ def show_angle_and_curvature():
         else:  # if there is a proper time unit
             time = times[cur_image]
             name = "t = %.1f "%time + time_unit
-        s_i, angles_i, lines_i = s[cur_image], angles[cur_image], lines[cur_image]
+        s_i, angles_i, curvatures_i, lines_i = \
+                s[cur_image], angles[cur_image], curvatures[cur_image], lines[cur_image]
         x, y = lines_i[:, 0], lines_i[:, 1]
         # Remove non-valid values
         imax = flatnonzero(angles_i.mask == False).max() + 1
         angles_i = angles_i[:imax]
+        curvatures_i = curvatures_i[:imax]
         s_i = s_i[:imax]
         x = x[:imax]
         y = y[:imax]
-        curvatures, smooth_angles = get_tige_curvatures_for_one_image(
-                angles_i, s_i, angle_smoothing=True, window_width=W, return_angles=True)
-        smooth_angles = rad2deg(smooth_angles)
+        angles_i = rad2deg(angles_i)
         if interekt.angle_0_360.get():
             angles_i = convert_angle(angles_i)
-            smooth_angles = convert_angle(smooth_angles)
-        l, = axAngle.plot(s_i, smooth_angles, '-', lw=1, label=name)
+        l, = axAngle.plot(s_i, angles_i, '-', lw=1, label=name)
         color = l.get_color()
-        axCurvature.plot(s_i, curvatures, '-', color=color, lw=1, label=name)
+        axCurvature.plot(s_i, curvatures_i, '-', color=color, lw=1, label=name)
         profile = mpl.Line2D(x, y)
         profile.set_linestyle("-")
         profile.set_linewidth(1)
@@ -2063,7 +2132,7 @@ def show_growth_length():
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieve useful data ('d' stands for 'dummy')
-    d, d, s, d, angles, d, d, d = load_postprocessed_data(hdf5file, hdf_tige_id)
+    d, d, s, d, angles, d, curvatures, d = load_postprocessed_data(hdf5file, hdf_tige_id)
 
     # Scaling factor (conversion from pixels to cm)
     scale_cmpix = h5store.get_pixelscale(hdf5file)
@@ -2073,6 +2142,7 @@ def show_growth_length():
     if scale_cmpix is not None:
         length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
         s *= scale_cmpix
+        curvatures /= scale_cmpix
 
     times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
 
@@ -2092,19 +2162,11 @@ def show_growth_length():
         yc = yc[mask]
         s = s[mask]
         angles = angles[mask]
+        curvatures = curvatures[mask]
         if excluded_image == cur_image:
             # If the current image is the steady-state image to exclude,
             # just take the previous image as the current image.
             image = excluded_image - 1
-
-    # Size of the moving window for smoothing
-    W = compute_moving_window_size(tiges_data, cur_tige, hdf5file)
-
-    # Get organ curvatures as a spatio-temporal 2D-array,
-    # along with angles and curvilinear abscissa with same array shape.
-    curvatures, angles, s = get_tige_curvatures(
-            angles, s, angle_smoothing=True, window_width=W, trim_left=2,
-            return_angles=True, return_s=True)
 
     imax = flatnonzero(s[-1].mask == False).max() + 1
     s = s[:,:imax]
@@ -3249,7 +3311,7 @@ def plot_moyenne():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, tige_zone, \
+            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, curvatures, \
                     dummy = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i]/2.0
             tige_name = tiges_names[i]
@@ -3578,6 +3640,169 @@ def save_steady_state():
             interekt.exclude_steady_state_from_time_series)
 
 
+def choose_number_of_knots_for_time_splines():
+    """
+    Floating window for interactively choosing the right number of inner knots
+    in the splines smoothing the time series of mean radius and curvature.
+    """
+    # Force la fermeture du menu popup dans tk
+    interekt.floatmenuisopen = False
+
+    # Retrieving the tige id from the hdf5 file
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+
+    # Retrieving useful data as spacetime 2D-arrays
+    R = tiges_data.diam[cur_tige] / 2
+    s, angles, C = load_postprocessed_data(hdf5file, tige_hdf_id)[2:7:2]
+
+    # Scaling
+    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+    if scale_cmpix is not None:
+        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
+        s *= scale_cmpix
+        R *= scale_cmpix
+        C /= scale_cmpix
+
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+
+    cur_time = times[cur_image]
+    time_unit = time_units["time unit"]
+    inv_time_unit = time_unit + "¯¹"
+    inv_time_unit_TeX = time_unit + r"$^{-1}$"
+    dRdt_unit = "%s.%s"%(length_unit, inv_time_unit)
+    dRdt_unit_TeX = "%s.%s"%(length_unit, inv_time_unit_TeX)
+    dCdt_unit = "%s.%s"%(inv_length_unit, inv_time_unit)
+    dCdt_unit_TeX = "%s.%s"%(inv_length_unit, inv_time_unit_TeX)
+
+    # If the steady-state image has to be excluded from time series
+    # (for instance because it has been taken a very long time after other images)
+    if excluded_image is not None:
+        times = times[mask]
+        s = s[mask]
+        C = C[mask]
+        R = R[mask]
+        angles = angles[mask]
+
+    times_resampled = linspace(times[0], times[-1], 200)
+
+    C_mean, R_mean = C.mean(axis=1), R.mean(axis=1)  # space average
+
+    # Create Tkinter top window
+    top_knots = Tk.Toplevel(master=root)
+    organ_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title = _("Choose the number of knots in splines") + " " + strings["for organ"]
+    top_knots.title(start_title + " %s"%(organ_name))
+
+    # Create the figure
+    fig_knots = mpl.figure(figsize=(8, 7))
+
+    # a tk.DrawingArea
+    canvas = FigureCanvasTkAgg(fig_knots, master=top_knots)
+
+    try:
+        canvas.draw()  # Python 3
+    except:
+        canvas.show()  # Python 2
+
+    canvas.get_tk_widget().grid(row=0, column=0, sticky=Tk.W+Tk.E+Tk.N+Tk.S)
+
+    toolbar_frame = Tk.Frame(top_knots)
+    toolbar_frame.grid(row=1, column=0, sticky=Tk.W+Tk.E)
+    toolbar = NavigationToolbar2Tk(canvas, toolbar_frame)
+    toolbar.update()
+
+    grid = mpl.GridSpec(4, 1)
+
+    axR = fig_knots.add_subplot(grid[0, 0])
+    axR.plot(times, R_mean, 'b+', lw=2, label="raw data")
+    plot_R_spline, = axR.plot([], [], 'k-', lw=2, label="spline smoothing")
+    axR.legend()
+    axR.grid(True)
+    axR.xaxis.set_major_locator(MultipleLocator(graduation))
+    axR.set_ylabel(strings["radius"] + r" (%s)"%length_unit)
+
+    axdR = fig_knots.add_subplot(grid[1, 0], sharex=axR)
+    plot_dRdt, = axdR.plot([], [], 'k-', lw=2, label="spline derivative")
+    axdR.legend()
+    axdR.grid(True)
+    axdR.xaxis.set_major_locator(MultipleLocator(graduation))
+    axdR.set_ylabel("dR/dt " + r"(%s)"%dRdt_unit_TeX)
+
+    axC = fig_knots.add_subplot(grid[2, 0], sharex=axR)
+    axC.plot(times, C_mean, 'b+', lw=2, label="raw data")
+    plot_C_spline, = axC.plot([], [], 'k-', lw=2, label="spline smoothing")
+    axC.legend()
+    axC.grid(True)
+    axC.xaxis.set_major_locator(MultipleLocator(graduation))
+    axC.set_ylabel(strings["curvature"] + r" (%s)"%inv_length_unit)
+
+    axdC = fig_knots.add_subplot(grid[3, 0], sharex=axR)
+    plot_dCdt, = axdC.plot([], [], 'k-', lw=2, label="spline derivative")
+    axdC.legend()
+    axdC.grid(True)
+    axdC.xaxis.set_major_locator(MultipleLocator(graduation))
+    axdC.set_ylabel("dC/dt " + r"(%s)"%dCdt_unit_TeX)
+
+    grid.tight_layout(fig_knots)
+
+    def on_nb_knots_changed(var_name, var_index, operation):
+        nb_knots = tk_nb_knots.get()
+        inner_knots_on_unit_segment = linspace(0, 1, nb_knots+2)[1:-1]
+        inner_knots = quantile(times, inner_knots_on_unit_segment)
+        # compute spline parameters
+        tck_R = interpolate.splrep(times, R_mean, t=inner_knots, k=3)
+        tck_C = interpolate.splrep(times, C_mean, t=inner_knots, k=3)
+
+        # compute and draw splinea
+        R_mean_fitted = interpolate.splev(times_resampled, tck_R)
+        plot_R_spline.set_data(times_resampled, R_mean_fitted)
+        C_mean_fitted = interpolate.splev(times_resampled, tck_C)
+        plot_C_spline.set_data(times_resampled, C_mean_fitted)
+
+        # time derivatives
+        dRdt = gradient(R_mean_fitted, times_resampled)
+        plot_dRdt.set_data(times_resampled, dRdt)
+        dCdt = gradient(C_mean_fitted, times_resampled)
+        plot_dCdt.set_data(times_resampled, dCdt)
+
+        axdR.relim()
+        axdR.autoscale_view(True, True, True)
+        axdC.relim()
+        axdC.autoscale_view(True, True, True)
+
+        fig_knots.canvas.draw()
+
+    def save_and_close():
+        h5store.save_number_of_knots_in_time_splines(
+                hdf5file, tige_hdf_id, tk_nb_knots.get())
+        top_knots.destroy()
+        top_knots.update()
+        mpl.close(fig_knots)
+
+    button_frame = Tk.Frame(top_knots)
+    button_frame.grid(row=2, column=0, sticky=Tk.W+Tk.E)
+
+    tk_nb_knots = Tk.IntVar()
+    nb_knots = h5store.get_number_of_knots_in_time_splines(hdf5file, tige_hdf_id)
+    tk_nb_knots.set(nb_knots)
+    tk_nb_knots.trace_add('write', on_nb_knots_changed)
+
+    on_nb_knots_changed(None, None, None)
+
+    label_knots = Label(
+            button_frame,
+            text=_("Number of inner knots in splines used for smoothing time series:"))
+    label_knots.pack(fill='x', expand=True)
+
+    scale_nb_knots = Tk.Scale(button_frame, from_=0, to=50, resolution=1,
+                              variable=tk_nb_knots, orient=Tk.HORIZONTAL)
+    scale_nb_knots.pack(fill='x', expand=True)
+
+    button_knots = Tk.Button(button_frame, text="Save and close", command=save_and_close)
+    button_knots.pack(fill='x', expand=True)
+
+
 def find_dict_subkeys(input_dict):
     """"Find keys of a dictionary nested in another dictionary.
 
@@ -3775,27 +4000,22 @@ class Interekt:
 
         exportmenu.add_command(
                 label=_("Average time series"),
-                #label=_("Série temporelle moyenne"),
                 command=_export_mean_to_csv)
 
         exportmenu.add_command(
                 label=_("Time series for each organ"),
-                #label=_("Séries temporelles par organe"),
                 command=_export_meandata_for_each_tiges)
 
         exportmenu.add_command(
                 label=_("Global time series (tip angle and length)"),
-                #label=_("Séries temporelles globales (angle au bout et longueur)"),
                 command=_export_to_csv)
 
         exportmenu.add_command(
-                label=_("Global time series + skeleton"),
-                #label=_("Séries temporelles globales + squelette"),
-                command=_export_xytemps_to_csv)
+                label=_("Global time series + skeletons"),
+                command=_export_time_series_and_skeletons_to_csv)
 
         exportmenu.add_command(
                 label=_("Phenotype (graviception, proprioception)"),
-                #label=_("Phénotype (graviception, proprioception)"),
                 command=_export_tige_id_mapper_to_csv)
 
         menubar.add_cascade(label=_("Export"), menu=exportmenu)
@@ -3808,7 +4028,7 @@ class Interekt:
         #options menu
         options_menu = Tk.Menu(menubar)
 
-        #Pour chercher le temps dans les données EXIFS des images
+        # If photo time has to be extracted from EXIFS data
         self.get_photo_datetime = Tk.BooleanVar()
         self.get_photo_datetime.set(True)
         options_menu.add_checkbutton(label=_("Extract photo time"),
@@ -3824,6 +4044,34 @@ class Interekt:
         #check_black.set(False)
         #options_menu.add_checkbutton(label="Photos noires (<5Mo)", onvalue=True, offvalue=False, variable=check_black)
         # options_menu.add_command(label="Test detection", command=test_detection) # TODO: BUG WITH THREAD
+
+        # If we want to smooth skeletons with splines
+        self.spline_smoothing = Tk.BooleanVar()
+        self.spline_smoothing.set(False)
+
+        def on_change_spline_smoothing(*args):
+            """Called when 'spline_smoothing' is toggled.
+
+            Recompute data based on the new setting, then add or remove the splines from
+            the axis.
+            """
+            Traite_data(save_to_hdf5=True)
+            global tiges_spline_plot_object
+            if any(tiges_spline_plot_object):  # if splines were plotted
+                # Loop over plotted splines te remove them from the axis
+                for i, obj in enumerate(tiges_spline_plot_object):
+                    if obj is not None:
+                        tiges_spline_plot_object[i] = None
+                        obj.remove()
+                # Update the canvas
+                self.canvas.draw()
+            else:  # if no spline was plotted, plot them
+                self.plot_image(cur_image, keep_zoom=True)
+
+        self.spline_smoothing.trace('w', on_change_spline_smoothing)
+
+        options_menu.add_checkbutton(label=_("Smooth skeletons with splines"),
+                onvalue=True, offvalue=False, variable=self.spline_smoothing)
 
         # Set the scale
         options_menu.add_command(label=_("Scale"), command=pixel_calibration)
@@ -4023,6 +4271,16 @@ class Interekt:
                     self.floatmenu.add_command(label=_("Estimate B"),
                                                command=show_B)
                 self.floatmenu.add_separator()
+
+            if model == "ACalpha":
+                # Estimation of the differential maturation strains Delta alpha(t)
+                self.floatmenu.add_command(label=_("Estimate Δα(t) (Delta alpha)"),
+                                           command=show_Delta_alpha)
+                self.floatmenu.add_separator()
+
+            # Choose the number of inner knots for spline smoothing of time series
+            self.floatmenu.add_command(label=_("Number of knots for time splines"),
+                                       command=choose_number_of_knots_for_time_splines)
 
             # Add the command for removing points from the end of the skeleton
             self.floatmenu.add_command(label=_("Remove end points"),
@@ -4356,9 +4614,6 @@ class Interekt:
             self.master.after_cancel(self.update_imgid)
             self.update_imgid = None
 
-        # Met a jour la variable globale cur_image
-        cur_image = img_num
-
         # Doit on garder le zoom en mémoire pour le restaurer à la fin
         if keep_zoom:
             oldxlims = self.ax.get_xlim()
@@ -4385,8 +4640,11 @@ class Interekt:
         else:
             self.ax.axis('on')
 
+            # Update the globale variabke cur_image
+            cur_image = int(img_num)
+
             # On charge l'image en petite résolution
-            imtmp = h5store.open_hdf5_image(hdf5file, img_num,
+            imtmp = h5store.open_hdf5_image(hdf5file, cur_image,
                                             resolution=image_resolution)
 
             scalefactors = h5store.get_image_scale(hdf5file,
@@ -4394,10 +4652,10 @@ class Interekt:
 
             # Changer le titre de la fenetre principal pour afficher la photo
             try:
-                self.master.wm_title("Interekt | %s"%(h5store.get_images_names(hdf5file,
-                                                                               img_num)))
+                self.master.wm_title(
+                        "Interekt | %s"%(h5store.get_images_names(hdf5file, cur_image)))
             except Exception as e:
-                print("""Erreur dans le changement de nom de la fenêtre""")
+                print("""Error when changing window name""")
                 print(e)
 
             # Mise a jour de la position sélectionnée dans la liste des
@@ -4405,8 +4663,8 @@ class Interekt:
             # est ouverte)
             if tk_list_images:
                 tk_list_images.selection_clear(0, Tk.END)
-                tk_list_images.selection_set(img_num)
-                tk_list_images.see(img_num)
+                tk_list_images.selection_set(cur_image)
+                tk_list_images.see(cur_image)
 
             if img_object is None:
                 if len(imtmp.shape) < 3 or imtmp.shape[2] < 3:
@@ -4432,53 +4690,61 @@ class Interekt:
                 tige_plot_decimation = 1 # 10
 
             if tiges_data is not None:
-                # Plot des tiges traitée
+                # Plotting processed organs
                 for ti, tige_xyplot in enumerate(tiges_plot_object):
                     hdf5_tigeid = get_hdf5_tigeid(hdf5file, ti)
 
-                    # On teste d'abord si il y a des données
+                    # First check whether data exist
                     if h5store.is_data(hdf5file, 'xc', hdf5_tigeid):
 
-                        # if points have to be removed from the skeleton end
-                        nb_points = \
+                        xc = tiges_data.xc[ti, cur_image].copy()
+                        yc = tiges_data.yc[ti, cur_image].copy()
+                        xc, yc = xc[~xc.mask], yc[~yc.mask]
+
+                        # If points have to be removed from the skeleton end
+                        nb_points_to_remove = \
                                 h5store.get_number_of_points_to_remove_from_organ_end(
                                         hdf5file, hdf5_tigeid)
-                        space_slice = slice(0, -nb_points or None, tige_plot_decimation)
-                        # 'or None' replaces -0 with None
+                        stop = max(len(xc) - nb_points_to_remove, 0)
+                        xc = xc[:stop:tige_plot_decimation]
+                        yc = yc[:stop:tige_plot_decimation]
 
-                        # Creation des graphiques
+                        # If organs are not already plotted, create the line objects
                         if tige_xyplot is None:
                             # Les tiges sont tracées avec une décimation définie
                             # avec le scalefactor
                             try:
-                                tmp, = self.ax.plot(
-                                        tiges_data.xc[ti, int(img_num),
-                                                      space_slice].T * image_scale,
-                                        tiges_data.yc[ti, int(img_num),
-                                                      space_slice].T * image_scale,
-                                        lw=3, picker=5, label="%i"%(ti), color=tiges_colors[ti])
+                                tmp, = self.ax.plot(xc * image_scale, yc * image_scale,
+                                                    lw=3, picker=5, label="%i"%(ti),
+                                                    color=tiges_colors[ti])
                                 tiges_plot_object[ti] = tmp
                             except Exception as e:
                                 print(u'Erreur de chargement des données pour la tige %s en position %i du gui'%(tiges_names[ti], ti))
                                 print(e)
 
-                        # Mise a jour des graphiques
+                        # If organ line objects already exist, update them
                         else:
                             try:
                                 tiges_plot_object[ti].set_data(
-                                        tiges_data.xc[ti, int(img_num),
-                                                      space_slice].T * image_scale,
-                                        tiges_data.yc[ti, int(img_num),
-                                                      space_slice].T * image_scale)
+                                        xc * image_scale, yc * image_scale)
                             except Exception as e:
                                 print(u'Erreur de mise à jour des données pour la tige %s en position %i du gui'%(tiges_names[ti], ti))
                                 print(e)
-            # else:
-            #     print("No organ has data")
 
+                        if interekt.spline_smoothing.get():
+                            lines = load_postprocessed_data(hdf5file, hdf5_tigeid)[-1]
+                            lines = lines[cur_image]
+                            lines_x = lines[:,0] + tiges_data.xc[ti, cur_image, 0]
+                            lines_y = -lines[:,1] + tiges_data.yc[ti, cur_image, 0]
+                            x_spline = lines_x[::tige_plot_decimation] * image_scale
+                            y_spline = lines_y[::tige_plot_decimation] * image_scale
+                            if tiges_spline_plot_object[ti] is None:
+                                tmp, = self.ax.plot(x_spline, y_spline, 'r-')
+                                tiges_spline_plot_object[ti] = tmp
+                            else:
+                                tiges_spline_plot_object[ti].set_data(x_spline, y_spline)
 
             if keep_zoom:
-                #print(oldxlims, oldylims)
                 # Ici on gère si c'est un grandissement
                 if used_scale > scalefactors[0]:
                     oldxlims = [l*used_scale for l in oldxlims]
@@ -4488,9 +4754,6 @@ class Interekt:
                 if used_scale < scalefactors[0]:
                     oldxlims = [l/float(scalefactors[0]) for l in oldxlims]
                     oldylims = [l/float(scalefactors[0]) for l in oldylims]
-
-                #print(used_scale, scalefactors[0])
-                #print(oldxlims, oldylims)
 
                 self.ax.set_xlim(oldxlims)
                 self.ax.set_ylim(oldylims)
@@ -5138,6 +5401,7 @@ class LanguageSelector:
         # If a data file has been given in command line, load it now.
         if hdf5file is not None:
             load_hdf5_file(hdf5file)
+            Traite_data(save_to_hdf5=True)
             interekt.change_button_state()
             interekt.plot_image(0, force_clear=True)
             # restore focus on the current canvas

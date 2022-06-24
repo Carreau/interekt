@@ -33,7 +33,7 @@ from numpy import (array, asarray, uint8, ma, arctan2, sqrt, flatnonzero,
                    gradient, sign, ctypeslib, ones, vstack, hstack,
                    arange, sin, cos, diff, linspace, tan, convolve,
                    cumsum, rad2deg, zeros, zeros_like, pi, log, exp,
-                   deg2rad, warnings, arange, concatenate, mat)
+                   deg2rad, warnings, arange, concatenate, mat, insert)
 from numpy.linalg import pinv
 
 # Remove Numpy Warning sur les masked array (attention potentiel bug avec les
@@ -44,6 +44,7 @@ from pylab import where
 from scipy.stats import circmean  # for correct means of angular values
 from scipy import ndimage
 from scipy import signal
+from scipy.interpolate import UnivariateSpline
 import matplotlib.pylab as mpl
 
 import glob
@@ -66,7 +67,6 @@ except:
 
 import multiprocessing
 import multiprocessing.queues
-# import ctypes
 
 from skimage.exposure import (adjust_sigmoid)
 from skimage.morphology import disk
@@ -423,7 +423,7 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
     Max_iter = tige_table.size
     # tige = Tige( id_tige, pas, size=Max_iter ) #Pour enregistrer les infos d'une tige
     cpt = 0
-    bufferangle = int(3 / pas)
+    bufferangle = int(3 / step)
     passflag = True
     imp = image
     # Mon reglage avnt 0.9 et oliv 1.4
@@ -499,10 +499,10 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
                 RR = percent_diam * buffD.mean()
 
             # Oldway
-            x1n = xc - pas * sin(theta) - RR * cos(theta)
-            y1n = yc - pas * cos(theta) + RR * sin(theta)
-            x2n = xc - pas * sin(theta) + RR * cos(theta)
-            y2n = yc - pas * cos(theta) - RR * sin(theta)
+            x1n = xc - step * sin(theta) - RR * cos(theta)
+            y1n = yc - step * cos(theta) + RR * sin(theta)
+            x2n = xc - step * sin(theta) + RR * cos(theta)
+            y2n = yc - step * cos(theta) - RR * sin(theta)
 
             dx = (x2n - x1n) / float(Np - 1)
             dy = (y2n - y1n) / float(Np - 1)
@@ -715,10 +715,10 @@ class Queue(multiprocessing.queues.Queue):
         """ Reliable implementation of multiprocessing.Queue.empty() """
         return not self.qsize()
 
-    
+
 class TraiteImageThread:
 
-    def __init__(self, image_file, image_num, xypoints, max_iter, pas=0.3, seuil="auto",
+    def __init__(self, image_file, image_num, xypoints, max_iter, step=0.3, seuil="auto",
                  Np=100, show_tige=False, rayonfilter=False, method="Olivier",
                  end_points={}, tiges_seuil_offset={}, tiges_percent_diam={},
                  output_fig=None):
@@ -727,7 +727,7 @@ class TraiteImageThread:
         self.image_num = image_num
         self.xypoints = xypoints
         self.max_iter = max_iter
-        self.pas = pas
+        self.step = step
         self.seuil = seuil
         self.Np = Np
         self.show_tige = show_tige
@@ -785,7 +785,7 @@ class TraiteImageThread:
                     percent_diam_i = 1.4  # default value chosen by Hugo
 
                 MethodeOlivier(image_bw, self.tige_data, i, self.image_num, xi, yi,
-                               self.pas, self.Np, seuil_i, percent_diam_i, self.show_tige,
+                               self.step, self.Np, seuil_i, percent_diam_i, self.show_tige,
                                self.rayonfilter, target, self.output_fig)
 
         return self.image_num, self.tige_data
@@ -869,7 +869,7 @@ def default_output_print(**kwargs):
     print("Traitement de %i / %i" % (imnum, tot))
 
 
-def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto", Np=100,
+def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=100,
                   thread=False, show_tige=False, base_points=None, rois=None, gains=20,
                   cut_off=0.2, disk_size=4, rayonfilter=False, method="Olivier",
                   use_bw=True, color_transform=None, color_band=None,
@@ -893,7 +893,7 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto", Np=1
                                     stop = 'end' va jusqu'à la dernière image
     -num_tiges: nombre de tiges
 
-    -pas: pas de la detection
+    -step: detection step
 
     -seuil: seuil entre le fond de l'image et la tige.
             seuil = "auto" [defaut], "auto"
@@ -989,7 +989,7 @@ def ProcessImages(file_names, num_images, num_tiges, pas=0.3, seuil="auto", Np=1
 
     # Add callable class to our task list
     for i, img_name in enumerate(imgs):
-        tasks.put(TraiteImageThread( img_name, i, xypoints, memory_size, pas, seuil, Np,
+        tasks.put(TraiteImageThread( img_name, i, xypoints, memory_size, step, seuil, Np,
                 show_tige, rayonfilter, method, end_points, tiges_seuil_offset,
                 tiges_percent_diam, output_fig))
 
@@ -1166,63 +1166,91 @@ def compute_moving_window_size(tiges_data, tige_id, hdf5file, image=None, mask=N
     return W
 
 
-def traite_tige2(xc, yc, R, pas, cutoff=5):
+def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False):
     """
     Function for processing a single tige from a given image.
 
     Parameters
     ----------
-    cutoff : int, optional
+    cutoff: int, default 5
         Number of points removed at the end of the tige.
+    spline_smoothing: Bool, default False
+        If True, apply spline smoothing instead of rolling average.
 
     Returns
     -------
-    smoothed_x : 1-D ndarray
+    smoothed_x: 1-D ndarray
         Smoothed x-coordinates of points along the tige.
-    smoothed_y : 1-D ndarray
+    smoothed_y: 1-D ndarray
         Smoothed y-coordinates of points along the tige.
-    angle : 1-D ndarray
-        Angle along the tige.
-    s : 1-D ndarray
+    s: 1-D ndarray
         Arc length along the tige.
-    W : int
-        Smoothing window used for the moving average.
+    angles: 1-D ndarray
+        Angle along the tige.
+    curvatures: 1-D ndarray
+        Curvature along the tige.
     """
-
-    xc = xc[~xc.mask]  # prend que les donnees valides
+    # exclude non-valid data
+    xc = xc[~xc.mask]
     yc = yc[~yc.mask]
     R = R[~R.mask]
 
-    # base de la tige a zero
-    # print(xc)
+    # remove end points according to cutoff
+    stop = max(len(xc) - cutoff, 0)
+    xc, yc, R = xc[:stop], yc[:stop], R[:stop]
+
+    if len(xc) < 2:
+        return None, None, None, None, None
+
+    # coordinates are set to zero at the base of the organ
     x = xc - xc[0]
     y = yc - yc[0]
 
-    # Taille de la tige
+    # the y-axis is reversed because the photo is taken the other way
+    y = -y
+
+    # total length of the organ
     L = sqrt(x[-1]**2 + y[-1]**2)
 
-    # Filtre les tiges trop petites
-    if L > 1.5 * R.mean() and len(x) > cutoff * 2:
-        # Retire coupe point au bout
-        x = x[:-cutoff or None]  # -0 is replaced with None
-        y = y[:-cutoff or None]
-        R = R[:-cutoff or None]
+    if spline_smoothing:
+        k = 3  # spline degree
+        if len(x) <= k:
+            return None, None, None, None, None
 
-        # Retourne y car photo axes dans autre sens
-        y = -y
+        points = vstack((x, y))
 
-        W = round(R.mean() / pas)      # smoothing window
+        # curvilinear abscissa along unfitted points
+        s = cumsum(sqrt(numpy.sum(diff(points, axis=1)**2, axis=0)))
+        s = insert(s, 0, 0)
+
+        # x-spline and y-spline
+        spline_x, spline_y = (UnivariateSpline(s, coord, k=k, s=None) for coord in points)
+        smoothed_x, smoothed_y = spline_x(s), spline_y(s)
+        points_fitted = vstack((smoothed_x, smoothed_y))
+
+        # derivatives of splines with respect to the curvilinear abscissa 's'
+        dx, dy = spline_x.derivative(1)(s), spline_y.derivative(1)(s)
+
+        angles = arctan2(-dx, dy)
+
+        # curvilinear abscissa along unfitted points
+        s = cumsum(sqrt(numpy.sum(diff(points_fitted, axis=1)**2, axis=0)))
+        s = insert(s, 0, 0)
+
+    else:
+        W = round(4 * round(2*R.mean() / step))   #  size of the smoothing window
+        if len(x) <= W:
+            return None, None, None, None, None
+
         smoothed_x = moving_average(x, W)
         smoothed_y = moving_average(y, W)
 
-        # Add zero at the begining (because moving avg remove W/2 pts at stat and W/2 pts at the end)
-        # smoothed_x = hstack((x[0], smoothed_x))
-        # smoothed_y = hstack((y[0], smoothed_y))
-
-        # Differentials along x and y
+        # differentials along x and y
         dx, dy = diff(smoothed_x), diff(smoothed_y)
 
-        angle = arctan2(-dx, dy)  # angle along the tige
+        raw_angles = arctan2(-dx, dy)  # angle along the organ, not smoothed
+#        print("len(raw_angles) = ", len(raw_angles))
+        angles = moving_average(raw_angles, window_width=int(W))
 
         # Differential arc length ds
         ds = sqrt(dx**2 + dy**2)
@@ -1230,51 +1258,56 @@ def traite_tige2(xc, yc, R, pas, cutoff=5):
         s = cumsum(ds)        # arc length along the tige
         L = s[-1]             # tige length
         s -= s[0]             # arc length 's' should start from 0
-        s = hstack([s, [L]])  # add a point because 'diff' reduces the size by one
+        if len(angles) > len(s):
+            s = hstack([s, [L]])  # add a point because 'diff' reduces the size by one
 
-    else:
-        smoothed_x, smoothed_y, angle, s, W = None, None, None, None, None
+    curvatures = gradient(angles, s)
 
-    return smoothed_x, smoothed_y, angle, s, W
+    return smoothed_x, smoothed_y, s, angles, curvatures
 
 
-def traite_tiges2(tiges, itige=None, pas=0.3, causette=True,
-                  return_estimation_zone=False, cutoffs=None):
+def traite_tiges2(tiges, itige=None, step=0.3, causette=True,
+                  return_measure_zone=False, cutoffs=None, spline_smoothing=False):
     """
-    Fonction pour traiter les tiges detectées pour l'expérience du gravitron
-    **return x, y, dx, dy, s, L, angle, tip_angle, lines**
+    Process detected organs.
+    **return x, y, dx, dy, s, L, angles, tip_angles, curvatures, lines**
 
     Parameters
     ----------
-    tiges : list
+    tiges: list
         Liste des tiges (au format dictionnaire) en fonction du temps obtenus par la fonction load_results
         Tiges, data = load_results( 'file' )
-    itiges : Bool
+    itiges: Bool
         Si *None* (option par default) prend toute les tiges, sinon doit etre une liste contenant les indices des tiges a traiter
-    return_estimation_zone : Bool
+    return_measure_zone : Bool
         If True, the averaging zone for the tip angle computation is returned.
 
-    cutoff : list of int
+    cutoff: list of int
         Number of points which will be removed from the end of the
         each organ skeleton. If None, no points are removed.
 
+    spline_smoothing: Bool, default False
+        If True, apply spline smoothing instead of rolling average.
+
     Returns
     -------
-    x : 3-D ndarray
-        Smoothed x-coordinates for all tiges and for all images. 
-    y : 3-D ndarray
-        Smoothed y-coordinates for all tiges and for all images. 
-    s : 3-D ndarray
-        Arc length along all tiges and for all images.
-    L : 2-D ndarray
-        Tige length for all tiges and for all images.
-    angle : 3-D ndarray
+    x: 3-D ndarray
+       Smoothed x-coordinates for all tiges and for all images.
+    y: 3-D ndarray
+       Smoothed y-coordinates for all tiges and for all images.
+    s: 3-D ndarray
+       Arc length along all tiges and for all images.
+    L: 2-D ndarray
+       Tige length for all tiges and for all images.
+    angle: 3-D ndarray
         Angle along the tige for all tiges and for all images.
-    tip_angle : 2-D ndarray
+    tip_angle: 2-D ndarray
         Angle at the tip of the tige for all tiges and for all images.
-    lines : list
+    curvatures: 3-D ndarray
+        Curvature along the tige for all tiges and for all images.
+    lines: list
         Line segments describing the tige for all tiges and for all images.
-    measure_zone : list
+    measure_zone: list
         Averaging zone for the tip angle computation.
     """
 
@@ -1297,57 +1330,62 @@ def traite_tiges2(tiges, itige=None, pas=0.3, causette=True,
     y = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     s = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     L = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
-    angle = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
-    tip_angle = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
+    angles = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
+    tip_angles = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
+    curvatures = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     measure_zone = []  # List to store indices where we do the mean of values
 
     # boucle sur les tiges
     for i in range(Ntige):
-        measure_zonet = []
+        measure_zone_t = []
         # boucle sur le temps
         for t in range(Ntime):
             # Test si pas de detection des le debut
             tmp = ma.masked_invalid(tiges.xc[itige[i], t, :])
 
             if len(tmp[~tmp.mask]) > 1:
-                xt, yt, anglet, st, W = \
+                R = tiges.diam[itige[i], t, :] / 2
+                xt, yt, st, angles_t, curvatures_t = \
                         traite_tige2(tiges.xc[itige[i], t, :],
                                      tiges.yc[itige[i], t, :],
-                                     tiges.diam[itige[i], t, :] / 2.,
-                                     pas, cutoff=cutoffs[i])
+                                     R,
+                                     step, cutoff=cutoffs[i],
+                                     spline_smoothing=spline_smoothing)
 
                 if xt is None and yt is None:
                     if causette:
                         print("The size of organ %i on image %i is too small" % (itige[i], t))
-                    measure_zonet += [(0, 0)] # sinon on a des inconsistance de taille 
+                    measure_zone_t += [(0, 0)] # sinon on a des inconsistance de taille
 
                 else:
                     L[i, t] = st[-1]
                     x[i, t, :len(xt)] = xt
                     y[i, t, :len(yt)] = yt
                     s[i, t, :len(st)] = st
-                    angle[i, t, :len(anglet)] = anglet
+                    angles[i, t, :len(angles_t)] = angles_t
+                    curvatures[i, t, :len(curvatures_t)] = curvatures_t
 
+                    W = round(R.mean() / step)   #  size of the smoothing window
                     di = round(1.5 * W)
-                    measure_zonet += [(-(W + di), -W)]
+                    measure_zone_t += [(-(W + di), -W)]
 
                     # Average over the tip to get tip angle, defined at 0 when the tige
                     # is vertical.
-                    tip_angle[i, t] = rad2deg(circmean(anglet[-int(W + di):-int(W)],
-                                                       high=pi, low=-pi))
+                    tip_angles[i, t] = rad2deg(circmean(angles_t[-int(W + di):-int(W)],
+                                                        high=pi, low=-pi))
 
             else:
                 if causette:
                     print("A problem occurred with organ %i on image %i" % (itige[i], t))
-                measure_zonet += [(0, 0)] # sinon on a des inconsistance de taille 
+                measure_zone_t += [(0, 0)] # sinon on a des inconsistance de taille
 
         lines[i] = ma.dstack((x[i], y[i]))
-        measure_zone += [measure_zonet]
+        measure_zone += [measure_zone_t]
 
-    if return_estimation_zone:
-        return x, y, s, L, angle, tip_angle, lines, measure_zone
+    if return_measure_zone:
+        return x, y, s, L, angles, tip_angles, curvatures, lines, measure_zone
     else:
-        return x, y, s, L, angle, tip_angle, lines
+        return x, y, s, L, angles, tip_angles, curvatures, lines
 
 
 def get_differential_arc_length_for_one_image(tiges_data, tige, image, cutoff=5, pas=0.3):
@@ -1580,11 +1618,11 @@ def get_tiges_lines(xc, yc):
         """
         # Version plus rapide
         lines[i] = ma.dstack((xc[i], yc[i]))
-        
+
     return lines
 
 
-def traite_tiges_thread(tiges, itige=None, pas=0.3, causette=True, return_estimation_zone=False):
+def traite_tiges_thread(tiges, itige=None, step=0.3, causette=True, return_measure_zone=False):
     """
     Function to use multithread treatment of tiges data
     """
