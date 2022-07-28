@@ -1196,7 +1196,7 @@ def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False):
     R = R[~R.mask]
 
     # remove end points according to cutoff
-    stop = max(len(xc) - cutoff, 0)
+    stop = int(max(len(xc) - cutoff, 0))
     xc, yc, R = xc[:stop], yc[:stop], R[:stop]
 
     if len(xc) < 2:
