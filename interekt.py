@@ -718,7 +718,6 @@ def _export_to_csv():
 
         dataout = pd.concat(output)
         print(dataout.head())
-        #print datatige.tail()
         dataout.to_csv(outfileName, index=False)
 
 def _export_time_series_and_skeletons_to_csv():

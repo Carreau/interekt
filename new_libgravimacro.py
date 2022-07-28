@@ -131,7 +131,7 @@ class Image():
         else:
             self.loader = pilimage.open
 
-        # Doit on charger les données d'une image dès la création de la classe    
+        # Doit on charger les données d'une image dès la création de la classe
         if fname is not None:
             self.load(fname)
 
@@ -144,7 +144,7 @@ class Image():
         else:
             imgn = fname
 
-        imgobj = pilimage.open(imgn)    
+        imgobj = pilimage.open(imgn)
         imgc = imgobj.crop(crop).convert('L')
 
         if self.use_bw:
@@ -153,7 +153,7 @@ class Image():
             return asarray(imgc, 'gray') / 255.0
 
     def load(self, fname):
-        """ 
+        """
         Charge l'image "fname" ou le chemin h5 "fname" en mémoire
         """
         if self.use_bw:
@@ -237,7 +237,7 @@ class Image():
 class Tiges():
     def __init__(self):
         print('Pour compatibilité avec le fichier root_stemdata.pkl des anciennes versions < 2017')
-        
+
 class TigesNew():
 
     def __init__(self, nbtige, size=2000):
@@ -409,13 +409,11 @@ def get_min_max(z, coupure=0.1):
 
 
 
-def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
+def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
                    seuil_coupure=0.2, percent_diam=1.4, show_tige=False, rayonfilter=True,
                    target=None, output_fig=None):
     """
     Methode d'Olivier
-
-    
     """
 
     basexi = arange(100, dtype='float32')
@@ -462,14 +460,14 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, pas, Np,
             print(output_fig)
             fig = output_fig
             axt = fig.get_axes()[0]
-            
+
         # axt.imshow(image)
         linedetect, = axt.plot(xi, yi, color=(0, 1, 0), lw=2)
         b1line, = axt.plot(txb1[id_tige, :], tyb1[id_tige, :], 'co', mec='c')
         b2line, = axt.plot(txb2[id_tige, :], tyb2[id_tige, :], 'go', mec='g')
         # fig.show()
         fig.canvas.draw()
-        
+
     # print "#########"
 
     # Target
@@ -616,10 +614,8 @@ class JoinableQueue(multiprocessing.queues.JoinableQueue):
     are called, respectively. This not only prevents NotImplementedError from
     being raised, but also allows us to implement a reliable version of both
     qsize() and empty().
-
     """
-    
-    
+
     def __init__(self):
         super().__init__(ctx=multiprocessing.get_context())
         self.size = SharedCounter(0)
@@ -668,13 +664,13 @@ class Queue(multiprocessing.queues.Queue):
     are called, respectively. This not only prevents NotImplementedError from
     being raised, but also allows us to implement a reliable version of both
     qsize() and empty().
-    
+
     Note the implementation of __getstate__ and __setstate__ which help to
     serialize MyQueue when it is passed between processes. If these functions
     are not defined, MyQueue cannot be serialized, which will lead to the error
     of "AttributeError: 'MyQueue' object has no attribute 'size'".
     See the answer provided here: https://stackoverflow.com/a/65513291/9723036
-    
+
     For documentation of using __getstate__ and __setstate__ to serialize objects,
     refer to here: https://docs.python.org/3/library/pickle.html#pickling-class-instances
     """
@@ -884,7 +880,7 @@ def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=
 
     -file_names: nom des fichier images a charger (style unix on peut utiliser *,? etc) expl: './DSC_*.JPG'
                  or a list of files ['file1.jpg','file2.jpg',etc...]
-                 ou le nom d'un fichier hdf5 contenant les données 
+                 ou le nom d'un fichier hdf5 contenant les données
 
     -num_images: nombre d'images à traiter
                   - soit un nombre
@@ -937,13 +933,13 @@ def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=
                 imgs = sorted(glob.glob(file_names), key=lambda x: int(''.join(finddigits.findall(x.split('/')[-1]))))
             except:
                 imgs = sorted(glob.glob(file_names))
-                
+
     # Creation d'objet Image qui contient les specifications de transformation de l'image a traiter
     if use_h5 is None:
         image = Image(use_bw=use_bw, color_transform=color_transform, color_band=color_band)
     else:
         image = Image(use_bw=use_bw, color_transform=color_transform, color_band=color_band, h5file=file_names)
-    
+
     # imgs = io.ImageCollection('/home/hugo/developpement/python/testgravitro/Hugo/test/manip11_07_14/apres2/*.JPG')
     if num_images == 'all':
         num_images = len(imgs)
@@ -975,7 +971,7 @@ def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=
     # Pas trop de worker si pas beaucoup d'images
     if num_worker > num_images:
         num_worker = num_images
-        
+
     output_function_args['old_inum'] = 0
     output_function_args['inum'] = 0
     output_function_args['tot'] = num_images
@@ -1231,9 +1227,9 @@ def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False):
         # derivatives of splines with respect to the curvilinear abscissa 's'
         dx, dy = spline_x.derivative(1)(s), spline_y.derivative(1)(s)
 
-        angles = arctan2(-dx, dy)
+        angles = arctan2(-dx, dy)  # maybe should be computed after s has been resampled?
 
-        # curvilinear abscissa along unfitted points
+        # curvilinear abscissa along fitted points
         s = cumsum(sqrt(numpy.sum(diff(points_fitted, axis=1)**2, axis=0)))
         s = insert(s, 0, 0)
 
@@ -1806,7 +1802,7 @@ def extract_Angle_Length(data_path, output_file_name, global_tige_id=None,
     # Save data to a csv
     if output_file_name != None:
         print(u"Saved to %s" % output_file_name)
-        data_out.to_csv(output_file_name, index=False)       
+        data_out.to_csv(output_file_name, index=False)
     else:
         return data_out
 
@@ -1835,7 +1831,7 @@ def plot_sequence(data, tige_color=None, show_lims=True,
         for sec in Nsec:
             # La couleur il faut enlever le alpha
             tc = tige_color[i]
-                
+
             # Try except because number of tige may change for each sequence
             try:
                 dataq = data.query('sequence == %i and tige == "%s"' % (sec, tige))
