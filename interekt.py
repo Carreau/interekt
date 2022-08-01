@@ -104,7 +104,6 @@ from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
                                moving_average, compute_moving_window_size,
                                integrate_diff_arc_length,
                                get_tige_curvatures, get_tige_curvatures_for_one_image,
-                               convert_angle,
                                plot_sequence,
                                do_intersect,
                                load_results) # 'load_results' is old method for pkl files
@@ -668,8 +667,7 @@ def _export_to_csv():
     if len(outfileName) > 0:
 
         # Creation du tableau Pandas pour stocquer les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps',
-                                         'taille', 'rayon', 'angle_0_360'])
+        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon'])
 
         # Récupérations des id des tiges dans le fichier h5
         hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
@@ -693,8 +691,7 @@ def _export_to_csv():
 
             data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1),
-                                     'angle_0_360': convert_angle(tige_tip_angle)})
+                                     'rayon': tige_R.mean(1)})
 
             data_out = data_out.append(data_tmp, ignore_index=True)
 
@@ -791,8 +788,7 @@ def _export_mean_to_csv():
     if len(outfileName) > 0:
 
         # Creation du tableau Pandas pour stocquer les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps',
-                                         'taille', 'rayon', 'angle_0_360'])
+        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon'])
 
         # Récupérations des id des tiges dans le fichier h5
         hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
@@ -816,8 +812,7 @@ def _export_mean_to_csv():
 
             data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1),
-                                     'angle_0_360': convert_angle(tige_tip_angle)})
+                                     'rayon': tige_R.mean(1)})
 
             data_out = data_out.append(data_tmp, ignore_index=True)
 
@@ -849,8 +844,7 @@ def _export_meandata_for_each_tiges():
             title="Choisir un répertoire pour sauvegarder les tiges")
     if len(outdir) > 0:
         # Creation du tableau Pandas pour stocquer les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps',
-                                         'taille', 'rayon', 'angle_0_360'])
+        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon'])
 
         # Récupérations des id des tiges dans le fichier h5
         hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
@@ -874,8 +868,7 @@ def _export_meandata_for_each_tiges():
 
             data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
                                      'temps': tps, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1),
-                                     'angle_0_360': convert_angle(tige_tip_angle)})
+                                     'rayon': tige_R.mean(1)})
 
             data_out = data_out.append(data_tmp, ignore_index=True)
 
@@ -1084,7 +1077,8 @@ def launch_process():
                                          tiges_percent_diam=Tiges_percent_diam,
                                          output_function=none_print)
 
-                tiges_x = traite_tiges2(pre_data[0]['tiges_data'], step=detection_step)[0]
+                tiges_x = traite_tiges2(pre_data[0]['tiges_data'], step=detection_step,
+                                        angle_0_360=interekt.angle_0_360.get())[0]
                 max_array_size = tiges_x.shape[2] + 100
                 # print("Maximum size for iterations: %i" % max_array_size)
 
@@ -1140,8 +1134,10 @@ def Traite_data(save_to_hdf5=False):
 
     tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles, tiges_tip_angles, \
             tiges_curvatures, tiges_lines, tiges_measure_zone = traite_tiges2(
-                tiges_data, step=detection_step, return_measure_zone=True,
-                cutoffs=cutoffs, spline_smoothing=interekt.spline_smoothing.get())
+                    tiges_data, step=detection_step, cutoffs=cutoffs,
+                    spline_smoothing=interekt.spline_smoothing.get(),
+                    angle_0_360=interekt.angle_0_360.get(),
+                    return_measure_zone=True)
 
     if save_to_hdf5:
         for id_tige in range(len(tiges_x)):
@@ -1236,19 +1232,19 @@ def export_one_tige():
         ty = tiges_data.yc[cur_tige,cur_image]
         tsmoothx, tsmoothy, ts, tangles, tcurvatures = traite_tige2(
                 tx, ty, tiges_data.diam[cur_tige, cur_image]/2.0, detection_step,
-                spline_smoothing=interekt.spline_smoothing.get())
+                spline_smoothing=interekt.spline_smoothing.get(),
+                angle_0_360=interekt.angle_0_360.get())
         tsmoothx = tsmoothx[:-1]
         tsmoothy = tsmoothy[:-1]
         # tcourbure = diff(tangle)/diff(ts)
         # tcourbure = hstack((tcourbure,tcourbure[-1]))
         data_tmp = {'organ':[tige_name]*len(tsmoothx),'image':[cur_image+1]*len(tsmoothy),
                     'angle (deg)': tangles,'x (pix)': tsmoothx,'y (pix)': tsmoothy,
-                    'curvilinear abscissa (pix)': ts, 'curvature (deg/pix)':tcurvatures,
-                    'angle_0_360 (pix)': convert_angle(tangles)}
+                    'curvilinear abscissa (pix)': ts, 'curvature (deg/pix)':tcurvatures}
 
-        data_tmp = pd.DataFrame(data_tmp, columns=['organ','image','angle (deg)','x (pix)',
+        data_tmp = pd.DataFrame(data_tmp, columns=['organ','image','tip angle (deg)','x (pix)',
                                                    'y (pix)', 'curvilinear abscissa (pix)',
-                                                   'curvature (deg/pix)','angle_0_360 (pix)'])
+                                                   'curvature (deg/pix)'])
 
         data_tmp.to_csv(outfileName, index=False)
 
@@ -1365,9 +1361,6 @@ def show_time_series(tige_id=None):
     # Retrieving useful data as time-indexed arrays
     x, y, s, lengths, angles, tip_angles, curvatures, lines = \
             load_postprocessed_data(hdf5file, tige_hdf_id)
-
-    if interekt.angle_0_360.get():
-        tip_angles = convert_angle(tip_angles)
 
     # Space-average radii along the organ to have mean radii over time
     R_mean = tiges_data.diam[cur_tige].mean(axis=1) / 2
@@ -1807,10 +1800,7 @@ def show_angle_and_curvature():
         x = x[:imax]
         y = y[:imax]
 
-        angles = rad2deg(angles)
-        if interekt.angle_0_360.get():
-            angles = convert_angle(angles)
-
+        angles_i = rad2deg(angles_i)
         l, = axAngle.plot(s_i, angles_i, '-', label=mark_label)
         color = l.get_color()
         # Big point where the mark is placed
@@ -1858,8 +1848,6 @@ def show_angle_and_curvature():
         x = x[:imax]
         y = y[:imax]
         angles_i = rad2deg(angles_i)
-        if interekt.angle_0_360.get():
-            angles_i = convert_angle(angles_i)
         l, = axAngle.plot(s_i, angles_i, '-', lw=1, label=name)
         color = l.get_color()
         axCurvature.plot(s_i, curvatures_i, '-', color=color, lw=1, label=name)
@@ -3089,10 +3077,7 @@ def show_B(tige_id=None):
     W = compute_moving_window_size(tiges_data, cur_tige, hdf5file)
 
     smooth_angles = moving_average(angles, window_width=W)
-
     smooth_angles_deg = rad2deg(smooth_angles)
-    if interekt.angle_0_360.get():
-        smooth_angles_deg = convert_angle(smooth_angles)
 
     # The growth length is stored in growth_data
     growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
@@ -3291,7 +3276,7 @@ def plot_moyenne():
 
         # Creation du tableau Pandas pour stocquer les données
         data_out = pd.DataFrame(columns=['tige', 'angle', 'temps',
-                                         'taille', 'rayon', 'angle_0_360', 'sequence'])
+                                         'taille', 'rayon', 'sequence'])
 
         # Récupérations des id des tiges dans le fichier h5
         hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
@@ -3318,7 +3303,6 @@ def plot_moyenne():
             data_tmp[i] = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
                                         'temps': tps, 'taille': tige_taille,
                                         'rayon': tige_R.mean(1),
-                                        'angle_0_360': convert_angle(tige_tip_angle),
                                         'sequence': 0})
 
         data_out = pd.concat(data_tmp, ignore_index=True)
@@ -3329,14 +3313,8 @@ def plot_moyenne():
         fig = mpl.figure(u'Série temporelles avec moyenne',figsize=(10,5))
         grid = mpl.GridSpec(2,4)
         ax1 = mpl.subplot(grid[0,:3])
-        if interekt.angle_0_360.get():
-            dataa = "angle_0_360"
-        else:
-            dataa = "angle"
-
-
         plot_sequence(data_out, tige_color=tiges_colors, show_lims=False,
-                      ydata=dataa, tige_alpha=1.0)
+                      ydata="angle", tige_alpha=1.0)
         if not interekt.get_photo_datetime.get():
             mpl.xlabel("Number of images")
         mpl.grid()

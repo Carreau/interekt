@@ -1162,7 +1162,7 @@ def compute_moving_window_size(tiges_data, tige_id, hdf5file, image=None, mask=N
     return W
 
 
-def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False):
+def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False, angle_0_360=False):
     """
     Function for processing a single tige from a given image.
 
@@ -1172,6 +1172,8 @@ def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False):
         Number of points removed at the end of the tige.
     spline_smoothing: Bool, default False
         If True, apply spline smoothing instead of rolling average.
+    angle_0_360: Bool
+        If True, angles are kept between 0 and 360 degrees.
 
     Returns
     -------
@@ -1244,9 +1246,9 @@ def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False):
         # differentials along x and y
         dx, dy = diff(smoothed_x), diff(smoothed_y)
 
-        raw_angles = arctan2(-dx, dy)  # angle along the organ, not smoothed
-#        print("len(raw_angles) = ", len(raw_angles))
-        angles = moving_average(raw_angles, window_width=int(W))
+        angles = arctan2(-dx, dy)  # angle along the organ, not smoothed
+
+        angles = moving_average(angles, window_width=int(W))
 
         # Differential arc length ds
         ds = sqrt(dx**2 + dy**2)
@@ -1257,13 +1259,27 @@ def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False):
         if len(angles) > len(s):
             s = hstack([s, [L]])  # add a point because 'diff' reduces the size by one
 
+    # Look for angle discontinuities, when the line pi/-pi is crossed,
+    # and fix them by allowing angles to go beyond the range [-pi, pi]
+    # imposed by the arctan2 function/
+#     discontinuities = where(abs(diff(angles)) > 3*pi/2)[0]
+#     if discontinuities.size > 0:
+#         for i in range(discontinuities[0]+1, len(angles)):
+#             if angles[i] - angles[i-1] > 3*pi/2: # -pi → pi
+#                 angles[i] -= 2*pi
+#             elif angles[i] - angles[i-1] < -3*pi/2: # pi → -pi
+#                 angles[i] += 2*pi
+
+    if angle_0_360:
+        angles = abs(angles) % 2*pi
+
     curvatures = gradient(angles, s)
 
     return smoothed_x, smoothed_y, s, angles, curvatures
 
 
-def traite_tiges2(tiges, itige=None, step=0.3, causette=True,
-                  return_measure_zone=False, cutoffs=None, spline_smoothing=False):
+def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
+                  spline_smoothing=False, angle_0_360=False, return_measure_zone=False):
     """
     Process detected organs.
     **return x, y, dx, dy, s, L, angles, tip_angles, curvatures, lines**
@@ -1275,15 +1291,17 @@ def traite_tiges2(tiges, itige=None, step=0.3, causette=True,
         Tiges, data = load_results( 'file' )
     itiges: Bool
         Si *None* (option par default) prend toute les tiges, sinon doit etre une liste contenant les indices des tiges a traiter
-    return_measure_zone : Bool
-        If True, the averaging zone for the tip angle computation is returned.
-
+    step: float
+        Size of the detection step.
     cutoff: list of int
         Number of points which will be removed from the end of the
         each organ skeleton. If None, no points are removed.
-
     spline_smoothing: Bool, default False
         If True, apply spline smoothing instead of rolling average.
+    angle_0_360: Bool
+        If True, angles are kept between 0 and 360 degrees.
+    return_measure_zone : Bool
+        If True, the averaging zone for the tip angle computation is returned.
 
     Returns
     -------
@@ -1344,9 +1362,10 @@ def traite_tiges2(tiges, itige=None, step=0.3, causette=True,
                 xt, yt, st, angles_t, curvatures_t = \
                         traite_tige2(tiges.xc[itige[i], t, :],
                                      tiges.yc[itige[i], t, :],
-                                     R,
-                                     step, cutoff=cutoffs[i],
-                                     spline_smoothing=spline_smoothing)
+                                     R, step,
+                                     cutoff=cutoffs[i],
+                                     spline_smoothing=spline_smoothing,
+                                     angle_0_360=angle_0_360)
 
                 if xt is None and yt is None:
                     if causette:
