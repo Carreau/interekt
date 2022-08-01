@@ -11,6 +11,8 @@ photographs.
 @authors: Hugo Chauvet and Félix Hartmann
 
 Changes:
+01/0872022: [Félix] Implementation of the AC model.
+24/06/2022: [Félix] Option for smoothing skeletons with splines.
 04/02/2022: [Félix] More versatile version, which deals with poplar stems and has a
                     contextual organ menu based on the conceptual model chosen.
 09/04/2021: [Félix] Multilingual support for English, Esperanto and French + bugfixes.
@@ -2115,6 +2117,15 @@ def show_growth_length():
     # Close the popup menu
     interekt.floatmenuisopen = False
 
+    model = interekt.model.get()
+
+    if model not in ["Linear growth", "AC", "ACE"]:
+        messagebox.showerror(
+                _("Not implemented"),
+                _("""The estimation of the growth length has not beem implemented """
+"""for this model."""))
+        return
+
     # Get the organ id from the hdf5 file
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
@@ -2231,15 +2242,8 @@ def show_growth_length():
 
     # The growth length will be stored in growth_data.
     growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
-
-    # The growth rate should have been already estimated and stored in growth_data.
-    try:
-        dLdt = growth_data["dLdt"]
-    except:
-        msg = _("The growth rate has to be estimated before the growth length.")
-        messagebox.showerror(strings["Missing data"], msg)
-        mpl.close(fig_growth_length)
-        return
+    if growth_data is None:
+        growth_data = {}
 
     # array index for the beginning of the growth zone at initial time
     # In case it has already been estimated.
@@ -2257,38 +2261,60 @@ def show_growth_length():
     # arc-length at the beginning of the growth zone at initial time, s_gz0
     s_gz0 = s[initial_image, i_gz0]
 
-    t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
-    if time_unit == strings["min"]:
-        # The growth rate (dL/dt) is in [L]h¯¹.
-        # Hence the division by 60 to come back to [L]min¯¹.
-        lengths_fitted = dLdt/60 * (times - t1) + L1
-    elif time_unit == strings["days"]:
-        # The growth rate (dL/dt) is in [L]h¯¹.
-        # Hence the division by 60 to come back to [L]day¯¹.
-        lengths_fitted = dLdt * 24 * (times - t1) + L1
-    else:
-        lengths_fitted = dLdt * (times - t1) + L1
-    axCurvatureMap.plot(lengths_fitted, times, 'k--')
-    try:
-        i1 = flatnonzero(times >= t1)[0]
-    except:
-        ii = 0
-    try:
-        i2 = flatnonzero(times >= t2)[0]
-    except:
-        i2 = -1
-    axCurvatureMap.plot(lengths_fitted[i1:i2], times[i1:i2], 'k-')
+    # arc-length at the beginning of the growth zone for all times (for the AC model)
+    s_gz = s_gz0 * ones(len(times), dtype=float)
 
-    # growth increments from initial length
-    growth_increments = lengths_fitted - lengths_fitted[0]
+    if model == "AC":
+        # For the AC model, compute the median length of the organ and plot it
+        maxima = ma.array([max(s_t) for s_t in s])
+        L_median = ma.median(maxima)
+        axCurvatureMap.plot([L_median, L_median], [times[0], times[-1]], 'k--')
+    elif model in ["Linear growth", "ACE"]:
+        # For these models, the growth is fitted with a linear function, and this fit
+        # is displayed on the heatmap.
+        # The growth rate should have been already estimated and stored in growth_data.
+        try:
+            dLdt = growth_data["dLdt"]
+        except:
+            msg = _("The growth rate has to be estimated before the growth length.")
+            messagebox.showerror(strings["Missing data"], msg)
+            mpl.close(fig_growth_length)
+            return
 
-    # arc-length at the beginning of the growth zone (for all times)
-    s_gz = growth_increments + s_gz0
+        t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
+        if time_unit == strings["min"]:
+            # The growth rate (dL/dt) is in [L]h¯¹.
+            # Hence the division by 60 to come back to [L]min¯¹.
+            lengths_fitted = dLdt/60 * (times - t1) + L1
+        elif time_unit == strings["days"]:
+            # The growth rate (dL/dt) is in [L]h¯¹.
+            # Hence the division by 60 to come back to [L]day¯¹.
+            lengths_fitted = dLdt * 24 * (times - t1) + L1
+        else:
+            lengths_fitted = dLdt * (times - t1) + L1
+        try:
+            i1 = flatnonzero(times >= t1)[0]
+        except:
+            ii = 0
+        try:
+            i2 = flatnonzero(times >= t2)[0]
+        except:
+            i2 = -1
+        # plot the fitted growth on the curvature map
+        axCurvatureMap.plot(lengths_fitted[i1:i2], times[i1:i2], 'k-')
+        # plot the extrapolated fitted growth as a dotted line
+        axCurvatureMap.plot(lengths_fitted, times, 'k--')
+        # growth increments from initial length
+        growth_increments = lengths_fitted - lengths_fitted[0]
+        # the arc-length at the beginning of the growth zone changes as the organ grows
+        s_gz += growth_increments
 
+    # draggable line for selecting the beginning of the growth zone
     pl_s_curvaturemap, = axCurvatureMap.plot([s_gz0, s_gz[-1]],
                                              axCurvatureMap.get_ylim(),
                                              'r--', lw=3, picker=10)
 
+    # draggable line for selecting the current time
     pl_t_curvaturemap, = axCurvatureMap.plot(axCurvatureMap.get_xlim(), [time]*2,
                                              'm--', lw=3, picker=10)
 
@@ -2308,16 +2334,21 @@ def show_growth_length():
                                    yc[image, i_gz_cur] - imgymin, 'ro', ms=8)
     pl_s_angle_gz_cur, = axAngle.plot(s_gz_cur, angles[image, i_gz0], 'ro', ms=8)
 
-    # growth length
-    Lgz = lengths_fitted[0] - s_gz0
-
-    # Relative Elongation Rate
-    RER = dLdt / Lgz
-
     growth_data["i_gz0"] = i_gz0
     growth_data["s_gz0"] = s_gz0
+
+    if model in ["Linear growth", "ACE"]:
+        # growth length at initial time
+        Lgz = lengths_fitted[0] - s_gz0
+        # Relative Elongation Rate
+        RER = dLdt / Lgz
+        growth_data["RER"] = RER
+    else:
+        # For the AC model, take the difference between the median length
+        # and the beginning of the growth zone.
+        Lgz = L_median - s_gz0
+
     growth_data["Lgz"] = Lgz
-    growth_data["RER"] = RER
 
     # Saving growth_data in the hdf5 file
     h5store.save_tige_dict_to_hdf(
@@ -2359,8 +2390,11 @@ def show_growth_length():
             elif s_gz0 > s[initial_image].max():
                 s_gz0 = s[initial_image].max()
 
-            # arc-length at the beginning of the growth zone (for all times)
-            s_gz = growth_increments + s_gz0
+            if model in ["Linear growth", "ACE"]:
+                # arc-length at the beginning of the growth zone (for all times)
+                s_gz = growth_increments + s_gz0
+            elif model == "AC":
+                s_gz = s_gz0 * ones(len(times), dtype=float)
 
             # array index at the beginning of the growth zone
             i_gz0 = flatnonzero(s[initial_image] >= s_gz0)[0]
@@ -2382,16 +2416,21 @@ def show_growth_length():
             pl_s_angle_gz0.set_data(s_gz0, angles[initial_image, i_gz0])
             pl_s_angle_gz_cur.set_data(s_gz_cur, angles[image, i_gz0])
 
-            # growth length
-            Lgz = lengths_fitted[0] - s_gz0
-
-            # Relative Elongation Rate
-            RER = dLdt / Lgz
-
             growth_data["i_gz0"] = i_gz0
             growth_data["s_gz0"] = s_gz0
+
+            if model in ["Linear growth", "ACE"]:
+                # growth length
+                Lgz = lengths_fitted[0] - s_gz0
+                # Relative Elongation Rate
+                RER = dLdt / Lgz
+                growth_data["RER"] = RER
+            else:
+                # For the AC model, take the difference between the median length
+                # and the beginning of the growth zone.
+                Lgz = L_median - s_gz0
+
             growth_data["Lgz"] = Lgz
-            growth_data["RER"] = RER
 
             # Saving growth_data in the hdf5 file
             h5store.save_tige_dict_to_hdf(
@@ -2417,7 +2456,7 @@ def show_growth_length():
     fig_growth_length.show()
 
 
-def show_beta_tilde():
+def show_beta():
     r"""Interactive estimation of the dimensionless graviceptive sensitivity β̃.
 
     The definition of β̃ ($\tilde{\beta}$) can be found in :
@@ -2439,9 +2478,9 @@ def show_beta_tilde():
             load_postprocessed_data(hdf5file, hdf_tige_id)
 
     # Scaling
-    length_unit = "pix"
+    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
     if scale_cmpix is not None:
-        length_unit = "cm"
+        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
         radius *= scale_cmpix
         x *= scale_cmpix
         y *= scale_cmpix
@@ -2465,14 +2504,25 @@ def show_beta_tilde():
 
     # create unit strings
     time_unit = time_units["time unit"]
+    inv_time_unit_TeX = time_unit + r"$^{-1}$"
+    beta_unit = length_unit + "-1" + "." + time_unit + "-1"
+    beta_unit_TeX = inv_length_unit + "." + inv_time_unit_TeX
     dAdt_unit = time_units["dAdt unit"]
     dAdt_unit_TeX = time_units["dAdt unit TeX"]
 
-    start_title = _("Estimation of beta for organ")
-    fig_beta = mpl.figure(start_title + ' %s'%str(tige_name), figsize=(10, 8))
+    # If the selected model is ACĖ, beta tilde will be also estimated
+    model = interekt.model.get()
 
-#     grid = mpl.GridSpec(2, 3, wspace=.4, hspace=.4)
-    grid = mpl.GridSpec(2, 3)
+    if model == "AC":
+        start_title = _("Estimation of beta for organ")
+        figsize = (10, 6)
+        grid = mpl.GridSpec(1, 3)
+    elif model == "ACE":
+        start_title = _("Estimation of beta tilde for organ")
+        figsize = (10, 8)
+        grid = mpl.GridSpec(2, 3)
+
+    fig_beta = mpl.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
 
     # Displaying tige profiles
     axProfiles = fig_beta.add_subplot(grid[:,0])
@@ -2486,63 +2536,10 @@ def show_beta_tilde():
     axProfiles.axis('equal')
 
     axAngle = fig_beta.add_subplot(grid[0, 1:])
-    axLength = fig_beta.add_subplot(grid[1, 1:], sharex=axAngle)
-
     xlims = (times[0], times[-1])
     axAngle.set_xlim(xlims)
     axAngle.grid(True)
     axAngle.xaxis.set_major_locator(MultipleLocator(graduation))
-    axLength.grid(True)
-
-    # Les tailles min et max sont resp. le min/max sur les 5 premiers/derniers points.
-    length_min = min(lengths[:5])
-    length_max = max(lengths[-5:])
-
-    # Tracé de la taille en fonction du temps
-    length_mean = (length_min + length_max) / 2
-    span = 300    # ask Jérôme for details
-    if scale_cmpix is not None:
-        span *= scale_cmpix
-    axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
-    axLength.set_ylim((length_mean - span/2, length_mean + span/2))
-    axLength.set_xlabel(time_label)
-    axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
-
-    # The growth rate should have been alreedy estimated and stored in growth_data.
-    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
-    try:
-        dLdt = growth_data["dLdt"]
-    except:
-        msg = _("The growth rate has to be estimated before beta.")
-        messagebox.showerror(strings["Missing data"], msg)
-        mpl.close(fig_beta)
-        return
-
-    t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
-    if time_unit == strings["min"]:
-        # The growth rate (dL/dt) is in [L]h¯¹.
-        # Hence the division by 60 to come back to [L]min¯¹.
-        lengths_fitted = dLdt/60 * (times - t1) + L1
-    elif time_unit == strings["days"]:
-        # The growth rate (dL/dt) is in [L]h¯¹.
-        # Hence the division by 60 to come back to [L]day¯¹.
-        lengths_fitted = dLdt * 24 * (times - t1) + L1
-    else:
-        lengths_fitted = dLdt * (times - t1) + L1
-    axLength.plot(times, lengths_fitted, 'k--')
-    try:
-        i1 = flatnonzero(times >= t1)[0]
-    except:
-        ii = 0
-    try:
-        i2 = flatnonzero(times >= t2)[0]
-    except:
-        i2 = -1
-    axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
-
-    if interekt.angle_0_360.get():
-        tip_angles = convert_angle(tip_angles)
-
     axAngle.plot(times, tip_angles, '+-', color=tiges_colors[cur_tige], lw=2)
     axAngle.set_ylabel(strings["tip angle"] + " " + strings["degree"])
     axAngle.set_xlabel(time_label)
@@ -2567,9 +2564,69 @@ def show_beta_tilde():
                                 axProfiles.get_ylim()[-1], '')
     text_R2 = axAngle.text(.9, .9, '', ha='right', va='top', transform=axAngle.transAxes)
 
-    def fit_beta():
-        global beta_data   # is it necessary?
+    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
 
+    if model == "AC":
+        # The growth length should have been alreedy estimated and stored in growth_data.
+        try:
+            Lgz = growth_data["Lgz"]
+        except:
+            msg = _("The growth length has to be estimated before beta.")
+            messagebox.showerror(strings["Missing data"], msg)
+            mpl.close(fig_beta)
+            return
+    elif model == "ACE":
+        axLength = fig_beta.add_subplot(grid[1, 1:], sharex=axAngle)
+        axLength.grid(True)
+
+        # Les tailles min et max sont resp. le min/max sur les 5 premiers/derniers points.
+        length_min = min(lengths[:5])
+        length_max = max(lengths[-5:])
+
+        # Tracé de la taille en fonction du temps
+        length_mean = (length_min + length_max) / 2
+        span = 300    # ask Jérôme for details
+        if scale_cmpix is not None:
+            span *= scale_cmpix
+        axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
+        axLength.set_ylim((length_mean - span/2, length_mean + span/2))
+        axLength.set_xlabel(time_label)
+        axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
+
+        # The growth rate should have been alreedy estimated and stored in growth_data.
+        growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+        try:
+            dLdt = growth_data["dLdt"]
+            dLdt_unit_TeX = growth_data["dLdt_unit_TeX"].astype(str)
+        except:
+            msg = _("The growth rate has to be estimated before beta.")
+            messagebox.showerror(strings["Missing data"], msg)
+            mpl.close(fig_beta)
+            return
+
+        t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
+        if time_unit == strings["min"]:
+            # The growth rate (dL/dt) is in [L]h¯¹.
+            # Hence the division by 60 to come back to [L]min¯¹.
+            lengths_fitted = dLdt/60 * (times - t1) + L1
+        elif time_unit == strings["days"]:
+            # The growth rate (dL/dt) is in [L]h¯¹.
+            # Hence the division by 60 to come back to [L]day¯¹.
+            lengths_fitted = dLdt * 24 * (times - t1) + L1
+        else:
+            lengths_fitted = dLdt * (times - t1) + L1
+        axLength.plot(times, lengths_fitted, 'k--')
+        try:
+            i1 = flatnonzero(times >= t1)[0]
+        except:
+            ii = 0
+        try:
+            i2 = flatnonzero(times >= t2)[0]
+        except:
+            i2 = -1
+        axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
+
+    def fit_beta():
         ta = select_start.get_xdata()[0]
         tb = select_end.get_xdata()[0]
         # Reorder the boundaries
@@ -2590,9 +2647,6 @@ def show_beta_tilde():
         S_tot = ma.sum((tip_angles[fit_zone] - mean(tip_angles[fit_zone]))**2)
         R2 = 1 - S_res / S_tot
 
-        dLdt = growth_data["dLdt"]
-        dLdt_unit_TeX = growth_data["dLdt_unit_TeX"].astype(str)
-
         dAdt = abs(deg2rad(dAdt))
         # If photo timestamps are given, the Relative Elongation Rate (RER) is in h¯¹.
         # We want dAdt in the same unit.
@@ -2602,27 +2656,43 @@ def show_beta_tilde():
             dAdt /= 24
 
         angle_init = abs(angles[0].mean()) #Angle moyen de la tige au temps 0 (deja en radians)
-        beta_tilde = radius / sin(angle_init) * (dAdt / dLdt)
 
-        text_beta.set_text(r"""$\tilde{\beta} = %0.2f$"""
-                           """\n"""
-                           r"""$R = %0.2f$ %s"""
-                           """\n"""
-                           r"""$A_{init} = %0.1f^{\circ}$"""
-                           """\n"""
-                           r"""$\frac{dA}{dt} = %0.2f$ %s"""
-                           """\n"""
-                           r"""$\frac{dL}{dt} = %0.4f$ %s"""
-                           """\n""" %(beta_tilde, radius, length_unit, angle_init*180/pi,
-                                      dAdt, dAdt_unit_TeX, dLdt, dLdt_unit_TeX))
+        if model == "AC":
+            beta = 1 / (Lgz * sin(angle_init)) * dAdt
+            text_beta.set_text(r"""$\beta = %0.5f$ %s"""
+                               """\n"""
+                               r"""$L_{gz} = %0.2f$ %s"""
+                               """\n"""
+                               r"""$A_{init} = %0.1f^{\circ}$"""
+                               """\n"""
+                               r"""$\frac{dA}{dt} = %0.3f$ %s"""
+                               """\n""" %(beta, beta_unit_TeX, Lgz, length_unit,
+                                          angle_init*180/pi, dAdt, dAdt_unit_TeX))
+            beta_data = {"t1":t1, "t2":t2, 'i1':i1, 'i2':i2, 'beta':beta,
+                         'beta_unit':beta_unit, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
+                         "dAdt_unit":dAdt_unit}
+        elif model == "ACE":
+            beta_tilde = radius / sin(angle_init) * (dAdt / dLdt)
+            text_beta.set_text(r"""$\tilde{\beta} = %0.2f$"""
+                               """\n"""
+                               r"""$R = %0.2f$ %s"""
+                               """\n"""
+                               r"""$A_{init} = %0.1f^{\circ}$"""
+                               """\n"""
+                               r"""$\frac{dA}{dt} = %0.2f$ %s"""
+                               """\n"""
+                               r"""$\frac{dL}{dt} = %0.4f$ %s"""
+                               """\n""" %(beta_tilde, radius, length_unit,
+                                          angle_init*180/pi, dAdt, dAdt_unit_TeX,
+                                          dLdt, dLdt_unit_TeX))
+            beta_data = {"t1":t1, "t2":t2, 'i1':i1, 'i2':i2, 'beta_tilde':beta_tilde,
+                         "radius":radius, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
+                         "dAdt_unit":dAdt_unit}
+
 
         text_R2.set_text(r"$R^2 = %0.3f$"%R2)
 
         fig_beta.canvas.draw_idle()
-
-        beta_data = {"t1":t1, "t2":t2, 'i1':i1, 'i2':i2, 'beta_tilde':beta_tilde,
-                     "radius":radius, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
-                     "dAdt_unit":dAdt_unit}
 
         # Sauvegarde des données dans le fichier hdf5
         h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'beta_data': beta_data})
@@ -2678,18 +2748,17 @@ def show_beta_tilde():
     fig_beta.canvas.mpl_connect('button_release_event', on_release)
     fig_beta.canvas.mpl_connect('motion_notify_event', on_motion)
 
-#     fig_beta.tight_layout()
     grid.tight_layout(fig_beta)
 
     # Show the figure
     fig_beta.show()
 
 
-def show_gamma_tilde():
-    r"""Interactive estimation of the dimensionless proprioceptive sensitivity γ̃.
+def show_gamma():
+    r"""Interactive estimation of the proprioceptive sensitivity γ.
 
-    The definition of γ̃ ($\tilde{\gamma}$) can be found in :
-    Bastien, Douady and Moulia (2014), https://doi.org/10.3389/fpls.2014.00136.
+    The definition of γ ($\gamma$) can be found in :
+    Bastien, Bohr, Moulia and Douady (2013), https://doi.org/10.1073/pnas.1214301109
 
     Ce code s'applique aux résultats issus du protocole expérimental suivant :
         1. La plante est initialement à l'horizontal, clinostat éteint.
@@ -2750,6 +2819,8 @@ def show_gamma_tilde():
     if len(times) <= 1:
         return
 
+    tmin, tmax = min(times), max(times)
+
     # create unit strings
     time_unit = time_units["time unit"]
     gamma_unit = time_units["RER unit"]
@@ -2761,11 +2832,19 @@ def show_gamma_tilde():
                 _("""Without time data, the computation of gamma will be meaningless. """
 """The computation of gamma_tilde is still possible."""))
 
-    start_title = _("Estimation of gamma for organ")
-    fig_gamma = mpl.figure(start_title + ' %s'%str(tige_name), figsize=(10, 8))
+    # If the selected model is ACĖ, gammaa tilde will be also estimated
+    model = interekt.model.get()
 
-#     grid = mpl.GridSpec(6, 3, wspace=.4, hspace=.4)
-    grid = mpl.GridSpec(6, 3)
+    if model == "AC":
+        start_title = _("Estimation of gamma for organ")
+        figsize = (10, 6)
+        grid = mpl.GridSpec(4, 3)
+    elif model == "ACE":
+        start_title = _("Estimation of gamma tilde for organ")
+        figsize = (10, 8)
+        grid = mpl.GridSpec(6, 3)
+
+    fig_gamma = mpl.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
 
     # Displaying tige profiles
     axProfiles = fig_gamma.add_subplot(grid[:,0])
@@ -2794,7 +2873,6 @@ def show_gamma_tilde():
 
     axLogAngle = fig_gamma.add_subplot(grid[0:2, 1:])
     axAngle = fig_gamma.add_subplot(grid[2:4, 1:], sharex=axLogAngle)
-    axLength = fig_gamma.add_subplot(grid[4:, 1:], sharex=axLogAngle)
 
     xlims = (times[0], times[-1])
     axLogAngle.set_xlim(xlims)
@@ -2802,63 +2880,76 @@ def show_gamma_tilde():
     axLogAngle.xaxis.set_major_locator(MultipleLocator(graduation))
     axAngle.grid(True)
     axAngle.set_ylim((-30, 100))
-    axLength.grid(True)
 
-    # Les tailles min et max sont resp. le min/max sur les 5 premiers/derniers points.
-    length_min = min(lengths[:5])
-    length_max = max(lengths[-5:])
+    if model == "ACE":
+        axLength = fig_gamma.add_subplot(grid[4:, 1:], sharex=axLogAngle)
+        axLength.grid(True)
+        # Les tailles min et max sont resp. le min/max sur les 5 premiers/derniers points.
+        length_min = min(lengths[:5])
+        length_max = max(lengths[-5:])
 
-    # Tracé de la taille en fonction du temps
-    length_mean = (length_min + length_max) / 2
-    span = 300    # ask Jérôme for details
-    if length_unit == "cm":
-        span *= scale_cmpix
-    axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
-    axLength.set_ylim((length_mean - span/2, length_mean + span/2))
-    axLength.set_xlabel(time_label)
-    axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
+        # Tracé de la taille en fonction du temps
+        length_mean = (length_min + length_max) / 2
+        span = 300    # ask Jérôme for details
+        if length_unit == "cm":
+            span *= scale_cmpix
+        axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
+        axLength.set_ylim((length_mean - span/2, length_mean + span/2))
+        axLength.set_xlabel(time_label)
+        axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
 
-    # The Relative Elongation Rate (RER) should have been alreedy estimated
-    # through the estimation of the growth rate and the growth length.
-    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
-    try:
-        RER = growth_data["RER"]
-    except:
-        msg = _("The growth length has to be estimated before gamma.")
-        messagebox.showerror(strings["Missing data"], msg)
-        mpl.close(fig_gamma)
-        return
+        # The Relative Elongation Rate (RER) should have been alreedy estimated
+        # through the estimation of the growth rate and the growth length.
+        growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+        try:
+            RER = growth_data["RER"]
+        except:
+            msg = _("The growth length has to be estimated before gamma.")
+            messagebox.showerror(strings["Missing data"], msg)
+            mpl.close(fig_gamma)
+            return
 
-    # Check whether time units are consistent
-    if time_units["RER unit"] != growth_data["RER_unit"].astype(str):
-        msg = _("""Time units do not match. """
-"""Compute the growth rate and growth length again.""")
-        messagebox.showerror(strings["Unit mismatch"], msg)
-        return
+        # Check whether time units are consistent
+        if time_units["RER unit"] != growth_data["RER_unit"].astype(str):
+            msg = _("""Time units do not match. """
+    """Compute the growth rate and growth length again.""")
+            messagebox.showerror(strings["Unit mismatch"], msg)
+            return
 
-    # Plot linearized growth
-    dLdt = growth_data["dLdt"]
-    t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
-    if time_unit == strings["min"]:
-        # The growth rate (dL/dt) is in [L]h¯¹.
-        # Hence the division by 60 to come back to [L]min¯¹.
-        lengths_fitted = dLdt/60 * (times - t1) + L1
-    elif time_unit == strings["days"]:
-        # The growth rate (dL/dt) is in [L]h¯¹.
-        # Hence the division by 60 to come back to [L]day¯¹.
-        lengths_fitted = dLdt * 24 * (times - t1) + L1
-    else:
-        lengths_fitted = dLdt * (times - t1) + L1
-    axLength.plot(times, lengths_fitted, 'k--')
-    i1 = flatnonzero(times >= t1)[0]
-    i2 = flatnonzero(times >= t2)[0]
-    axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
+        # Plot linearized growth
+        dLdt = growth_data["dLdt"]
+        t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
+        if time_unit == strings["min"]:
+            # The growth rate (dL/dt) is in [L]h¯¹.
+            # Hence the division by 60 to come back to [L]min¯¹.
+            lengths_fitted = dLdt/60 * (times - t1) + L1
+        elif time_unit == strings["days"]:
+            # The growth rate (dL/dt) is in [L]h¯¹.
+            # Hence the division by 60 to come back to [L]day¯¹.
+            lengths_fitted = dLdt * 24 * (times - t1) + L1
+        else:
+            lengths_fitted = dLdt * (times - t1) + L1
+        axLength.plot(times, lengths_fitted, 'k--')
+
+        # make sure t1, t2 are whithin [tmin, tmax]
+        if t1 < tmin:
+            t1 = tmin
+        if t1 > tmax:
+            t1 = tmax
+        if t2 < tmin:
+            t2 = tmin
+        if t2 > tmax:
+            t2 = tmax
+
+        if t1 == t2:  # if they are equal, set maximum separation
+            t1, t2 = tmin, tmax
+
+        # get corresponding indices
+        i1 = flatnonzero(times >= t1)[0]
+        i2 = flatnonzero(times >= t2)[0]
+        axLength.plot(times[i1:i2], lengths_fitted[i1:i2], 'k-')
 
     angles = rad2deg(angles)
-
-    if interekt.angle_0_360.get():
-        angles = convert_angle(angles)
-        tip_angles = convert_angle(tip_angles)
 
     # Il faut soustraire l'angle en début de tige A(s = 0)
     angle_mean = angles.mean(axis=0)   # moyenne temporelle
@@ -2876,6 +2967,9 @@ def show_gamma_tilde():
 
     def fit_gamma():
         global gamma_data   # is it necessary?
+
+        start = select_start.get_xdata()
+        stop = select_end.get_xdata()
 
         ta = select_start.get_xdata()[0]
         tb = select_end.get_xdata()[0]
@@ -2922,15 +3016,16 @@ def show_gamma_tilde():
         elif time_unit == strings["days"]:
             gamma /= 24
 
-        gamma_tilde = gamma / RER
+        text = (r"""$\gamma = %0.5f$ %s"""
+                """\n"""%(gamma, gamma_unit_TeX))
 
-        RER_unit_TeX = growth_data["RER_unit_TeX"].astype(str)
-        text = (r"""$\gamma = %0.3f$ %s"""
-                """\n"""
-                r"""$\tilde{\gamma} = %0.2f$"""
-                """\n"""
-                r"""$\dot{E} = %0.4f$ %s"""
-                """\n"""%(gamma, gamma_unit_TeX, gamma_tilde, RER, RER_unit_TeX))
+        if model == "ACE":
+            gamma_tilde = gamma / RER
+            RER_unit_TeX = growth_data["RER_unit_TeX"].astype(str)
+            text += (r"""$\tilde{\gamma} = %0.2f$"""
+                     """\n"""
+                     r"""$\dot{E} = %0.4f$ %s"""
+                     """\n"""%(gamma_tilde, RER, RER_unit_TeX))
 
         text_gamma.set_text(text)
         text_R2.set_text(r"$R^2 = %0.3f$"%R2)
@@ -2938,8 +3033,10 @@ def show_gamma_tilde():
         fig_gamma.canvas.draw_idle()
 
         gamma_data = {"t1":t1, "t2":t2, 'i1':i1, 'i2':i2,
-                      "gamma":gamma, 'R2':R2, "gamma_unit":gamma_unit,
-                      "gamma_tilde": gamma_tilde}
+                      "gamma":gamma, 'R2':R2, "gamma_unit":gamma_unit}
+
+        if model == "ACE":
+            gamma_data["gamma_tilde"] = gamma_tilde
 
         # Saving gamma_data in the hdf5 file
         h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'gamma_data': gamma_data})
@@ -2955,6 +3052,17 @@ def show_gamma_tilde():
                 h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'gamma_data':None})
             else:
                 t1, t2 = gamma_data['t1'], gamma_data['t2']
+            # make sure t1, t2 are whithin [tmin, tmax]
+            if t1 < tmin:
+                t1 = tmin
+            if t1 > tmax:
+                t1 = tmax
+            if t2 < tmin:
+                t2 = tmin
+            if t2 > tmax:
+                t2 = tmax
+            if t1 == t2:  # if they are equal, set maximum separation
+                t1, t2 = tmin, tmax
         else:
             # Automatic setting of the boundaries for the fit
             try:
@@ -2972,7 +3080,7 @@ def show_gamma_tilde():
             select_end.set_xdata((t2, t2))
             fit_gamma()
         except:
-            print("Error when initiating the fit for beta.")
+            print("Error when initiating the fit for gamma.")
             print(t1, t2)
 
     # Taquets mobiles pour définir la plage de fit
@@ -3830,6 +3938,8 @@ def _export_tige_id_mapper_to_csv(summary=True):
 
         scale_cmpix = h5store.get_pixelscale(hdf5file)
 
+        model = interekt.model.get()
+
         ntiges = len(base_tiges)
         output = pd.DataFrame()
         column_names = []  # to keep column name order
@@ -3845,57 +3955,78 @@ def _export_tige_id_mapper_to_csv(summary=True):
                 gamma_dict = gamma_data.get(hdf_id)
                 B_dict = B_data.get(hdf_id)
 
-                if beta_dict is not None and "beta_tilde" in beta_dict:
-                    output_i["beta_tilde"] = beta_dict["beta_tilde"]
-                    output_i["beta_fit_R2"] = beta_dict["R2"]
+                if model == "AC":
+                    if beta_dict is not None and "beta" in beta_dict:
+                        beta_unit = str(beta_dict["beta_unit"], "utf8")
+                        output_i["beta (%s)"%beta_unit] = beta_dict["beta"]
+                        output_i["beta_fit_R2"] = beta_dict["R2"]
 
-                if gamma_dict is not None and "gamma" in gamma_dict:
-                    if python2:
-                        gamma_unit = str(gamma_dict["gamma_unit"])
-                    else:
+                    if gamma_dict is not None and "gamma" in gamma_dict:
                         gamma_unit = str(gamma_dict["gamma_unit"], "utf8")
-                    output_i["gamma_(%s)"%gamma_unit] = gamma_dict["gamma"]
-                    output_i["gamma_fit_R2"] = gamma_dict["R2"]
-                    gamma_tilde = gamma_dict.get("gamma_tilde")
-                    if gamma_tilde is not None:
-                        output_i["gamma_tilde"] = gamma_tilde
+                        output_i["gamma_(%s)"%gamma_unit] = gamma_dict["gamma"]
+                        output_i["gamma_fit_R2"] = gamma_dict["R2"]
 
-                if B_dict is not None and 'B' in B_dict:
-                    B = B_dict["B"]
-                    output_i["B"] = B
-                    if gamma_dict is None or "gamma_tilde" not in gamma_dict:
-                        # Try computing gamma_tilde from B and beta_tilde
-                        if beta_dict is not None and "beta_tilde" in beta_dict:
-                            beta_tilde = beta_dict["beta_tilde"]
-                            radius = beta_dict["radius"]
-                            Lgz = growth_dict["Lgz"]
-                            output_i["gamma_tilde"] = beta_tilde * Lgz / (B * radius)
-                    output_i["Lc"] = B_dict["Lc"]
+                    if growth_dict is not None and "Lgz" in growth_dict:
+                        length_unit = str(growth_dict["length_unit"], "utf8")
+                        output_i["Lgz (%s)"%length_unit] = growth_dict["Lgz"]
 
-                if growth_dict is not None and "dLdt" in growth_dict:
-                    if python2:
-                        dLdt_unit = str(growth_dict["dLdt_unit"])
-                    else:
-                        dLdt_unit = str(growth_dict["dLdt_unit"], "utf8")
-                    output_i["dLdt_(%s)"%dLdt_unit] = growth_dict["dLdt"]
-                    if "Lgz" in growth_dict:
-                        if python2:
-                            length_unit = str(growth_dict["length_unit"])
-                            RER_unit = str(growth_dict["RER_unit"])
-                        else:
-                            length_unit = str(growth_dict["length_unit"], "utf8")
-                            RER_unit = str(growth_dict["RER_unit"], "utf8")
-                        output_i["Lgz_(%s)"%length_unit] = growth_dict["Lgz"]
-                        output_i["RER_(%s)"%RER_unit] = growth_dict["RER"]
-
-                if beta_dict is not None and "beta_tilde" in beta_dict:
-                    output_i["radius_(%s)"%length_unit] = beta_dict["radius"]
-                    output_i["Ainit_(rad)"] = beta_dict["Ainit"]
-                    if python2:
-                        dAdt_unit = str(beta_dict["dAdt_unit"])
-                    else:
+                    if beta_dict is not None and "beta" in beta_dict:
+                        output_i["Ainit_(rad)"] = beta_dict["Ainit"]
                         dAdt_unit = str(beta_dict["dAdt_unit"], "utf8")
-                    output_i["dAdt_(%s)"%dAdt_unit] = beta_dict["dAdt"]
+                        output_i["dAdt_(%s)"%dAdt_unit] = beta_dict["dAdt"]
+
+                if model == "ACE":
+                    if beta_dict is not None and "beta_tilde" in beta_dict:
+                        output_i["beta_tilde"] = beta_dict["beta_tilde"]
+                        output_i["beta_fit_R2"] = beta_dict["R2"]
+
+                    if gamma_dict is not None and "gamma" in gamma_dict:
+                        if python2:
+                            gamma_unit = str(gamma_dict["gamma_unit"])
+                        else:
+                            gamma_unit = str(gamma_dict["gamma_unit"], "utf8")
+                        output_i["gamma_(%s)"%gamma_unit] = gamma_dict["gamma"]
+                        output_i["gamma_fit_R2"] = gamma_dict["R2"]
+                        gamma_tilde = gamma_dict.get("gamma_tilde")
+                        if gamma_tilde is not None:
+                            output_i["gamma_tilde"] = gamma_tilde
+
+                    if B_dict is not None and 'B' in B_dict:
+                        B = B_dict["B"]
+                        output_i["B"] = B
+                        if gamma_dict is None or "gamma_tilde" not in gamma_dict:
+                            # Try computing gamma_tilde from B and beta_tilde
+                            if beta_dict is not None and "beta_tilde" in beta_dict:
+                                beta_tilde = beta_dict["beta_tilde"]
+                                radius = beta_dict["radius"]
+                                Lgz = growth_dict["Lgz"]
+                                output_i["gamma_tilde"] = beta_tilde * Lgz / (B * radius)
+                        output_i["Lc"] = B_dict["Lc"]
+
+                    if growth_dict is not None and "dLdt" in growth_dict:
+                        if python2:
+                            dLdt_unit = str(growth_dict["dLdt_unit"])
+                        else:
+                            dLdt_unit = str(growth_dict["dLdt_unit"], "utf8")
+                        output_i["dLdt_(%s)"%dLdt_unit] = growth_dict["dLdt"]
+                        if "Lgz" in growth_dict:
+                            if python2:
+                                length_unit = str(growth_dict["length_unit"])
+                                RER_unit = str(growth_dict["RER_unit"])
+                            else:
+                                length_unit = str(growth_dict["length_unit"], "utf8")
+                                RER_unit = str(growth_dict["RER_unit"], "utf8")
+                            output_i["Lgz_(%s)"%length_unit] = growth_dict["Lgz"]
+                            output_i["RER_(%s)"%RER_unit] = growth_dict["RER"]
+
+                    if beta_dict is not None and "beta_tilde" in beta_dict:
+                        output_i["radius_(%s)"%length_unit] = beta_dict["radius"]
+                        output_i["Ainit_(rad)"] = beta_dict["Ainit"]
+                        if python2:
+                            dAdt_unit = str(beta_dict["dAdt_unit"])
+                        else:
+                            dAdt_unit = str(beta_dict["dAdt_unit"], "utf8")
+                        output_i["dAdt_(%s)"%dAdt_unit] = beta_dict["dAdt"]
 
                 output_i['scale (cm/pix)'] = scale_cmpix
 
@@ -4085,14 +4216,14 @@ class Interekt:
         model_menu.add_radiobutton(label=_('Linear growth'), variable=self.model,
                                    value="Linear growth")
 
-#         model_menu.add_radiobutton(label='AC', variable=self.model,
-#                                    value="AC")
+        model_menu.add_radiobutton(label='AC', variable=self.model,
+                                   value="AC")
 
         model_menu.add_radiobutton(label='ACĖ', variable=self.model,
                                    value="ACE")
 
-#        model_menu.add_radiobutton(label='ACα', variable=self.model,
-#                                   value="ACalpha")
+#         model_menu.add_radiobutton(label='ACα', variable=self.model,
+#                                    value="ACalpha")
 
         menubar.add_cascade(label=_('Model'), menu=model_menu)
 
@@ -4225,6 +4356,20 @@ class Interekt:
 
             model = self.model.get()
 
+            if model == "AC":
+                self.floatmenu.add_command(label=_("Estimate growth length"),
+                                           command=show_growth_length)
+                # Estimation of beta and gamma according to the AC model
+                if growth_data is not None and growth_data.get("Lgz") is not None:
+                    self.floatmenu.add_command(label=_("Estimate β (beta)"),
+                                               command=show_beta)
+                self.floatmenu.add_command(label=_("Estimate γ (gamma)"),
+                                           command=show_gamma)
+                if growth_data is not None and growth_data.get("Lgz") is not None:
+                    self.floatmenu.add_command(label=_("Estimate B"),
+                                               command=show_B)
+                self.floatmenu.add_separator()
+
             if model == "Linear growth" or model == "ACE":
                 # Estimation of the growth rate and the growth length
                 self.floatmenu.add_command(label=_("Estimate growth rate"),
@@ -4240,11 +4385,11 @@ class Interekt:
                 # Estimation of beta tilde and gamma tilde
                 # The growth rate has to be estimated before beta tilde
                 self.floatmenu.add_command(label=_("Estimate β̃ (beta tilde)"),
-                                           command=show_beta_tilde)
+                                           command=show_beta)
                 if growth_data.get("Lgz") is not None:
                     # The growth length has to be estimated before gammatilde
                     self.floatmenu.add_command(label=_("Estimate γ̃ (gamma tilde)"),
-                                               command=show_gamma_tilde)
+                                               command=show_gamma)
                     self.floatmenu.add_command(label=_("Estimate B"),
                                                command=show_B)
                 self.floatmenu.add_separator()
