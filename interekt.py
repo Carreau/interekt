@@ -114,7 +114,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2022-02-04'
+__version__ = '2022-08-03'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -1346,6 +1346,11 @@ def show_tige_options():
 
     tigebutton_export.pack(side=Tk.BOTTOM)
 
+###############################################################################
+#                                                                             #
+#       Windows for displaying the time series of variables of interest       #
+#                                                                             #
+###############################################################################
 
 #TODO change the handling of tktigeid
 tktigeid = None
@@ -1356,6 +1361,130 @@ def show_time_series(tige_id=None):
 
     if tige_id is not None:
         cur_tige = int(tige_id)
+
+    # Retrieving the tige id from the hdf5 file
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+
+    # Retrieving useful data as time-indexed arrays
+    x, y, s, lengths, angles, tip_angles, curvatures, lines = \
+            load_postprocessed_data(hdf5file, tige_hdf_id)
+
+    # Scaling
+    length_unit = "pix"
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+    if scale_cmpix is not None:
+        length_unit = "cm"
+        x *= scale_cmpix
+        y *= scale_cmpix
+        s *= scale_cmpix
+        lengths *= scale_cmpix
+        lines *= scale_cmpix
+
+    # if a steady-state image has been defined
+    if interekt.steady_state_image is not None:
+        steady_state_line = lines[interekt.steady_state_image]
+
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+    cur_time = times[cur_image]
+
+    if excluded_image is not None:  # steady-state image excluded from time series
+        times = times[mask]
+        lengths = lengths[mask]
+        s = s[mask]
+        tip_angles = tip_angles[mask]
+        lines = lines[mask]
+
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    fig_time = mpl.figure(' %s'%str(tige_name), figsize=(14, 7))
+
+    grid = mpl.GridSpec(4, 3)
+
+    # Subplot with tige profiles
+    axProfiles = fig_time.add_subplot(grid[:,0])
+    lcollec = LineCollection(lines, linewidth=(2,), cmap='viridis')
+    lcollec.set_array(times)
+    axProfiles.add_collection(lcollec)
+    axProfiles.set_xlim((x.min(), x.max()))
+    axProfiles.set_ylim((y.min(), y.max()))
+    axProfiles.set_xlabel("x - x0 (%s)"%length_unit)
+    axProfiles.set_ylabel("y - y0 (%s)"%length_unit)
+    axProfiles.axis('equal')
+    if interekt.steady_state_image is not None:
+        # The steady-state profile is colored in red
+        lcollec_ss = LineCollection([steady_state_line], linewidth=(2,), color='red')
+        axProfiles.add_collection(lcollec_ss)
+
+    axAngle = fig_time.add_subplot(grid[:2, 1:])
+    axAngle.plot(times, tip_angles, '+-', color=tiges_colors[cur_tige], lw=2)
+    axAngle.grid(True)
+    axAngle.xaxis.set_major_locator(MultipleLocator(graduation))
+    axAngle.set_ylabel(strings["tip angle"] + " " + strings["degree"], fontsize='large')
+
+    axLength = fig_time.add_subplot(grid[2:4, 1:], sharex=axAngle)
+    axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
+    axLength.grid(True)
+    axLength.xaxis.set_major_locator(MultipleLocator(graduation))
+    axLength.set_xlabel(time_label)
+    axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
+
+    if excluded_image == cur_image:
+        # If the steady-state image has to be excluded from time series and is the current
+        # image, just create empty Line2D.
+        colortige, = axProfiles.plot([], [], 'k', lw=2.5)
+        time_select_angle, = axAngle.plot([None, None], axAngle.get_ylim(), 'k--', lw=1.5)
+        time_select_length, = axLength.plot([None, None], axLength.get_ylim(),
+                                            'k--', lw=1.5)
+    else:
+        # Otherwise, make the current tige profile black and thicker...
+        xt = x[cur_image, ~x[cur_image].mask]
+        yt = y[cur_image, ~y[cur_image].mask]
+        colortige, = axProfiles.plot(xt, yt, 'k', lw=2.5)
+        # ...and mark the current time as a vertical dotted line in time series.
+        time_select_angle, = axAngle.plot([cur_time, cur_time], axAngle.get_ylim(),
+                                          'k--', lw=1.5)
+        time_select_length, = axLength.plot([cur_time, cur_time], axLength.get_ylim(),
+                                            'k--', lw=1.5)
+
+    def on_press(event):
+
+        if event.xdata is not None and (axAngle.contains(event)[0]
+                                        or axLength.contains(event)[0]):
+
+            # image closest to clicked point
+            image = ((times - event.xdata)**2).argmin()
+            xt = x[image, ~x[image].mask]
+            yt = y[image, ~y[image].mask]
+            try:
+                colortige.set_data(xt, yt)
+            except Exception as e:
+                print(e)
+
+            time_select_angle.set_xdata([times[image], times[image]])
+            time_select_length.set_xdata([times[image], times[image]])
+
+            # redraw figure
+            fig_time.canvas.draw()
+
+            # Change figure on main frame
+            interekt.plot_image(image, keep_zoom=True)
+
+    def on_close(event):
+        mpl.close(fig_time)
+
+    # Add events for the figure
+    fig_time.canvas.mpl_connect('button_press_event', on_press)
+    fig_time.canvas.mpl_connect('close_event', on_close)
+
+    grid.tight_layout(fig_time)
+
+    # Show the figure
+    fig_time.show()
+
+
+def show_mean_radius_and_curvature():
+    # Force la fermeture du menu popup dans tk
+    interekt.floatmenuisopen = False
 
     # Retrieving the tige id from the hdf5 file
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
@@ -1392,77 +1521,20 @@ def show_time_series(tige_id=None):
 
     if excluded_image is not None:  # steady-state image excluded from time series
         times = times[mask]
-        lengths = lengths[mask]
         s = s[mask]
         angles = angles[mask]
-        tip_angles = tip_angles[mask]
         R_mean = R_mean[mask]
         C_mean = C_mean[mask]
         lines = lines[mask]
 
-    ########################################
-    # Curve smoothing with rolling average #
-    ########################################
-
-    # The Numpy 1D-arrays 'C_mean' and 'R_mean' are converted into Pandas time series
-    # in order to apply a rolling average with a fixed time window.
-
-    # choosing the right Pandas time alias for the size the rolling window
-    if time_units["time unit"] == strings["min"]:
-        win_size = '6min'  # 6-minute time window
-    elif time_units["time unit"] == strings["hours"]:
-        win_size = 'H'     # one-hour window
-    elif time_units["time unit"] == strings["days"]:
-        win_size = '3D'    # three-days window
-    else:           # no time unit
-        win_size = None
-
-    if win_size is not None:
-        # conversion into Pandas Series
-        time_index = pd.to_datetime(times, unit='D')
-        R_series = pd.Series(R_mean, index=time_index)
-        C_series = pd.Series(C_mean, index=time_index)
-
-        # rolling means
-        R_smooth = R_series.rolling(
-                win_size, min_periods=1, center=True).mean().to_numpy()
-        C_smooth = C_series.rolling(
-                win_size, min_periods=1, center=True).mean().to_numpy()
-
-    ################################
-    # Curve smoothing with splines #
-    ################################
-
-    # retrieve the number of inner knots in the splines
-    nb_knots = h5store.get_number_of_knots_in_time_splines(hdf5file, tige_hdf_id)
-
-    # spacing of inner knots
-    inner_knots_on_unit_segment = linspace(0, 1, nb_knots+2)[1:-1]
-    inner_knots = quantile(times, inner_knots_on_unit_segment)
-
-    # compute spline parameters
-    tck_R = interpolate.splrep(times, R_mean, t=inner_knots, k=3)
-    tck_C = interpolate.splrep(times, C_mean, t=inner_knots, k=3)
-
-    # new evenly-spaced time array
-    times_resampled = linspace(times[0], times[-1], 200)
-
-    # spline-smoothed radius and curvatures
-    R_smooth_spline = interpolate.splev(times_resampled, tck_R)
-    C_smooth_spline = interpolate.splev(times_resampled, tck_C)
-
-    # time derivatives
-    dRdt_spline = gradient(R_smooth_spline, times_resampled)
-    dCdt_spline = gradient(C_smooth_spline, times_resampled)
-
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    fig_time = mpl.figure(strings["Organ"] + ' %s'%str(tige_name), figsize=(12, 10))
+    fig_radius_curvature = mpl.figure(' %s'%str(tige_name), figsize=(14, 7))
 
-    grid = mpl.GridSpec(8, 3)
+    grid = mpl.GridSpec(4, 3)
 
     # Subplot with tige profiles
-    axProfiles = fig_time.add_subplot(grid[:,0])
+    axProfiles = fig_radius_curvature.add_subplot(grid[:,0])
     lcollec = LineCollection(lines, linewidth=(2,), cmap='viridis')
     lcollec.set_array(times)
     axProfiles.add_collection(lcollec)
@@ -1476,39 +1548,14 @@ def show_time_series(tige_id=None):
         lcollec_ss = LineCollection([steady_state_line], linewidth=(2,), color='red')
         axProfiles.add_collection(lcollec_ss)
 
-    axAngle = fig_time.add_subplot(grid[:2, 1:])
-    axAngle.plot(times, tip_angles, '+-', color=tiges_colors[cur_tige], lw=2)
-    axAngle.grid(True)
-    axAngle.xaxis.set_major_locator(MultipleLocator(graduation))
-    axAngle.set_ylabel(strings["tip angle"] + " " + strings["degree"])
-
-    axLength = fig_time.add_subplot(grid[2:4, 1:], sharex=axAngle)
-    axLength.plot(times, lengths, '+-', color=tiges_colors[cur_tige], lw=2)
-    axLength.grid(True)
-    axLength.xaxis.set_major_locator(MultipleLocator(graduation))
-    axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
-
-    axRadius = fig_time.add_subplot(grid[4:6, 1:], sharex=axAngle)
-    axRadius.plot(times, R_mean, '+',
-                  color=tiges_colors[cur_tige], label='raw data')
-    if win_size is not None:
-        axRadius.plot(times, R_smooth, '-',
-                      color=tiges_colors[cur_tige], lw=2, label='rolling mean')
-    axRadius.plot(times_resampled, R_smooth_spline, '-',
-                  color='k', lw=2, label='smoothing spline')
-    axRadius.legend()
+    axRadius = fig_radius_curvature.add_subplot(grid[0:2, 1:])
+    axRadius.plot(times, R_mean, '+-', color=tiges_colors[cur_tige])
     axRadius.grid(True)
     axRadius.xaxis.set_major_locator(MultipleLocator(graduation))
     axRadius.set_ylabel(_("mean radius") + " (%s)"%length_unit)
 
-    axCurvature = fig_time.add_subplot(grid[6:8, 1:], sharex=axAngle)
-    axCurvature.plot(times, C_mean, '+', color=tiges_colors[cur_tige], label='raw data')
-    if win_size is not None:
-        axCurvature.plot(times, C_smooth, '-',
-                         color=tiges_colors[cur_tige], lw=2, label='rolling mean')
-    axCurvature.plot(times_resampled, C_smooth_spline, '-',
-                     color='k', lw=2, label='smoothing spline')
-    axCurvature.legend()
+    axCurvature = fig_radius_curvature.add_subplot(grid[2:4, 1:], sharex=axRadius)
+    axCurvature.plot(times, C_mean, '+-', color=tiges_colors[cur_tige])
     axCurvature.grid(True)
     axCurvature.xaxis.set_major_locator(MultipleLocator(graduation))
     axCurvature.set_xlabel(time_label)
@@ -1518,9 +1565,6 @@ def show_time_series(tige_id=None):
         # If the steady-state image has to be excluded from time series and is the current
         # image, just create empty Line2D.
         colortige, = axProfiles.plot([], [], 'k', lw=2.5)
-        time_select_angle, = axAngle.plot([None, None], axAngle.get_ylim(), 'k--', lw=1.5)
-        time_select_length, = axLength.plot([None, None], axLength.get_ylim(),
-                                            'k--', lw=1.5)
         time_select_radius, = axRadius.plot([None, None], axRadius.get_ylim(),
                                             'k--', lw=1.5)
         time_select_curvature, = axCurvature.plot([None, None], axCurvature.get_ylim(),
@@ -1531,10 +1575,6 @@ def show_time_series(tige_id=None):
         yt = y[cur_image, ~y[cur_image].mask]
         colortige, = axProfiles.plot(xt, yt, 'k', lw=2.5)
         # ...and mark the current time as a vertical dotted line in time series.
-        time_select_angle, = axAngle.plot([cur_time, cur_time], axAngle.get_ylim(),
-                                          'k--', lw=1.5)
-        time_select_length, = axLength.plot([cur_time, cur_time], axLength.get_ylim(),
-                                            'k--', lw=1.5)
         time_select_radius, = axRadius.plot([cur_time, cur_time], axRadius.get_ylim(),
                                             'k--', lw=1.5)
         time_select_curvature, = axCurvature.plot(
@@ -1542,9 +1582,7 @@ def show_time_series(tige_id=None):
 
     def on_press(event):
 
-        if event.xdata is not None and (axAngle.contains(event)[0]
-                                        or axLength.contains(event)[0]
-                                        or axRadius.contains(event)[0]
+        if event.xdata is not None and (axRadius.contains(event)[0]
                                         or axCurvature.contains(event)[0]):
 
             # image closest to clicked point
@@ -1556,28 +1594,26 @@ def show_time_series(tige_id=None):
             except Exception as e:
                 print(e)
 
-            time_select_angle.set_xdata([times[image], times[image]])
-            time_select_length.set_xdata([times[image], times[image]])
             time_select_radius.set_xdata([times[image], times[image]])
             time_select_curvature.set_xdata([times[image], times[image]])
 
             # redraw figure
-            fig_time.canvas.draw()
+            fig_radius_curvature.canvas.draw()
 
             # Change figure on main frame
             interekt.plot_image(image, keep_zoom=True)
 
     def on_close(event):
-        mpl.close(fig_time)
+        mpl.close(fig_radius_curvature)
 
     # Add events for the figure
-    fig_time.canvas.mpl_connect('button_press_event', on_press)
-    fig_time.canvas.mpl_connect('close_event', on_close)
+    fig_radius_curvature.canvas.mpl_connect('button_press_event', on_press)
+    fig_radius_curvature.canvas.mpl_connect('close_event', on_close)
 
-    grid.tight_layout(fig_time)
+    grid.tight_layout(fig_radius_curvature)
 
     # Show the figure
-    fig_time.show()
+    fig_radius_curvature.show()
 
 
 def show_heatmaps():
@@ -4277,8 +4313,13 @@ class Interekt:
 
         #floatmenu.add_command(label="Inverser la base", command=_reverse_tige)
 
-        self.floatmenu.add_command(label=_("Time series"),
+        self.floatmenu.add_command(label=_("Time series") + " — " +
+                                          _("Tip angle and length"),
                                    command=show_time_series)
+
+        self.floatmenu.add_command(label=_("Time series") + " — " +
+                                          _("Mean radius and curvature"),
+                                   command=show_mean_radius_and_curvature)
 
         self.floatmenu.add_command(label=strings["Spatiotemporal heatmaps"],
                                    command=show_heatmaps)
@@ -4344,8 +4385,12 @@ class Interekt:
         """
         self.floatmenu.delete(0, "end")  # reset the floating menu
         if line_type == "tige":
-            self.floatmenu.add_command(label=_("Time series"),
+            self.floatmenu.add_command(label=_("Time series") + " — " +
+                                              _("Tip angle and length"),
                                        command=show_time_series)
+            self.floatmenu.add_command(label=_("Time series") + " — " +
+                                              _("Mean radius and curvature"),
+                                       command=show_mean_radius_and_curvature)
             self.floatmenu.add_command(label=strings["Spatiotemporal heatmaps"],
                                        command=show_heatmaps)
             self.floatmenu.add_command(label=_("Angles and curvatures"),
@@ -4395,14 +4440,14 @@ class Interekt:
                 self.floatmenu.add_separator()
 
             if model == "ACalpha":
+                # Choose the number of inner knots for spline smoothing of mean radius and
+                # curvature
+                self.floatmenu.add_command(label=_("Number of knots for time splines"),
+                                           command=choose_number_of_knots_for_time_splines)
                 # Estimation of the differential maturation strains Delta alpha(t)
                 self.floatmenu.add_command(label=_("Estimate Δα(t) (Delta alpha)"),
                                            command=show_Delta_alpha)
                 self.floatmenu.add_separator()
-
-            # Choose the number of inner knots for spline smoothing of time series
-            self.floatmenu.add_command(label=_("Number of knots for time splines"),
-                                       command=choose_number_of_knots_for_time_splines)
 
             # Add the command for removing points from the end of the skeleton
             self.floatmenu.add_command(label=_("Remove end points"),
@@ -5440,7 +5485,7 @@ def set_string_variables():
     # Text strings to be translated
     global strings
     strings["organ"] = _("organ")
-    strings["Organ"] = _("organ")
+    strings["Organ"] = _("Organ")
     strings["for organ"] = _("for organ")
     strings["image"] = _("image")
     strings["image number"] = _("image number")
