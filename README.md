@@ -14,7 +14,7 @@ The following book chapter describes in detail how to quantify shoot gravitropis
 
 Interekt is written in the Python language, with a graphical user interface in Tkinter.
 
-For Mac and Windows user, the simplest way to get Python and all the required libraries installed is to download the Anaconda distribution of Python:
+For Mac and Windows users, the simplest way to get Python and all the required libraries installed is to download the Anaconda distribution of Python:
 https://www.anaconda.com/products/individual
 
 The Anaconda solution is also convenient for Linux users.
