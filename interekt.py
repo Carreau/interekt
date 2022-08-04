@@ -1666,11 +1666,6 @@ def show_heatmaps():
     R = R[:,:imax]
     CR = C * R
 
-    t_min, t_max = times.min(), times.max()
-    s_max = s.max()
-    C_min, C_max = C.min(), C.max()
-    R_min, R_max = R.min(), R.max()
-
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
     start_title = strings["Spatiotemporal heatmaps"] + " " + strings["for organ"]
@@ -1683,6 +1678,7 @@ def show_heatmaps():
     # Curvature heatmap
     axC = fig_heatmaps.add_subplot(grid[0,:])
 
+    t_max, s_max = times.max(), s.max()
     axC.set_xlim([-s_max/100, s_max + s_max/100])
     axC.set_ylim([-t_max/50, t_max + t_max/50])
     axC.set_ylabel(time_label)
