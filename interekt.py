@@ -3000,11 +3000,11 @@ def show_gamma():
 
     log_A_dev = log(angle_deviations)
     axLogAngle.plot(times, log_A_dev, '+-', color=tiges_colors[cur_tige], lw=2)
-    axLogAngle.set_ylabel(r'$\log(A_{bout} - A_{base})$')
+    axLogAngle.set_ylabel(r"$\log(A_{" + _("tip") + r"} - A_{" + _("base") + r"})$")
     axLogAngle.set_xlabel(time_label)
 
     axAngle.plot(times, angle_deviations, '+-', color=tiges_colors[cur_tige], lw=2)
-    axAngle.set_ylabel(r'$A_{bout} - A_{base}$ (deg)')
+    axAngle.set_ylabel(r"$A_{" + _("tip") + r"} - A_{" + _("base") + r"}$ (deg)")
     axAngle.set_xlabel(time_label)
 
     def fit_gamma():
