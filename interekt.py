@@ -2268,16 +2268,22 @@ def show_growth_length():
     axCurvatureMap.set_ylabel(time_label)
 
     cmap = mpl.get_cmap('jet')
-    # The scale of the curvature heatmap is linear around 0, and logarithmic above a
-    # threshold value, 'linear_max'. This way, rare extreme values fall in the logarithmic
-    # part of the scale, and have therefore little influence.
-    # 'linear_max' is defined such that only the top percentile of curvatures fall in the
-    # logarithmic part of the scale.
-    linear_max = quantile(abs(curvatures), 0.99)
-    colorm = axCurvatureMap.pcolormesh(s[-1, :imax], times, curvatures,
-                                       norm=SymLogNorm(linthresh=linear_max, linscale=4),
-                                       cmap=cmap, rasterized=True)
-    cbar = mpl.colorbar(colorm, use_gridspec=True, pad=0.01, extend='both')
+    if not interekt.spline_smoothing.get():
+        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+        # threshold value, 'linear_max'. This way, rare extreme values fall in the
+        # logarithmic part of the scale, and have therefore little influence.
+        # 'linear_max' is defined such that only the top percentile of curvatures fall in
+        # the logarithmic part of the scale.
+        linear_max = quantile(abs(curvatures), 0.99)
+        cmesh = axCurvatureMap.pcolormesh(
+                s[-1], times, curvatures,
+                norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                cmap=cmap, rasterized=True)
+    else:
+        cmesh = axCurvatureMap.pcolormesh(
+                s[-1], times, curvatures, cmap=cmap, rasterized=True)
+
+    cbar = mpl.colorbar(cmesh, use_gridspec=True, pad=0.01, extend='both')
     cbar.ax.tick_params(labelsize=8)
 
     # The growth length will be stored in growth_data.
