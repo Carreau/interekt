@@ -1999,9 +1999,12 @@ def show_growth_rate():
         t1, L1 = P1.get_data()
         t2, L2 = P2.get_data()
         t1, t2, L1, L2 = float(t1), float(t2), float(L1), float(L2)
-        if t1 > t2:
+        if t1 > t2:  # wrong order
             t1, t2 = t2, t1
             L1, L2 = L2, L1
+        if t1 == t2:
+            # add a tiny difference to avoid division by zero
+            t2 = t1 + (t_max - t_min) / 1000
         dLdt = (L2 - L1) / (t2 - t1)
         lengths_fitted = dLdt * (times - t1) + L1
 
@@ -2046,9 +2049,10 @@ def show_growth_rate():
             if i2 == "out":
                 i2 = -1
             residuals = lengths[i1:i2] - lengths_fitted[i1:i2]
-            y_half_span = max(abs(residuals.min()), abs(residuals.max()))
-            axResiduals.set_ylim((-y_half_span, y_half_span))
-            residuals_plot.set_data(times[i1:i2], residuals)
+            if len(residuals) > 0:
+                y_half_span = max(abs(residuals.min()), abs(residuals.max()))
+                axResiduals.set_ylim((-y_half_span, y_half_span))
+                residuals_plot.set_data(times[i1:i2], residuals)
 
         fig_growth_rate.canvas.draw()
 
