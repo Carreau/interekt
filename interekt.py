@@ -114,7 +114,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2022-08-03'
+__version__ = '2022-08-04'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
