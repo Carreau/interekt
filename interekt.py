@@ -2331,7 +2331,7 @@ def show_growth_length():
         try:
             i1 = flatnonzero(times >= t1)[0]
         except:
-            ii = 0
+            i1 = 0
         try:
             i2 = flatnonzero(times >= t2)[0]
         except:
