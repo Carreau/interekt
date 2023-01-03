@@ -11,7 +11,8 @@ photographs.
 @authors: Hugo Chauvet and Félix Hartmann
 
 Changes:
-01/0872022: [Félix] Implementation of the AC model.
+03/01/2023: [Félix] Function for exporting curvature heatmaps to CSV file.
+01/08/2022: [Félix] Implementation of the AC model.
 24/06/2022: [Félix] Option for smoothing skeletons with splines.
 04/02/2022: [Félix] More versatile version, which deals with poplar stems and has a
                     contextual organ menu based on the conceptual model chosen.
@@ -114,7 +115,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2022-08-04'
+__version__ = '2023-01-03 1'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -890,6 +891,69 @@ def _export_meandata_for_each_tiges():
             outfileName = outdir+'/data_mean_for_tige_%s.csv'%str(tige)
             print("Sauvegardé dans %s"%outfileName)
             datatige.to_csv(outfileName, index=False)
+
+
+def export_curvature_heatmaps():
+    """
+    For each organ, export the curvature heatmap C(s, t) into a CSV separate file.
+
+    The values of C(s, t) will be stored in the following format:
+
+        s1          s2          s3          ...
+    t1  C(s1, t1)   C(s2, t1)   C(s2, t1)   ...
+    t2  C(s1, t2)   C(s2, t2)   C(s2, t2)   ...
+    .   .           .           .           .
+    .   .           .           .           .
+    .   .           .           .           .
+
+    """
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+
+    if len(times) <= 1:  # if the time series is too short, no heatmap
+        msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
+        messagebox.showerror(_("Not enough images"), msg)
+        return
+
+    for i in range(len(base_tiges)):
+
+        # Retrieving the organ id from the hdf5 file
+        organ_id = get_hdf5_tigeid(hdf5file, i)
+        organ_name = h5store.get_tiges_names(hdf5file, organ_id)
+
+        proposed_file_name = "curvature_heatmap_for_organ_" + organ_name + ".csv"
+        file_name = filedialog.asksaveasfilename(
+                parent=root,
+                filetypes=[("Comma Separated Value, csv","*.csv")],
+                title=_("Export curvature heatmap"),
+                initialfile=proposed_file_name,
+                initialdir=base_dir_path)
+
+        if file_name:
+            # Retrieving useful data as spacetime 2D-arrays
+            s, C = load_postprocessed_data(hdf5file, organ_id)[2::4]
+
+            # Scaling
+            if scale_cmpix is not None:
+                s *= scale_cmpix
+                C /= scale_cmpix
+
+            # If the steady-state image has to be excluded from time series
+            # (for instance because it has been taken a very long time after other images)
+            if excluded_image is not None:
+                times = times[mask]
+                s = s[mask]
+                C = C[mask]
+
+            imax = flatnonzero(s[-1].mask == False).max() + 1
+            s = s[:,:imax]
+            C = C[:,:imax]
+
+            # Convertion into Pandas DataFrame
+            df = pd.DataFrame(C, columns=s[-1], index=times)
+
+            # Export to CSV file
+            df.to_csv(file_name)
 
 ###############################################################################
 
@@ -4163,6 +4227,10 @@ class Interekt:
         exportmenu.add_command(
                 label=_("Global time series + skeletons"),
                 command=_export_time_series_and_skeletons_to_csv)
+
+        exportmenu.add_command(
+                label=_("Curvature heatmaps"),
+                command=export_curvature_heatmaps)
 
         exportmenu.add_command(
                 label=_("Phenotype (graviception, proprioception)"),
