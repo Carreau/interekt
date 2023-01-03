@@ -88,7 +88,7 @@ else:
 from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, NaN, isnan,
                    hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
                    timedelta64, argmin, argsort, nonzero, flatnonzero, diff, gradient,
-                   rad2deg, deg2rad, quantile,
+                   rad2deg, deg2rad, quantile, nanquantile,
                    )
 from numpy.linalg import norm
 
@@ -115,7 +115,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2023-01-03 1'
+__version__ = '2023-01-03 2'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -1753,7 +1753,7 @@ def show_heatmaps():
         # logarithmic part of the scale, and have therefore little influence.
         # 'linear_max' is defined such that only the top percentile of curvatures fall in
         # the logarithmic part of the scale.
-        linear_max = quantile(abs(C), 0.99)
+        linear_max = nanquantile(abs(C.filled(NaN)), 0.99)
         cmeshC = axC.pcolormesh(s[-1], times, C,
                                 norm=SymLogNorm(linthresh=linear_max, linscale=4),
                                 cmap=cmap, rasterized=True)
@@ -1806,7 +1806,7 @@ def show_heatmaps():
     axCR.set_ylabel(time_label)
 
     if not interekt.spline_smoothing.get():
-        linear_max = quantile(abs(CR), 0.99)
+        linear_max = nanquantile(abs(CR.filled(NaN)), 0.99)
         cmeshCR = axCR.pcolormesh(s[-1], times, CR,
                                   norm=SymLogNorm(linthresh=linear_max, linscale=4),
                                   cmap=cmap, rasterized=True)
