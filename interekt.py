@@ -115,7 +115,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2023-01-03 2'
+__version__ = '2023-01-03 3'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -161,6 +161,11 @@ PERCENT_DIAM_DEFAULT = 1.4    # default value chosen by Hugo
 CURVATURE_AVERAGING_LENGTH = 2  # Length (in cm) of the zone over which the curvature is averaged
 
 def reset_graph_data():
+    """
+    Reset all data related to the main Matplotlib plotting axis.
+
+    Usually called before replotting.
+    """
     global img_object, text_object, tiges_plot_object, tiges_spline_plot_object
     global btige_plt, btige_text, btige_arrow
     global mark_plt, mark_text
@@ -194,8 +199,7 @@ def reset_globals_data():
     global tk_tige_offset, tk_tige_percent_diam
     global hdf5file, tiges_data, tiges_names
 
-    # Reset all gl;obalvariables
-    # RAZ des autres valeurs
+    # Reset all global variables
     data_out = None
     img_object = None
     text_object = None
@@ -232,7 +236,7 @@ def reset_globals_data():
     tiges_data = None
     tiges_names = []
 
-    # On ferme la liste des images si elle est ouverte
+    # If the image list window is open, close it
     if tk_toplevel_listimages:
         tk_toplevel_listimages.destroy()
         tk_toplevel_listimages = None
@@ -412,13 +416,15 @@ def convert_pkl_to_hdf(pklfile, hdf5file, display_message=False, display_progres
 ###############################################################################
 
 def set_tiges_colormap():
+    """
+    Set the global variable tiges_colors, which is the list of colors used
+    for plotting organ skeletons.
+    """
     global tiges_colors
-    #Fonction pour construire le vecteur des couleurs pour les tiges
     if len(base_tiges) > 20:
         s = len(base_tiges)+1
     else:
         s = 20
-
     try:
         tiges_colors = mpl.cm.tab20(linspace(0, 1, s))
     except Exception as e:
@@ -426,16 +432,13 @@ def set_tiges_colormap():
         tiges_colors = mpl.cm.hsv(linspace(0, 1, s))
 
 def get_hdf5_tigeid(h5file, gui_tige_id):
-    """Returns the id under which the tige is saved in the hdf5 file."""
-
+    """Return the id under which the organ is saved in the hdf5 file."""
     tiges_ids = h5store.get_tiges_indices(h5file)
     tigeid = tiges_ids[gui_tige_id]
-
     return tigeid
 
 def load_hdf5_tiges(hdf5file, display_message=True):
-    """Loads organ data from the hdf5 file and set global variables."""
-
+    """Load organ data from the hdf5 file and set global variables."""
     global tiges_data, base_tiges, btige_plt, btige_text, tiges_names
     global tiges_plot_object, tiges_spline_plot_object
 
@@ -448,7 +451,7 @@ def load_hdf5_tiges(hdf5file, display_message=True):
     tiges_plot_object = [None]*Ntiges
     tiges_spline_plot_object = [None]*Ntiges
 
-    # Loading organ  names
+    # Loading organ names
     if display_message:
         interekt.display_message(_("""Loading data"""))
     tiges_names = h5store.get_tiges_names(hdf5file)
@@ -461,7 +464,7 @@ def load_hdf5_tiges(hdf5file, display_message=True):
     tiges_data = h5store.get_tigesmanager(hdf5file)
 
 def load_hdf5_file(hdf5file):
-    """Loads a hdf5 file into Interekt."""
+    """Load a hdf5 file into Interekt."""
     global dtphoto
 
     # Load organ data
@@ -496,6 +499,7 @@ def load_hdf5_file(hdf5file):
 ######################### HANDLING OF THE IMAGE LIST ##########################
 
 def onChangeImage(event):
+    """Called when the user changes the current image from the image list."""
     try:
         sender = event.widget
         idx = sender.curselection()
@@ -557,7 +561,7 @@ def destroy_list_images():
 ########################## HANDLING OF TIMES ##################################
 
 def get_time_data():
-    """Returns useful variables for plotting time series.
+    """Return useful variables for plotting time series.
 
     The time unit is chosen based on the total duration of the experiment.
 
@@ -5357,7 +5361,7 @@ class Interekt:
 
     ########################## LOAD FILES #####################################
     def _open_files(self):
-        """Loads a file into the GUI.
+        """Load a file into the GUI.
 
         This file can be hdf5, or a list of images for a new processing.
 
@@ -5661,6 +5665,8 @@ if __name__ == '__main__':
     # If a data file has been given in command line
     if len(sys.argv) > 1 and '.h5' in sys.argv[1]:
         hdf5file = sys.argv[1]
+        base_dir = os.path.dirname(hdf5file)
+        os.chdir(base_dir)
 
     def onclose():
         root.destroy()

@@ -4,7 +4,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: 2021-04-09\n"
-"POT-Creation-Date: 2022-08-04 09:08+CEST\n"
+"POT-Creation-Date: 2023-01-03 17:34+CET\n"
 "PO-Revision-Date: 2022-08-04 09:15+0100\n"
 "Last-Translator: Felix Hartmann <felix.hartmann@inrae.fr>\n"
 "Language-Team: Esperanto\n"
@@ -15,123 +15,127 @@ msgstr ""
 "Generated-By: pygettext.py 1.5\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: interekt.py:452
+#: interekt.py:456
 msgid "Loading data"
-msgstr "Enlagado de datumoj"
+msgstr "Enlegado de datumoj"
 
-#: interekt.py:511
+#: interekt.py:516
 msgid "List of open images"
 msgstr "Listo de malfermitaj bildoj"
 
-#: interekt.py:664
+#: interekt.py:669
 msgid "Export time series"
 msgstr "Eksporti tempajn seriojn"
 
-#: interekt.py:733
+#: interekt.py:738
 msgid "Export time series and skeletons"
 msgstr "Eksporti tempajn seriojn kaj skeletojn"
 
-#: interekt.py:903
-msgid "Image processing"
-msgstr "Bildotraktado"
-
-#: interekt.py:1223
-msgid "Export data from organ"
-msgstr "Eksporti organodatumojn"
-
-#: interekt.py:1298
-msgid "Settings for organ"
-msgstr "Organo-agordoj"
-
-#: interekt.py:1306
-msgid "Organ name:"
-msgstr "Organonomo:"
-
-#: interekt.py:1311
-msgid "Threshold sensitivity:"
-msgstr "Sojla distingivo:"
-
-#: interekt.py:1321
-msgid "Diameter detection range:"
-msgstr "Diametra amplekso por detekto:"
-
-#: interekt.py:1333 interekt.py:3913
-msgid "Save"
-msgstr "Konservi"
-
-#: interekt.py:1338
-msgid "Export organ at"
-msgstr "Eksporti la organon ĉe"
-
-#: interekt.py:1339
-msgid "to csv."
-msgstr "al csv."
-
-#: interekt.py:1555
-msgid "mean radius"
-msgstr "averaĝa radiuso"
-
-#: interekt.py:1562
-msgid "mean curvature"
-msgstr "averaĝa kurbeco"
-
-#: interekt.py:1639
+#: interekt.py:918 interekt.py:1707
 msgid ""
 "Spatiotemporal heatmaps cannot be created from a series of less then two "
 "images."
 msgstr ""
 "Ne eblas krei spacotempajn varmomapojn el serio da malpli ol du bildoj."
 
-#: interekt.py:1640
+#: interekt.py:919 interekt.py:1708
 msgid "Not enough images"
 msgstr "Ne sufiĉe da bildoj"
 
-#: interekt.py:1796 interekt.py:4514 interekt.py:4583
+#: interekt.py:932
+msgid "Export curvature heatmap"
+msgstr "Eksporti kurbeco-varmomapojn"
+
+#: interekt.py:971
+msgid "Image processing"
+msgstr "Bildotraktado"
+
+#: interekt.py:1291
+msgid "Export data from organ"
+msgstr "Eksporti organodatumojn"
+
+#: interekt.py:1366
+msgid "Settings for organ"
+msgstr "Organo-agordoj"
+
+#: interekt.py:1374
+msgid "Organ name:"
+msgstr "Organonomo:"
+
+#: interekt.py:1379
+msgid "Threshold sensitivity:"
+msgstr "Sojla distingivo:"
+
+#: interekt.py:1389
+msgid "Diameter detection range:"
+msgstr "Diametra amplekso por detekto:"
+
+#: interekt.py:1401 interekt.py:3981
+msgid "Save"
+msgstr "Konservi"
+
+#: interekt.py:1406
+msgid "Export organ at"
+msgstr "Eksporti la organon ĉe"
+
+#: interekt.py:1407
+msgid "to csv."
+msgstr "al csv."
+
+#: interekt.py:1623
+msgid "mean radius"
+msgstr "averaĝa radiuso"
+
+#: interekt.py:1630
+msgid "mean curvature"
+msgstr "averaĝa kurbeco"
+
+#: interekt.py:1864 interekt.py:4586 interekt.py:4655
 msgid "Angles and curvatures"
 msgstr "Anguloj kaj kurbecoj"
 
-#: interekt.py:1947
+#: interekt.py:2015
 msgid "Estimation of the growth rate for organ"
 msgstr "Pritakso de la kreskorapideco por la organo"
 
-#: interekt.py:2160
+#: interekt.py:2228
 msgid "Not implemented"
 msgstr "Ne realigita"
 
-#: interekt.py:2161
+#: interekt.py:2229
 msgid ""
 "The estimation of the growth length has not beem implemented for this model."
 msgstr "La pritakso de la kreskolongo ne estas realigita por tiu modelo."
 
-#: interekt.py:2218
+#: interekt.py:2286
 msgid "Estimation of the growth length for organ"
 msgstr "Pritakso de la kreskolongo por la organo"
 
-#: interekt.py:2321
+#: interekt.py:2389
 msgid "The growth rate has to be estimated before the growth length."
 msgstr "La kreskorapideco devas esti pritaksata antaŭ ol la kreskolongo."
 
-#: interekt.py:2559
+#: interekt.py:2627
 msgid "Estimation of beta for organ"
 msgstr "Pritakso de beta por la organo"
 
-#: interekt.py:2563
+#: interekt.py:2631
 msgid "Estimation of beta tilde for organ"
 msgstr "Pritakso de beta tildo por la organo"
 
-#: interekt.py:2616
+#: interekt.py:2684
 msgid "The growth length has to be estimated before beta."
 msgstr "La kreskolongo devas esti pritaksata antaŭ ol B."
 
-#: interekt.py:2644
+#: interekt.py:2712
 msgid "The growth rate has to be estimated before beta."
 msgstr "La kreskorapideco devas esti pritaksata antaŭ ol beta."
 
-#: interekt.py:2873
+#: interekt.py:2941
 msgid "No times associated with photographs"
 msgstr "Neniu tempo ligita al fotoj"
 
-#: interekt.py:2874
+#: interekt.py:2942
 msgid ""
 "Without time data, the computation of gamma will be meaningless. The "
 "computation of gamma_tilde is still possible."
@@ -139,275 +143,279 @@ msgstr ""
 "Sen tempodatumoj, la komputado de gamo estos sensifgnifa. La komputado de "
 "gamo_tilde malgraŭe eblas."
 
-#: interekt.py:2881
+#: interekt.py:2949
 msgid "Estimation of gamma for organ"
 msgstr "Pritakso de gama por la organo"
 
-#: interekt.py:2885
+#: interekt.py:2953
 msgid "Estimation of gamma tilde for organ"
 msgstr "Pritakso de gama tildo por la organo"
 
-#: interekt.py:2949
+#: interekt.py:3017
 msgid "The growth length has to be estimated before gamma."
 msgstr "La kreskolongo devas esti pritaksata antaŭ ol gama."
 
-#: interekt.py:2956
+#: interekt.py:3024
 msgid ""
 "Time units do not match. Compute the growth rate and growth length again."
 msgstr ""
 "Tempaj mezurunuoj ne kongruas. Rekomputu la kreskorapidecon kaj la "
 "kreskolongon."
 
-#: interekt.py:3003 interekt.py:3007
+#: interekt.py:3071 interekt.py:3075
 msgid "base"
 msgstr "bazo"
 
-#: interekt.py:3003 interekt.py:3007
+#: interekt.py:3071 interekt.py:3075
 msgid "tip"
 msgstr "pinto"
 
-#: interekt.py:3200
+#: interekt.py:3268
 msgid "No steady-state image selected"
 msgstr "Neniu senmovostata bildo selektita"
 
-#: interekt.py:3201
+#: interekt.py:3269
 msgid "Please select first the steady-state image."
 msgstr "Bonvolu unue selekti la senmovostatan bildon."
 
-#: interekt.py:3240
+#: interekt.py:3308
 msgid "The growth length has to be estimated before B."
 msgstr "La kreskolongo devas esti pritaksata antaŭ ol B."
 
-#: interekt.py:3255
+#: interekt.py:3323
 msgid "B for organ"
 msgstr "B por la organo"
 
-#: interekt.py:3753 interekt.py:4408
+#: interekt.py:3821 interekt.py:4480
 msgid "Scale"
 msgstr "Skalo"
 
-#: interekt.py:3769
+#: interekt.py:3837
 msgid "pixels"
 msgstr "rastrumeroj"
 
-#: interekt.py:3775
+#: interekt.py:3843
 msgid "Measure distance"
 msgstr "Mezuri distancon"
 
-#: interekt.py:3779
+#: interekt.py:3847
 msgid "Update scale"
 msgstr "Ĝisdatigi skalon"
 
-#: interekt.py:3790 interekt.py:4413
+#: interekt.py:3858 interekt.py:4485
 msgid "Stepsize for skeleton detection"
 msgstr "Paŝlongo por skeletodetekto"
 
-#: interekt.py:3794
+#: interekt.py:3862
 msgid "Size of the detection step (in pixels):"
 msgstr "Longo de la detektopaŝo (en rastrumeroj):"
 
-#: interekt.py:3849
+#: interekt.py:3917
 msgid "Points to remove from organ"
 msgstr "Punktoj forigotaj el organo"
 
-#: interekt.py:3855
+#: interekt.py:3923
 msgid "Number of points to remove from the end of the organ:"
 msgstr "Nombro de punktoj forigotaj el la organfino:"
 
-#: interekt.py:3861
+#: interekt.py:3929
 msgid "Apply"
 msgstr "Apliki"
 
-#: interekt.py:3878
+#: interekt.py:3946
 msgid "Steady-state image"
 msgstr "Senmovostata bildo"
 
-#: interekt.py:3907
+#: interekt.py:3975
 msgid "Exclude image from time series"
 msgstr "Ekskludi la bildon el la tempajn seriojn."
 
-#: interekt.py:4002
+#: interekt.py:4070
 msgid "Choose the number of knots in splines"
 msgstr "Selektu nombron de nodoj en splajnoj"
 
-#: interekt.py:4103
+#: interekt.py:4171
 msgid "Number of inner knots in splines used for smoothing time series:"
 msgstr ""
 "Nombro de internaj nodoj en splajnoj uzitaj por glatigi tempajn seriojn:"
 
-#: interekt.py:4142
+#: interekt.py:4210
 msgid "Export phenotyping data"
 msgstr "Eksporti datumojn de fenotipado"
 
-#: interekt.py:4322
+#: interekt.py:4390
 msgid "version"
 msgstr "versio"
 
-#: interekt.py:4333
+#: interekt.py:4401
 msgid "Average time series"
 msgstr "Averaĝaj tempaj serioj"
 
-#: interekt.py:4337
+#: interekt.py:4405
 msgid "Time series for each organ"
 msgstr "Tempaj serioj por ĉiu organo"
 
-#: interekt.py:4341
+#: interekt.py:4409
 msgid "Global time series (tip angle and length)"
 msgstr "Ĝeneralaj tempaj serioj (pintangulo kaj longo)"
 
-#: interekt.py:4345
+#: interekt.py:4413
 msgid "Global time series + skeletons"
 msgstr "Ĝeneralaj tempaj serioj + skeletoj"
 
-#: interekt.py:4349
+#: interekt.py:4417
+msgid "Curvature heatmaps"
+msgstr "Kurbeco-varmomapoj"
+
+#: interekt.py:4421
 msgid "Phenotype (graviception, proprioception)"
 msgstr "Fenotipo (gravitsenso, propriocepto)"
 
-#: interekt.py:4352
+#: interekt.py:4424
 msgid "Export"
 msgstr "Eksporti"
 
-#: interekt.py:4356 interekt.py:4503 interekt.py:4507 interekt.py:4575
-#: interekt.py:4578
+#: interekt.py:4428 interekt.py:4575 interekt.py:4579 interekt.py:4647
+#: interekt.py:4650
 msgid "Time series"
 msgstr "Tempaj serioj"
 
-#: interekt.py:4357
+#: interekt.py:4429
 msgid "Plots"
 msgstr "Grafikaĵoj"
 
-#: interekt.py:4365
+#: interekt.py:4437
 msgid "Extract photo time"
 msgstr "Eltiri fototempojn"
 
-#: interekt.py:4371
+#: interekt.py:4443
 msgid "Angle modulo 360 (0->360)"
 msgstr "Angulo module 360 (0->360)"
 
-#: interekt.py:4404
+#: interekt.py:4476
 msgid "Smooth skeletons with splines"
 msgstr "Glatigi skeletojn per splajnoj"
 
-#: interekt.py:4421
+#: interekt.py:4493
 msgid "Select steady-state image"
 msgstr "Selekti senmovostatan bildon"
 
-#: interekt.py:4429
+#: interekt.py:4501
 msgid "Options"
 msgstr "Opcioj"
 
-#: interekt.py:4436
+#: interekt.py:4508
 msgid "No model"
 msgstr "Neniu modelo"
 
-#: interekt.py:4439
+#: interekt.py:4511
 msgid "Linear growth"
 msgstr "Lineara kresko"
 
-#: interekt.py:4451
+#: interekt.py:4523
 msgid "Model"
 msgstr "Modelo"
 
-#: interekt.py:4463
+#: interekt.py:4535
 msgid "Open"
 msgstr "Malfermi"
 
-#: interekt.py:4465
+#: interekt.py:4537
 msgid "Image list"
 msgstr "Bildolisto"
 
-#: interekt.py:4468
+#: interekt.py:4540
 msgid "Add a base"
 msgstr "Aldoni bazon"
 
-#: interekt.py:4471
+#: interekt.py:4543
 msgid "Suppress all bases"
 msgstr "Forigi ĉiujn bazojn"
 
-#: interekt.py:4474
+#: interekt.py:4546
 msgid "Process"
 msgstr "Trakti"
 
-#: interekt.py:4477
+#: interekt.py:4549
 msgid "Add a mark"
 msgstr "Aldoni markon"
 
-#: interekt.py:4480
+#: interekt.py:4552
 msgid "Suppress all marks"
 msgstr "Forigi ĉiujn markojn"
 
-#: interekt.py:4504 interekt.py:4576
+#: interekt.py:4576 interekt.py:4648
 msgid "Tip angle and length"
 msgstr "Pintangulo kaj longo"
 
-#: interekt.py:4508 interekt.py:4579
+#: interekt.py:4580 interekt.py:4651
 msgid "Mean radius and curvature"
 msgstr "Averaĝa radio kaj kurbeco"
 
-#: interekt.py:4519 interekt.py:4644
+#: interekt.py:4591 interekt.py:4716
 msgid "Settings"
 msgstr "Agordoj"
 
-#: interekt.py:4522 interekt.py:4646
+#: interekt.py:4594 interekt.py:4718
 msgid "Suppress the base"
 msgstr "Forigi la bazon"
 
-#: interekt.py:4592 interekt.py:4611
+#: interekt.py:4664 interekt.py:4683
 msgid "Estimate growth length"
 msgstr "Pritaksi la kreskolongon"
 
-#: interekt.py:4596
+#: interekt.py:4668
 msgid "Estimate β (beta)"
 msgstr "Pritaksi β (beta)"
 
-#: interekt.py:4598
+#: interekt.py:4670
 msgid "Estimate γ (gamma)"
 msgstr "Pritaksi γ (gama)"
 
-#: interekt.py:4601 interekt.py:4625
+#: interekt.py:4673 interekt.py:4697
 msgid "Estimate B"
 msgstr "Pritaksi B"
 
-#: interekt.py:4607
+#: interekt.py:4679
 msgid "Estimate growth rate"
 msgstr "Pritaksi la kreskorapidecon"
 
-#: interekt.py:4619
+#: interekt.py:4691
 msgid "Estimate β̃ (beta tilde)"
 msgstr "Pritaksi β̃ (beta kun tildo)"
 
-#: interekt.py:4623
+#: interekt.py:4695
 msgid "Estimate γ̃ (gamma tilde)"
 msgstr "Pritaksi γ̃ (gama kun tildo)"
 
-#: interekt.py:4632
+#: interekt.py:4704
 msgid "Number of knots for time splines"
 msgstr "Nombro de nodoj en tempaj splajnoj"
 
-#: interekt.py:4635
+#: interekt.py:4707
 msgid "Estimate Δα(t) (Delta alpha)"
 msgstr "Pritaksi Δα(t) (Delta alpha)"
 
-#: interekt.py:4640
+#: interekt.py:4712
 msgid "Remove end points"
 msgstr "Forigi finpunktoj"
 
-#: interekt.py:4992
+#: interekt.py:5064
 msgid "Load images or result file"
 msgstr ""
 "Malfermu bildojn\n"
 "aŭ\n"
 "dosieron de rezultoj (.h5)"
 
-#: interekt.py:5489
+#: interekt.py:5561
 msgid "Choose images to process"
 msgstr "Elekti traktontajn bildojn"
 
-#: interekt.py:5519
+#: interekt.py:5591
 msgid "The file can not be open"
 msgstr "Ne eblas malfermi la dosieron"
 
-#: interekt.py:5520
+#: interekt.py:5592
 msgid ""
 "In Python 3, Interekt does not read pkl files. If no corresponding h5 file "
 "exists, use a Python 2 version of Interekt to convert the pkl file into hdf5."
@@ -416,16 +424,16 @@ msgstr ""
 "dosiero ekzistas, uzu Python2-version de Interekt por konverti la pkl-"
 "dosierion en hdf5-dosieron."
 
-#: interekt.py:5538 interekt.py:5567
+#: interekt.py:5610 interekt.py:5639
 msgid "A file 'interekt_data.h5' already exists"
 msgstr "Dosiero 'interekt_data.h5' jam ekzistas"
 
-#: interekt.py:5539 interekt.py:5568
+#: interekt.py:5611 interekt.py:5640
 msgid "The file 'interekt_data.h5' already exists. Do you want to replace it?"
 msgstr ""
 "La dosiero 'interekt_data.h5' jam ekzistas. Ĉu vi volas anstataŭigi ĝin?"
 
-#: interekt.py:5618
+#: interekt.py:5689
 msgid ""
 "Creating the file interekt_data.h5\n"
 "in the folder"
@@ -433,7 +441,7 @@ msgstr ""
 "Kreado de dosiero interekt_data.h5\n"
 "en la dosierujo"
 
-#: interekt.py:5619
+#: interekt.py:5690
 msgid ""
 "\n"
 "Converting images..."
@@ -441,103 +449,103 @@ msgstr ""
 "\n"
 "Konvertado de bildoj..."
 
-#: interekt.py:5674
+#: interekt.py:5745
 msgid "organ"
 msgstr "organo"
 
-#: interekt.py:5675
+#: interekt.py:5746
 msgid "Organ"
 msgstr "Organo"
 
-#: interekt.py:5676
+#: interekt.py:5747
 msgid "for organ"
 msgstr "por la organo"
 
-#: interekt.py:5677
+#: interekt.py:5748
 msgid "image"
 msgstr "bildo"
 
-#: interekt.py:5678
+#: interekt.py:5749
 msgid "image number"
 msgstr "numero de bildo"
 
-#: interekt.py:5679
+#: interekt.py:5750
 msgid "photo"
 msgstr "foto"
 
-#: interekt.py:5680
+#: interekt.py:5751
 msgid "photo number"
 msgstr "numero de foto"
 
-#: interekt.py:5681
+#: interekt.py:5752
 msgid "time"
 msgstr "tempo"
 
-#: interekt.py:5682
+#: interekt.py:5753
 msgid "Time"
 msgstr "Tempo"
 
-#: interekt.py:5683
+#: interekt.py:5754
 msgid "min"
 msgstr "min"
 
-#: interekt.py:5684
+#: interekt.py:5755
 msgid "days"
 msgstr "tagoj"
 
-#: interekt.py:5685
+#: interekt.py:5756
 msgid "hours"
 msgstr "horoj"
 
-#: interekt.py:5686
+#: interekt.py:5757
 msgid "length"
 msgstr "longo"
 
-#: interekt.py:5687
+#: interekt.py:5758
 msgid "curvilinear abscissa"
 msgstr "kurba absciso"
 
-#: interekt.py:5688
+#: interekt.py:5759
 msgid "radius"
 msgstr "radiuso"
 
-#: interekt.py:5689
+#: interekt.py:5760
 msgid "angle"
 msgstr "angulo"
 
-#: interekt.py:5690
+#: interekt.py:5761
 msgid "tip angle"
 msgstr "pintangulo"
 
-#: interekt.py:5691
+#: interekt.py:5762
 msgid "(deg)"
 msgstr "(deg)"
 
-#: interekt.py:5692
+#: interekt.py:5763
 msgid "curvature"
 msgstr "kurbeco"
 
-#: interekt.py:5693
+#: interekt.py:5764
 msgid "Spatiotemporal heatmaps"
 msgstr "Spacotempaj varmomapoj"
 
-#: interekt.py:5694
+#: interekt.py:5765
 msgid "growth length"
 msgstr "kreskolongo"
 
-#: interekt.py:5695
+#: interekt.py:5766
 msgid "residuals"
 msgstr "Reziduoj"
 
-#: interekt.py:5696
+#: interekt.py:5767
 msgid "initial"
 msgstr "unua"
 
-#: interekt.py:5697
+#: interekt.py:5768
 msgid "Missing data"
 msgstr "Mankantaj datumoj"
 
-#: interekt.py:5698
+#: interekt.py:5769
 msgid "Unit mismatch"
 msgstr "Mezurunuoj malkongruas"
 
