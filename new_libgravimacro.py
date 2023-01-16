@@ -78,7 +78,7 @@ except:
 import datetime
 import re
 import interekt_hdf5_store as h5store
-from interekt_hdf5_store import TigesManager, get_photo_time
+from interekt_hdf5_store import TigesManager, get_image_datetime
 
 import traceback
 # Regexp pour trouver des nombres dans une ligne de texte
@@ -1733,7 +1733,7 @@ def extract_Angle_Length(data_path, output_file_name, global_tige_id=None,
                     Exemple: format to map id (0->1) (1->5) for sequence 0 and (0->5) for sequence 2:
                     [ {0:1, 1:5}, {0:5} ]
 
-    get_photo_time: Option to extract time from EXIF infos on images
+    get_time_from_photos: Option to extract time from EXIF infos on images
 
     Output
     ======
@@ -1775,7 +1775,7 @@ def extract_Angle_Length(data_path, output_file_name, global_tige_id=None,
         # Le temps a partir des photos
         if get_time_from_photos:
             try:
-                t = [get_photo_time(image_path_mod[i](a)) for a in data_in['tiges_info']]
+                t = [get_image_datetime(image_path_mod[i](a)) for a in data_in['tiges_info']]
             except:
                 print(u"No exif info on picturs to get time")
                 t = arange(0, len(data_in['tiges_info']))

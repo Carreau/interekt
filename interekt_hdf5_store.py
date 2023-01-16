@@ -46,6 +46,7 @@ import PIL
 import io
 import os
 import sys
+import re
 import skimage.io as imageio
 from hdf5utils import dicttoh5, h5todict
 # print(io.find_available_plugins())
@@ -182,7 +183,7 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
         hdf5img.attrs['name'] = os.path.basename(image_name)
         # La date de la photo
         try:
-            hdf5img.attrs['datetime'] = str(get_photo_time(image_name))
+            hdf5img.attrs['datetime'] = str(get_image_datetime(image_name))
         except:
             print("Pas de temps pour l'image %s" % image_name)
             hdf5img.attrs['datetime'] = ""
@@ -515,7 +516,7 @@ def get_images_datetimes(hdf5file, img_pos=None):
                     output_datetime += [datetime.datetime.strptime(str_datetime,
                                                                    '%Y-%m-%d %H:%M:%S')]
                 except:
-                    print('No datetime for image %s, set it to None' % key)
+                    # print('No datetime for image %s, set it to None' % key)
                     output_datetime += [None]
         else:
             key = 'T%i' % img_pos
@@ -1059,18 +1060,31 @@ class TigesManager():
             self.yb1 = self.yb1[:, :, :iend_data]
             self.yb2 = self.yb2[:, :, :iend_data]
 
-def get_photo_time(image_path):
+def get_image_datetime(image_path):
     """
-    Fonction pour obtenir le temps de la prise de vue d'une photo a
-    partir des données EXIFs
+    Return the creation timestamp of the image, as a datetime type object.
+
+    The creation timestamp is extracted from the EXIF metadata of the image,
+    and more specifically the tag 36867 ('Exif.Image.DateTimeOriginal'),
+    which should contain the creation timestamp in the format
+    'year:month:day hour:minute:second'.
+
+    If the creation timestamp is not in the EXIF, return None.
     """
 
-    stat = PIL.Image.open(image_path)._getexif()
-    ymd = stat[306].split(' ')[0].split(':')
-    hms = stat[306].split(' ')[1].split(':')
-    t = datetime.datetime(int(ymd[0]), int(ymd[1]), int(ymd[2]), int(hms[0]), int(hms[1]), int(hms[2]))
-    # print str(stat[306])
-    return t
+    exif = PIL.Image.open(image_path)._getexif()
+
+    if exif is None:
+        return None
+
+    timestamp_list = [int(s) for s in re.split(':| ', exif[36867])]
+    # should be [year, month, day, hour, minute, second]
+
+    if len(timestamp_list) != 6:
+        return None
+    else:
+        return datetime.datetime(*timestamp_list)
+
 
 if __name__ == '__main__':
 

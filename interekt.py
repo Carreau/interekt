@@ -11,6 +11,8 @@ photographs.
 @authors: Hugo Chauvet and Félix Hartmann
 
 Changes:
+16/01/2023: [Félix] Change the way photo creation time is imported, to allow for photo
+                    edition before import into Interekt.
 03/01/2023: [Félix] Function for exporting curvature heatmaps to CSV file.
 01/08/2022: [Félix] Implementation of the AC model.
 24/06/2022: [Félix] Option for smoothing skeletons with splines.
@@ -115,7 +117,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2023-01-03 3'
+__version__ = '2023-01-16'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -5476,16 +5478,15 @@ class Interekt:
                 files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files]
 
                 if self.get_photo_datetime.get():
-                    # Try to sort the photos according to their date
+                    # Try to sort the photos according to their timestamp
                     try:
                         files_to_process = sorted(files_to_process,
-                                                  key=h5store.get_photo_time)
+                                                  key=h5store.get_image_datetime)
                         time_sorted = True
                     except:
                         time_sorted = False
 
-                # Otherwise try to sort the photos according to the number
-                # in their name
+                # Otherwise try to sort the photos according to the number in their name
                 if not self.get_photo_datetime.get() or not time_sorted:
                     try:
                         if python2:
