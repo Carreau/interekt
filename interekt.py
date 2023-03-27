@@ -90,7 +90,7 @@ else:
 from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, NaN, isnan,
                    hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
                    timedelta64, argmin, argsort, nonzero, flatnonzero, diff, gradient,
-                   rad2deg, deg2rad, quantile, nanquantile,
+                   rad2deg, deg2rad, quantile, nanquantile, sign,
                    )
 from numpy.linalg import norm
 
@@ -117,7 +117,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2023-01-16'
+__version__ = '2023-03-27'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -2614,6 +2614,14 @@ def show_beta():
         angles = angles[mask]
         tip_angles = tip_angles[mask]
 
+    # The angles and tip angles depend on the global orientation of the plant.
+    # Our reference orientation is a plant oriented toward the right: A(s = 0) = -90°.
+    # If the plant is oriented toward the left, A(s = 0) = 90°, we inverse the sign
+    # of the angles and tip angles to come back to the reference configuration:
+    orientation = sign(angles[0].mean())
+    angles *= -orientation
+    tip_angles *= -orientation
+
     # create unit strings
     time_unit = time_units["time unit"]
     inv_time_unit_TeX = time_unit + r"$^{-1}$"
@@ -2991,7 +2999,7 @@ def show_gamma():
     axLogAngle.grid(True)
     axLogAngle.xaxis.set_major_locator(MultipleLocator(graduation))
     axAngle.grid(True)
-    axAngle.set_ylim((-30, 100))
+    # axAngle.set_ylim((-30, 100))
 
     if model == "ACE":
         axLength = fig_gamma.add_subplot(grid[4:, 1:], sharex=axLogAngle)
@@ -3063,10 +3071,16 @@ def show_gamma():
 
     angles = rad2deg(angles)
 
-    # Il faut soustraire l'angle en début de tige A(s = 0)
-    angle_mean = angles.mean(axis=0)   # moyenne temporelle
-    angle_mean_s0 = ma.mean(angle_mean[:10])    # moyenne spatiale en début de tige
+    # We need to susbtract the angle at the stem base A(s = 0)
+    angle_mean = angles.mean(axis=0)   # temporal mean
+    angle_mean_s0 = ma.mean(angle_mean[:10])    # spatial mean at the base of the stem
     angle_deviations = tip_angles - angle_mean_s0   # angle deviation from base to tip
+
+    # The angle deviations depend on the global orientation of the plant.
+    # Our reference orientation is a plant oriented toward the right: A(s = 0) = -90°.
+    # If the plant is oriented toward the left, A(s = 0) = 90°, we inverse the sign
+    # of the angle deviations to come back to the reference configuration:
+    angle_deviations *= -sign(angle_mean_s0)
 
     log_A_dev = log(angle_deviations)
     axLogAngle.plot(times, log_A_dev, '+-', color=tiges_colors[cur_tige], lw=2)
