@@ -695,7 +695,7 @@ def _export_to_csv():
             hdfid = hdf_tiges_id[i]
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
                 tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i]/2.0
+            tige_R = tiges_data.diam[i] / 2
             tige_name = tiges_names[i]
 
             data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
@@ -764,7 +764,7 @@ def _export_time_series_and_skeletons_to_csv():
             hdfid = hdf_organ_ids[i]
             x, y, s, lengths, angles, tip_angles, curvatures, lines \
                     = load_postprocessed_data(hdf5file, hdfid)
-            R = tiges_data.diam[i] / 2.0
+            R = tiges_data.diam[i] / 2
             organ_name = organ_names[i]
 
             data_tmp = pd.DataFrame(
@@ -816,7 +816,7 @@ def _export_mean_to_csv():
             hdfid = hdf_tiges_id[i]
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
                     tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i]/2.0
+            tige_R = tiges_data.diam[i] / 2
             tige_name = tiges_names[i]
 
             data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
@@ -872,7 +872,7 @@ def _export_meandata_for_each_tiges():
             hdfid = hdf_tiges_id[i]
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
                     tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i]/2.0
+            tige_R = tiges_data.diam[i] / 2
             tige_name = tiges_names[i]
 
             data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
@@ -1303,7 +1303,7 @@ def export_one_tige():
         tx = tiges_data.xc[cur_tige,cur_image]
         ty = tiges_data.yc[cur_tige,cur_image]
         tsmoothx, tsmoothy, ts, tangles, tcurvatures = traite_tige2(
-                tx, ty, tiges_data.diam[cur_tige, cur_image]/2.0, detection_step,
+                tx, ty, tiges_data.diam[cur_tige, cur_image]/2, detection_step,
                 spline_smoothing=interekt.spline_smoothing.get(),
                 angle_0_360=interekt.angle_0_360.get())
         tsmoothx = tsmoothx[:-1]
@@ -3531,7 +3531,7 @@ def plot_moyenne():
             hdfid = hdf_tiges_id[i]
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, curvatures, \
                     dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i]/2.0
+            tige_R = tiges_data.diam[i] / 2
             tige_name = tiges_names[i]
 
             data_tmp[i] = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
