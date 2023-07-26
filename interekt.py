@@ -3297,7 +3297,7 @@ def show_B(tige_id=None):
 
     fit_angles(s_gz, log_angles)
 
-#     mpl.tight_layout()
+#     plt.tight_layout()
     grid.tight_layout(fig_B, rect=[0, 0.03, 1, 1])
 
     # Show the figure

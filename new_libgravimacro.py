@@ -40,7 +40,7 @@ from scipy.stats import circmean  # for correct means of angular values
 from scipy import ndimage
 from scipy import signal
 from scipy.interpolate import UnivariateSpline
-import matplotlib.pylab as mpl
+import matplotlib.pyplot as plt
 
 import glob
 import time
@@ -441,8 +441,8 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
     # Pour le plot en live
     if show_tige:
         if output_fig is None:
-            fig = mpl.figure('test')
-            axt = mpl.gca()
+            fig = plt.figure('test')
+            axt = plt.gca()
         else:
             print(output_fig)
             fig = output_fig
@@ -467,7 +467,7 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
     if xc != 30000.0 and yc != 30000.0:
         for i in range(Max_iter - 1):
             if show_tige:
-                # mpl.figure('test')
+                # plt.figure('test')
                 linedetect.set_data(xi, yi)
                 b1line.set_data([txb1[id_tige, :], tyb1[id_tige, :]])
                 b2line.set_data([txb2[id_tige, :], tyb2[id_tige, :]])
@@ -1591,7 +1591,7 @@ def plot_sequence(data, tige_color=None, show_lims=True,
 
     # Automatic color
     if tige_color is None:
-        tige_color = mpl.cm.Set1(linspace(0, 1, len(Ntige) + 1))
+        tige_color = plt.cm.Set1(linspace(0, 1, len(Ntige) + 1))
 
     for i, tige in enumerate(Ntige):
         for sec in Nsec:
@@ -1601,7 +1601,7 @@ def plot_sequence(data, tige_color=None, show_lims=True,
             # Try except because number of tige may change for each sequence
             try:
                 dataq = data.query('sequence == %i and tige == "%s"' % (sec, tige))
-                dataq.plot(x='temps', y=ydata, ax=mpl.gca(),
+                dataq.plot(x='temps', y=ydata, ax=plt.gca(),
                            color=[tc], alpha=tige_alpha, legend=False)
             except Exception as e:
                 print("Impossible de tracer la tige %s" % tige)
@@ -1609,14 +1609,14 @@ def plot_sequence(data, tige_color=None, show_lims=True,
                 traceback.print_exc()
 
     # Plot the mean over
-    ax = mpl.gca()
+    ax = plt.gca()
     for sec in Nsec:
         y_mean = data[data.sequence == sec].groupby('temps').mean()[ydata]
         ax.plot(data[data.sequence == sec].temps.unique(), y_mean, color='RoyalBlue', lw=2)
 
         if show_lims:
             # Plot sec limites
-            yminmax = mpl.ylim()
+            yminmax = plt.ylim()
             tmin = data[data.sequence == sec].temps.min()
             tmax = data[data.sequence == sec].temps.max()
 
@@ -1624,7 +1624,7 @@ def plot_sequence(data, tige_color=None, show_lims=True,
             ax.plot([tmax, tmax], yminmax, '--', color='gray')
 
     # ylabel
-    mpl.ylabel(ydata)
+    plt.ylabel(ydata)
 
 
 ###############################################################################
@@ -1664,8 +1664,8 @@ def find_pattern(img, pattern, xy_pattern_center, max_box_shift=1, debug=False):
     imgc = img[binfy:bsupy, binfx:bsupx].copy()
 
     if debug:
-        mpl.figure('cropped img')
-        mpl.imshow(imgc)
+        plt.figure('cropped img')
+        plt.imshow(imgc)
 
     # Find the pattern
     # patternc = cv2.blur(pattern, (5,5))
@@ -1706,22 +1706,22 @@ def find_pattern(img, pattern, xy_pattern_center, max_box_shift=1, debug=False):
     new_pattern = imgc[int(ystart):int(yend) + 1, int(xstart):int(xend) + 1].copy()
 
     if debug:
-        mpl.figure('pattern canny')
-        mpl.cla()
-        mpl.subplot(131)
-        mpl.imshow(patternb)
-        mpl.subplot(132)
-        mpl.imshow(imgcb)
-        mpl.plot((xstart, xend, xend, xstart, xstart), (ystart, ystart, yend, yend, ystart), 'r--')
-        mpl.plot(xnm, ynm, 'mo')
-        mpl.plot(x_raw, y_raw, 'wo')
-        mpl.subplot(133)
-        mpl.imshow(corr1)
+        plt.figure('pattern canny')
+        plt.cla()
+        plt.subplot(131)
+        plt.imshow(patternb)
+        plt.subplot(132)
+        plt.imshow(imgcb)
+        plt.plot((xstart, xend, xend, xstart, xstart), (ystart, ystart, yend, yend, ystart), 'r--')
+        plt.plot(xnm, ynm, 'mo')
+        plt.plot(x_raw, y_raw, 'wo')
+        plt.subplot(133)
+        plt.imshow(corr1)
 
-        mpl.figure('cropped img')
-        mpl.plot(xnm, ynm, 'mo')
-        mpl.figure('new_pattern')
-        mpl.imshow(new_pattern)
+        plt.figure('cropped img')
+        plt.plot(xnm, ynm, 'mo')
+        plt.figure('new_pattern')
+        plt.imshow(new_pattern)
 
     # Remet les points dans les coordonnees generale de img
     return xnm + binfx, ynm + binfy, new_pattern

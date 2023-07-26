@@ -15,7 +15,6 @@ See the SciPy cookbook on Matplotlib animations:
 """
 
 import matplotlib.pyplot as plt
-import matplotlib.pylab as mpl
 
 class DraggableLines:
     """Implements draggable line segments.
@@ -229,7 +228,7 @@ class DraggablePoints:
             if self.closed:
                 self.couples.append([self.points[-1], self.points[0]])
             for P1, P2 in self.couples:
-                line = mpl.Line2D([P1.get_data()[0], P2.get_data()[0]],
+                line = plt.Line2D([P1.get_data()[0], P2.get_data()[0]],
                                   [P1.get_data()[1], P2.get_data()[1]], color='k')
                 self.lines.append(line)
                 self.point.axes.add_line(line)
