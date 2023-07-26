@@ -24,7 +24,7 @@ try:
     import cv2
     _iscv2 = True
 except:
-    print('OpenCv is not installed, image loading will be slower')
+#    print('OpenCv is not installed, image loading will be slower')
     _iscv2 = False
 
 from math import factorial
