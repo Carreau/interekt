@@ -47,15 +47,10 @@ import io
 import os
 import sys
 import re
-import skimage.io as imageio
+import imageio
 from hdf5utils import dicttoh5, h5todict
-# print(io.find_available_plugins())
 
-COMPRESSION = "gzip"  # compression en gzip, un peu lent mais comprime
-                     # bien. En lzf beaucoup plus rapide mais comprime
-                     # moins
-
-
+COMPRESSION = "gzip"  # gzip is a bit slow, but offers good compression
 
 def image_to_hdf(hdf5file, image_name, image_liste_position,
                  max_pyramid_layers=0, save_resolutions=False,
