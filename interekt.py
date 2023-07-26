@@ -75,7 +75,7 @@ matplotlib.use('TkAgg')
 matplotlib.rcParams['keymap.back'] = 'c'
 matplotlib.rcParams['keymap.forward'] = 'v'
 
-import matplotlib.pylab as mpl
+import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 from matplotlib.ticker import MultipleLocator
 from matplotlib.colors import SymLogNorm
@@ -428,10 +428,10 @@ def set_tiges_colormap():
     else:
         s = 20
     try:
-        tiges_colors = mpl.cm.tab20(linspace(0, 1, s))
+        tiges_colors = plt.cm.tab20(linspace(0, 1, s))
     except Exception as e:
         print(e, "Update Matplotlib!")
-        tiges_colors = mpl.cm.hsv(linspace(0, 1, s))
+        tiges_colors = plt.cm.hsv(linspace(0, 1, s))
 
 def get_hdf5_tigeid(h5file, gui_tige_id):
     """Return the id under which the organ is saved in the hdf5 file."""
@@ -1466,9 +1466,9 @@ def show_time_series(tige_id=None):
 
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    fig_time = mpl.figure(' %s'%str(tige_name), figsize=(14, 7))
+    fig_time = plt.figure(' %s — '%(tige_name) + _("Tip angle and length"), figsize=(14, 7))
 
-    grid = mpl.GridSpec(4, 3)
+    grid = plt.GridSpec(4, 3)
 
     # Subplot with tige profiles
     axProfiles = fig_time.add_subplot(grid[:,0])
@@ -1540,7 +1540,7 @@ def show_time_series(tige_id=None):
             interekt.plot_image(image, keep_zoom=True)
 
     def on_close(event):
-        mpl.close(fig_time)
+        plt.close(fig_time)
 
     # Add events for the figure
     fig_time.canvas.mpl_connect('button_press_event', on_press)
@@ -1599,9 +1599,10 @@ def show_mean_radius_and_curvature():
 
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    fig_radius_curvature = mpl.figure(' %s'%str(tige_name), figsize=(14, 7))
+    fig_radius_curvature = plt.figure(
+            ' %s — '%(tige_name) + _("Mean radius and curvature"), figsize=(14, 7))
 
-    grid = mpl.GridSpec(4, 3)
+    grid = plt.GridSpec(4, 3)
 
     # Subplot with tige profiles
     axProfiles = fig_radius_curvature.add_subplot(grid[:,0])
@@ -1674,7 +1675,7 @@ def show_mean_radius_and_curvature():
             interekt.plot_image(image, keep_zoom=True)
 
     def on_close(event):
-        mpl.close(fig_radius_curvature)
+        plt.close(fig_radius_curvature)
 
     # Add events for the figure
     fig_radius_curvature.canvas.mpl_connect('button_press_event', on_press)
@@ -1739,11 +1740,11 @@ def show_heatmaps():
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
     start_title = strings["Spatiotemporal heatmaps"] + " " + strings["for organ"]
-    fig_heatmaps = mpl.figure(start_title + " %s"%(tige_name), figsize=(12, 10))
+    fig_heatmaps = plt.figure(start_title + " %s"%(tige_name), figsize=(12, 10))
 
-    grid = mpl.GridSpec(3, 1)
+    grid = plt.GridSpec(3, 1)
 
-    cmap = mpl.get_cmap('jet')
+    cmap = plt.get_cmap('jet')
 
     # Curvature heatmap
     axC = fig_heatmaps.add_subplot(grid[0,:])
@@ -1766,7 +1767,7 @@ def show_heatmaps():
     else:
         cmeshC = axC.pcolormesh(s[-1], times, C, cmap=cmap, rasterized=True)
 
-    cbarC = mpl.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
+    cbarC = plt.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
     cbarC.ax.tick_params(labelsize=8)
     cbarC.ax.get_yaxis().labelpad = 15
     cbarC.ax.set_ylabel(strings["curvature"] + " (%s)"%inv_length_unit, rotation=270)
@@ -1798,7 +1799,7 @@ def show_heatmaps():
 
     cmeshR = axR.pcolormesh(s[-1], times, R, cmap=cmap, rasterized=True)
 
-    cbarR = mpl.colorbar(cmeshR, use_gridspec=True, pad=0.01, extend='both')
+    cbarR = plt.colorbar(cmeshR, use_gridspec=True, pad=0.01, extend='both')
     cbarR.ax.tick_params(labelsize=8)
     cbarR.ax.get_yaxis().labelpad = 15
     cbarR.ax.set_ylabel(strings["radius"] + " (%s)"%length_unit, rotation=270)
@@ -1819,7 +1820,7 @@ def show_heatmaps():
     else:
         cmeshCR = axCR.pcolormesh(s[-1], times, CR, cmap=cmap, rasterized=True)
 
-    cbarCR = mpl.colorbar(cmeshCR, use_gridspec=True, pad=0.01, extend='both')
+    cbarCR = plt.colorbar(cmeshCR, use_gridspec=True, pad=0.01, extend='both')
     cbarCR.ax.tick_params(labelsize=8)
     cbarCR.ax.get_yaxis().labelpad = 15
     cbarCR.ax.set_ylabel(strings["curvature"] + " × " + strings["radius"], rotation=270)
@@ -1864,9 +1865,9 @@ def show_angle_and_curvature():
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
     start_title = _("Angles and curvatures") + " " + strings["for organ"]
-    fig_curvature = mpl.figure(start_title + " %s"%(tige_name), figsize=(12, 10))
+    fig_curvature = plt.figure(start_title + " %s"%(tige_name), figsize=(12, 10))
 
-    grid = mpl.GridSpec(3, 2)
+    grid = plt.GridSpec(3, 2)
 
     axProfiles = fig_curvature.add_subplot(grid[0,:])
     axAngle = fig_curvature.add_subplot(grid[1,:])
@@ -1919,7 +1920,7 @@ def show_angle_and_curvature():
         axCurvature.plot(s_i[averaging_zone], curvatures_i[averaging_zone], '-',
                          color=color)
 
-        profile = mpl.Line2D(x, y)
+        profile = plt.Line2D(x, y)
         profile.set_linestyle("-")
         profile.set_linewidth(1)
         profile.set_color(color)
@@ -1929,7 +1930,7 @@ def show_angle_and_curvature():
         axProfiles.plot(xy_mark[0], xy_mark[1], 'o', color=color, ms=4)
 
         # The averaging zone (used for computing mean curvature) as a thicker line
-        averaging_line = mpl.Line2D(x[averaging_zone], y[averaging_zone])
+        averaging_line = plt.Line2D(x[averaging_zone], y[averaging_zone])
         averaging_line.set_linestyle("-")
         averaging_line.set_linewidth(2)
         averaging_line.set_color(color)
@@ -1955,7 +1956,7 @@ def show_angle_and_curvature():
         l, = axAngle.plot(s_i, angles_i, '-', lw=1, label=name)
         color = l.get_color()
         axCurvature.plot(s_i, curvatures_i, '-', color=color, lw=1, label=name)
-        profile = mpl.Line2D(x, y)
+        profile = plt.Line2D(x, y)
         profile.set_linestyle("-")
         profile.set_linewidth(1)
         profile.set_color(color)
@@ -1966,7 +1967,7 @@ def show_angle_and_curvature():
     axCurvature.legend()
 
     def on_close(event):
-        mpl.close(fig_curvature)
+        plt.close(fig_curvature)
 
     # Add events for the figure
     fig_curvature.canvas.mpl_connect('close_event', on_close)
@@ -2015,9 +2016,9 @@ def show_growth_rate():
 
     # Creating the figure
     start_title = _("Estimation of the growth rate for organ")
-    fig_growth_rate = mpl.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
+    fig_growth_rate = plt.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
 
-    grid = mpl.GridSpec(3, 3)
+    grid = plt.GridSpec(3, 3)
 
     # Subplot with tige profiles
     axProfiles = fig_growth_rate.add_subplot(grid[:, 0])
@@ -2163,7 +2164,7 @@ def show_growth_rate():
             zone_selector.update()
 
     def on_close(evt):
-        mpl.close(fig_growth_rate)
+        plt.close(fig_growth_rate)
 
     fig_growth_rate.canvas.mpl_connect('pick_event', on_pick)
     fig_growth_rate.canvas.mpl_connect('button_release_event', on_release)
@@ -2286,9 +2287,9 @@ def show_growth_length():
 
     # Creating the figure
     start_title = _("Estimation of the growth length for organ")
-    fig_growth_length = mpl.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
+    fig_growth_length = plt.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
 
-    grid = mpl.GridSpec(2, 2)
+    grid = plt.GridSpec(2, 2)
 
     axProfiles = fig_growth_length.add_subplot(grid[0, 1])
 
@@ -2333,7 +2334,7 @@ def show_growth_length():
     axCurvatureMap.set_xlabel(strings["s"] + ' (%s)'%length_unit)
     axCurvatureMap.set_ylabel(time_label)
 
-    cmap = mpl.get_cmap('jet')
+    cmap = plt.get_cmap('jet')
     if not interekt.spline_smoothing.get():
         # The scale of the curvature heatmap is linear around 0, and logarithmic above a
         # threshold value, 'linear_max'. This way, rare extreme values fall in the
@@ -2349,7 +2350,7 @@ def show_growth_length():
         cmesh = axCurvatureMap.pcolormesh(
                 s[-1], times, curvatures, cmap=cmap, rasterized=True)
 
-    cbar = mpl.colorbar(cmesh, use_gridspec=True, pad=0.01, extend='both')
+    cbar = plt.colorbar(cmesh, use_gridspec=True, pad=0.01, extend='both')
     cbar.ax.tick_params(labelsize=8)
 
     # The growth length will be stored in growth_data.
@@ -2390,7 +2391,7 @@ def show_growth_length():
         except:
             msg = _("The growth rate has to be estimated before the growth length.")
             messagebox.showerror(strings["Missing data"], msg)
-            mpl.close(fig_growth_length)
+            plt.close(fig_growth_length)
             return
 
         t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
@@ -2466,7 +2467,7 @@ def show_growth_length():
     h5store.save_tige_dict_to_hdf(
             hdf5file, hdf_tige_id, {'growth_data': growth_data})
 
-    text_infos = mpl.figtext(
+    text_infos = plt.figtext(
             .5, 0.01,
             strings["growth length"] + " (Lgz): %0.2f%s"%(Lgz, length_unit),
             fontsize=11, ha='center', color='Red')
@@ -2554,7 +2555,7 @@ def show_growth_length():
             fig_growth_length.canvas.draw()
 
     def on_close(evt):
-        mpl.close(fig_growth_length)
+        plt.close(fig_growth_length)
 
     fig_growth_length.canvas.mpl_connect('pick_event', on_pick)
     fig_growth_length.canvas.mpl_connect('button_release_event', on_release)
@@ -2636,13 +2637,13 @@ def show_beta():
     if model == "AC":
         start_title = _("Estimation of beta for organ")
         figsize = (10, 6)
-        grid = mpl.GridSpec(1, 3)
+        grid = plt.GridSpec(1, 3)
     elif model == "ACE":
         start_title = _("Estimation of beta tilde for organ")
         figsize = (10, 8)
-        grid = mpl.GridSpec(2, 3)
+        grid = plt.GridSpec(2, 3)
 
-    fig_beta = mpl.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
+    fig_beta = plt.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
 
     # Displaying tige profiles
     axProfiles = fig_beta.add_subplot(grid[:,0])
@@ -2693,7 +2694,7 @@ def show_beta():
         except:
             msg = _("The growth length has to be estimated before beta.")
             messagebox.showerror(strings["Missing data"], msg)
-            mpl.close(fig_beta)
+            plt.close(fig_beta)
             return
     elif model == "ACE":
         axLength = fig_beta.add_subplot(grid[1, 1:], sharex=axAngle)
@@ -2721,7 +2722,7 @@ def show_beta():
         except:
             msg = _("The growth rate has to be estimated before beta.")
             messagebox.showerror(strings["Missing data"], msg)
-            mpl.close(fig_beta)
+            plt.close(fig_beta)
             return
 
         t1, t2, L1 = growth_data["t1"], growth_data["t2"], growth_data["L1"]
@@ -2860,7 +2861,7 @@ def show_beta():
             fit_beta()
 
     def on_close(event):
-        mpl.close(fig_beta)   # faut-il changer ça ?
+        plt.close(fig_beta)   # faut-il changer ça ?
 
     # Add click event for the figure
     fig_beta.canvas.mpl_connect('close_event', on_close)
@@ -2958,13 +2959,13 @@ def show_gamma():
     if model == "AC":
         start_title = _("Estimation of gamma for organ")
         figsize = (10, 6)
-        grid = mpl.GridSpec(4, 3)
+        grid = plt.GridSpec(4, 3)
     elif model == "ACE":
         start_title = _("Estimation of gamma tilde for organ")
         figsize = (10, 8)
-        grid = mpl.GridSpec(6, 3)
+        grid = plt.GridSpec(6, 3)
 
-    fig_gamma = mpl.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
+    fig_gamma = plt.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
 
     # Displaying tige profiles
     axProfiles = fig_gamma.add_subplot(grid[:,0])
@@ -3026,7 +3027,7 @@ def show_gamma():
         except:
             msg = _("The growth length has to be estimated before gamma.")
             messagebox.showerror(strings["Missing data"], msg)
-            mpl.close(fig_gamma)
+            plt.close(fig_gamma)
             return
 
         # Check whether time units are consistent
@@ -3245,7 +3246,7 @@ def show_gamma():
             fit_gamma()
 
     def on_close(event):
-        mpl.close(fig_gamma)   # faut-il changer ça ?
+        plt.close(fig_gamma)   # faut-il changer ça ?
 
     #Add click event for the figure
     fig_gamma.canvas.mpl_connect('close_event', on_close)
@@ -3337,9 +3338,9 @@ def show_B(tige_id=None):
     smooth_angles_deg_gz = smooth_angles_deg[i_gz:]
 
     start_title = _("B for organ")
-    fig_B = mpl.figure(start_title + ' %i'%(cur_tige), figsize=(12,10))
+    fig_B = plt.figure(start_title + ' %i'%(cur_tige), figsize=(12,10))
 
-    grid = mpl.GridSpec(2,2)
+    grid = plt.GridSpec(2,2)
 
     axProfiles = fig_B.add_subplot(grid[0,1])
 
@@ -3402,7 +3403,7 @@ def show_B(tige_id=None):
 #    pl_logA, = ax_logAfit.plot(s_gz, log_angles, 'o')
 #    pl_logAfit, = ax_logAfit.plot([], [], 'g', lw=2, label='R')
 
-    text_infos = mpl.figtext(.5, 0.01,'', fontsize=11, ha='center', color='Red')
+    text_infos = plt.figtext(.5, 0.01,'', fontsize=11, ha='center', color='Red')
 
     def compute_R(model, data):
         sstot = ma.sum( (data - data.mean())**2 )
@@ -3467,7 +3468,7 @@ def show_B(tige_id=None):
                 strings["image"] + " %i, Lgz = %0.2f%s, "%(ss_image+1, Lgz, length_unit)
                 + "Lc = %0.2f%s, B=%0.2f"%(Lc_exp, length_unit, Bexp))
 
-        xtmp = linspace(0, max(mpl.gca(). get_xlim()))
+        xtmp = linspace(0, max(plt.gca(). get_xlim()))
         #pl_Afit.set_data(xtmp, exp(-xtmp/Lc))
         pl_logAfit_exp.set_data(xtmp, exp(-xtmp/Lc_exp))
 
@@ -3479,7 +3480,7 @@ def show_B(tige_id=None):
         pl_logAfit_exp.set_label(r'$R^2 = %0.3f$'%Rexp)
         ax_Afit.legend(loc=0,prop={'size':10})
 
-        #xtmp = linspace(0, max(mpl.gca().get_xlim()))
+        #xtmp = linspace(0, max(plt.gca().get_xlim()))
         #pl_logAfit.set_data(xtmp, -xtmp/Lc)
 
         #Rlog = compute_R(-s_gz[~log_angles.mask]/Lc, log_angles[~log_angles.mask])
@@ -3544,16 +3545,16 @@ def plot_moyenne():
 
         # La figure
         legendtige=["tige %s"%str(i) for i in tiges_names]
-        fig = mpl.figure(u'Série temporelles avec moyenne',figsize=(10,5))
-        grid = mpl.GridSpec(2,4)
-        ax1 = mpl.subplot(grid[0,:3])
+        fig = plt.figure(u'Série temporelles avec moyenne',figsize=(10,5))
+        grid = plt.GridSpec(2,4)
+        ax1 = plt.subplot(grid[0,:3])
         plot_sequence(data_out, tige_color=tiges_colors, show_lims=False,
                       ydata="angle", tige_alpha=1.0)
         if not interekt.get_photo_datetime.get():
-            mpl.xlabel("Number of images")
-        mpl.grid()
+            plt.xlabel("Number of images")
+        plt.grid()
 
-        mpl.subplot(grid[1,:3], sharex=ax1)
+        plt.subplot(grid[1,:3], sharex=ax1)
         yplot = 'taille'
         if scale_cmpix is not None:
             data_out['taille(cm)'] = data_out['taille'] * scale_cmpix
@@ -3561,11 +3562,11 @@ def plot_moyenne():
 
         plot_sequence(data_out, tige_color=tiges_colors, show_lims=False,
                       ydata=yplot, tige_alpha=1)
-        ylims = mpl.ylim()
-        mpl.ylim(ylims[0]-20, ylims[1]+20)
+        ylims = plt.ylim()
+        plt.ylim(ylims[0]-20, ylims[1]+20)
         if not interekt.get_photo_datetime.get():
-            mpl.xlabel("Number of images")
-        mpl.grid()
+            plt.xlabel("Number of images")
+        plt.grid()
 
         ax1.legend(legendtige+["Moyenne"], bbox_to_anchor=(1.02, 1), loc=2)
 
@@ -3906,7 +3907,7 @@ def choose_number_of_knots_for_time_splines():
     top_knots.title(start_title + " %s"%(organ_name))
 
     # Create the figure
-    fig_knots = mpl.figure(figsize=(8, 7))
+    fig_knots = plt.figure(figsize=(8, 7))
 
     # a tk.DrawingArea
     canvas = FigureCanvasTkAgg(fig_knots, master=top_knots)
@@ -3923,7 +3924,7 @@ def choose_number_of_knots_for_time_splines():
     toolbar = NavigationToolbar2Tk(canvas, toolbar_frame)
     toolbar.update()
 
-    grid = mpl.GridSpec(4, 1)
+    grid = plt.GridSpec(4, 1)
 
     axR = fig_knots.add_subplot(grid[0, 0])
     axR.plot(times, R_mean, 'b+', lw=2, label="raw data")
@@ -3989,7 +3990,7 @@ def choose_number_of_knots_for_time_splines():
                 hdf5file, tige_hdf_id, tk_nb_knots.get())
         top_knots.destroy()
         top_knots.update()
-        mpl.close(fig_knots)
+        plt.close(fig_knots)
 
     button_frame = Tk.Frame(top_knots)
     button_frame.grid(row=2, column=0, sticky=Tk.W+Tk.E)
@@ -4433,7 +4434,7 @@ class Interekt:
 
         #button_export.pack(side=Tk.LEFT)
         #figsize=(10,8)
-        self.fig = mpl.figure()
+        self.fig = plt.figure()
         self.ax = self.fig.add_subplot(111)
 
         # a tk.DrawingArea
@@ -4736,7 +4737,7 @@ class Interekt:
 
     def onPick(self, event):
 
-        if isinstance(event.artist, mpl.Line2D):
+        if isinstance(event.artist, plt.Line2D):
             thisline = event.artist
             label = thisline.get_label()
 
@@ -4930,7 +4931,7 @@ class Interekt:
             if img_object is None:
                 if len(imtmp.shape) < 3 or imtmp.shape[2] < 3:
                     # no color
-                    img_object = self.ax.imshow(imtmp, cmap=mpl.cm.gray)
+                    img_object = self.ax.imshow(imtmp, cmap=plt.cm.gray)
                 else:
                     img_object = self.ax.imshow(imtmp)
             else:
@@ -5685,7 +5686,7 @@ if __name__ == '__main__':
 
     def onclose():
         root.destroy()
-        mpl.close('all')
+        plt.close('all')
         #sys.exit(0)
 
     root.protocol('WM_DELETE_WINDOW', onclose)
