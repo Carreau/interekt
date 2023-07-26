@@ -44,29 +44,13 @@ Changes:
 20/05/2015: [Hugo] Première version
 """
 
-from __future__ import (unicode_literals, absolute_import, division, print_function)
-
 import sys, os
-if sys.version_info[0] < 3:
-    python2 = True
-else:
-    python2 = False
+import queue
 
-if python2:
-    import Tkinter as Tk, tkFileDialog as filedialog, tkMessageBox as messagebox
-    from ttk import Style, Button, Frame, Progressbar, Label, Entry, Scale, Checkbutton
-    import Queue as queue
-else:
-    import tkinter as Tk
-    from tkinter import filedialog, messagebox
-    from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, Entry, Scale,
-                             Checkbutton)
-    import queue
-
-if python2:
-    import cPickle as pkl
-else:
-    import pickle as pkl
+import tkinter as Tk
+from tkinter import filedialog, messagebox
+from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, Entry, Scale,
+                         Checkbutton)
 
 import matplotlib
 matplotlib.use('TkAgg')
@@ -81,11 +65,7 @@ from matplotlib.ticker import MultipleLocator
 from matplotlib.colors import SymLogNorm
 from matplotlib.widgets import RectangleSelector
 from matplotlib.backend_bases import key_press_handler
-if python2:
-    from matplotlib.backends.backend_tkagg import (
-        FigureCanvasTkAgg, NavigationToolbar2TkAgg as NavigationToolbar2Tk)
-else:
-    from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 
 from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, NaN, isnan,
                    hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
@@ -109,15 +89,13 @@ from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
                                moving_average, compute_moving_window_size,
                                integrate_diff_arc_length,
                                get_tige_curvatures, get_tige_curvatures_for_one_image,
-                               plot_sequence,
-                               do_intersect,
-                               load_results) # 'load_results' is old method for pkl files
+                               plot_sequence, do_intersect)
 
 import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2023-03-27'
+__version__ = '2023-07-26'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -244,176 +222,6 @@ def reset_globals_data():
         tk_toplevel_listimages = None
 
 ###############################################################################
-
-########################## CONVERT OLD PKL TO HDF5 ############################
-
-def convert_pkl_to_hdf(pklfile, hdf5file, display_message=False, display_progress=False):
-    """Converts the olf format .pkl into hdf5."""
-    #TODO localize strings
-    global tiges_data
-
-    base_dir_path = os.path.dirname(pklfile) + '/'
-
-    # On charge le fichier pkl
-    data_out = load_results(pklfile)
-
-    # On convertit les images (avec deux images réduites)
-
-    if display_message:
-        interekt.display_message(
-                """Ancien format de données: CONVERSION (rootstem_data.pkl -> """
-                """interekt_data.h5)\nConversion des images...""")
-
-    Nimgs = len(data_out['tiges_info'])
-    for tps_step in data_out['tiges_info']:
-        # Test si les images sont disponibles à partir du chemin
-        # d'origine ou dans le même dossier que le fichier
-        # RootStemData.pkl
-        if os.path.exists(tps_step['imgname']):
-            img_path = tps_step['imgname']
-        else:
-            img_path = base_dir_path + os.path.basename(tps_step['imgname'])
-
-        # On affiche l'état d'avancement
-        if display_message:
-            interekt.display_message(
-                    """Ancien format de données: CONVERSION (rootstem_data.pkl -> """
-                    """interekt_data.h5)\nConversion des images..."""
-                    """(%i/%i)"""%(tps_step['iimg'], Nimgs))
-
-        if display_progress:
-            # On augmente la barre de progression du GUI
-            dstep = 1/float(Nimgs) * 100.
-            interekt.prog_bar.step(dstep)
-            interekt.prog_bar.update_idletasks()
-            interekt.master.update()
-
-        # On sauvagarde la photo dans le fichier hdf5, on fait garde
-        # que le niveau 0 et 2
-
-        # On sauvegarde les valeurs des résolutions de la pyramide
-        # juste pour le dernier pas de temps
-        store_resolutions = False
-        if tps_step['iimg'] == Nimgs-1:
-            store_resolutions = True
-
-        h5store.image_to_hdf(hdf5file, img_path,
-                             tps_step['iimg'],
-                             max_pyramid_layers=2,
-                             save_resolutions=store_resolutions,
-                             selected_resolutions=[0,2])
-
-    if display_progress:
-        # Remise a zero de la progress bar
-        interekt.prog_bar.step(0.0)
-        interekt.prog_bar.update_idletasks()
-        interekt.master.update()
-
-    # Chargement des points de base
-    tiges_data = data_out['tiges_data']
-    if 'pts_base' in data_out:
-        base_tiges = data_out['pts_base']
-    else:
-        base_tiges = [[(tiges_data.xc[ti,0,0], tiges_data.yc[ti,0,0])]*2 for ti in range(len(tiges_data.yc[:,0,0]))]
-
-    #chargement des numeros des tiges
-    if os.path.isfile(base_dir_path+'tige_id_map.pkl'):
-        with open(base_dir_path+'tige_id_map.pkl', 'rb') as f:
-            datapkl = pkl.load(f)
-            tige_id_mapper = datapkl['tige_id_mapper']
-
-            # Cherche si il y a d'autre données du post-processing a
-            # charger Leur nom de variable est le même que la clef du
-            # dico, on utilise la fonction eval pour créer la variable
-            # Expl: scale_cmpix = datapkl['scale_cmpix']
-            for dname in ('scale_cmpix', 'growth_data', 'B_data', 'beta_data',
-                          'gamma_data', 'End_point_data', 'Tiges_seuil_offset'):
-
-                if dname in datapkl:
-                    exec("%s = datapkl['%s']" % (dname, dname))
-                else:
-                    #Creation d'un dico vide
-                    exec("%s = {}" % (dname))
-    else:
-        tige_id_mapper = {}
-
-    # Création des dossiers des tiges et du tige_id_mapper si il n'a
-    # pas été defini dans le fichier tige_id_map.pkl
-    for it in range(len(base_tiges)):
-        h5store.create_tige_in_hdf(hdf5file, it)
-        if it not in tige_id_mapper:
-            tige_id_mapper[it] = it + 1
-
-    # On lance le postrocessing des données des squelette des tiges
-    # pour les enregistrer ensuite dans le fichier hdf5
-    Traite_data(save_to_hdf5=True)
-
-    # Pour l'échelle de l'image
-    scale_cmpix = None
-
-    # Chargement des données du traitement dans le fichier hdf5
-    for id_tige in range(len(base_tiges)):
-        # Est ce qu'il y a un nom pour cette tige
-        if id_tige in tige_id_mapper:
-            tige_nom = tige_id_mapper[id_tige]
-        else:
-            tige_nom = ""
-
-        if display_message:
-            interekt.display_message(
-                    """Ancien format de données: CONVERSION (rootstem_data.pkl -> """
-                    """interekt_data.h5)\nConversion des squelettes..."""
-                    """(tige %i/%i)"""%(id_tige+1, len(base_tiges)))
-
-        h5store.tige_to_hdf5(hdf5file, id_tige, tige_nom, base_tiges[id_tige],
-                             tiges_data.xc[id_tige], tiges_data.yc[id_tige],
-                             tiges_data.theta[id_tige], tiges_data.diam[id_tige],
-                             tiges_data.xb1[id_tige], tiges_data.yb1[id_tige],
-                             tiges_data.xb2[id_tige], tiges_data.yb2[id_tige])
-
-        # Enregistrement des données comme dans fonction l'ancienne
-        # fonction save_tige_idmapper() On sauve aussi cet ancien
-        # tige_id_mapper dans le champ 'name' de la tige qui est plus
-        # logique et qui serra dorénavant utilisé
-        postprocess_data = {'OLD_tige_id_mapper': tige_id_mapper[id_tige]}
-
-        h5store.save_tige_name(hdf5file, id_tige, str(tige_id_mapper[id_tige]))
-
-        # On boucle sur les autres données du post-processing leur nom
-        # est le même que le nom de la variable
-        for dname in ('growth_data', 'B_data', 'beta_data', 'gamma_data',
-                      'End_point_data', 'Tiges_seuil_offset'):
-            try:
-                postprocess_data[dname] = eval('%s[%i]' % (dname, id_tige))
-            except Exception as e:
-                print('No postprocessing data %s for tige %i' % (dname, id_tige))
-                print(e)
-
-            # On enregistre la valeur de l'échelle pour la sauvegarder
-            # dans la H5 une seule fois à la fin
-            if 'scale_cmpix' in postprocess_data:
-                scale_cmpix = postprocess_data['scale_cmpix']
-
-        # Cas un peu particulier de B_data qui contient des clefs
-        # avec des '/' ce qui fait des sous-dossiers dans le
-        # fichier h5, il faut donc les changer
-        if 'B_data' in postprocess_data:
-            if 'Lc (fit Log(A/A0))' in postprocess_data['B_data']:
-                try:
-                    postprocess_data['B_data']['Lc (fit Log(A over A0))'] = postprocess_data['B_data'].pop('Lc (fit Log(A/A0))')
-                except:
-                    print('Pas capable de convertir la clef "Lc (fit Log(A/A0))"')
-
-            if 'Lc (fit exp(A/A0))' in postprocess_data['B_data']:
-                try:
-                    postprocess_data['B_data']['Lc (fit exp(A over A0))'] = postprocess_data['B_data'].pop('Lc (fit exp(A/A0))')
-                except:
-                    print('Pas capable de convertir la clef "Lc (fit exp(A/A0))"')
-
-        h5store.save_tige_dict_to_hdf(hdf5file, id_tige, postprocess_data)
-
-    # Sauvegarde de l'échelle
-    h5store.save_pixelscale(hdf5file, scale_cmpix)
 
 ###############################################################################
 
@@ -1366,10 +1174,7 @@ def show_tige_options():
     # Ajout d'une boite tk pour l'export
     toptige = Tk.Toplevel(master=root)
     start_title = _("Settings for organ")
-    if python2:
-        toptige.title(start_title.decode("utf8") + " %i"%hdf5_tigeid)
-    else:
-        toptige.title(start_title + " %i"%hdf5_tigeid)
+    toptige.title(start_title + " %i"%hdf5_tigeid)
 
     #Case pour changer nom de la tige
     idframe = Tk.Frame(toptige)
@@ -1407,9 +1212,6 @@ def show_tige_options():
 
     start_text = _("Export organ at")
     end_text = _("to csv.")
-    if python2:
-        start_text = start_text.decode('utf8')
-        end_text = end_text.decode('utf8')
     tigebutton_export = Tk.Button(master=toptige,
                                   text=start_text+" t=%i "%(cur_image+1)+end_text,
                                   command=export_one_tige)
@@ -3577,30 +3379,6 @@ def plot_moyenne():
         print("Pas de serie temporelle, une seule photo traitée")
 
 
-def save_tige_idmapper():
-    """
-    Fonction pour sauvegarder les données de post-processing sur les
-    estimation des perceptions et autres
-
-    Cette fonction n'est plus appelée. Elle est laissée ici pour documenter
-    l'utilisation des anciens fichiers pkl.
-
-    TODO: A supprimer quand le passage a hdf5 est fini
-    """
-    print('Save data...')
-
-    #Save the tige_id_mapper
-    with open(base_dir_path+'tige_id_map.pkl','wb') as f:
-        pkl.dump({'tige_id_mapper':tige_id_mapper,
-                  'scale_cmpix':scale_cmpix,
-                  'growth_data': growth_data,
-                  'B_data': B_data,
-                  'beta_data': beta_data,
-                  'gamma_data': gamma_data,
-                  'Tiges_seuil_offset': Tiges_seuil_offset,
-                  'Tiges_percent_diam': Tiges_percent_diam}, f)
-
-
 def measure_pixels():
     global add_dist_draw, dist_measure_pts, plt_measure
     #Function to measure the pixel by drawing two points
@@ -4108,10 +3886,7 @@ def _export_tige_id_mapper_to_csv(summary=True):
                         output_i["beta_fit_R2"] = beta_dict["R2"]
 
                     if gamma_dict is not None and "gamma" in gamma_dict:
-                        if python2:
-                            gamma_unit = str(gamma_dict["gamma_unit"])
-                        else:
-                            gamma_unit = str(gamma_dict["gamma_unit"], "utf8")
+                        gamma_unit = str(gamma_dict["gamma_unit"], "utf8")
                         output_i["gamma_(%s)"%gamma_unit] = gamma_dict["gamma"]
                         output_i["gamma_fit_R2"] = gamma_dict["R2"]
                         gamma_tilde = gamma_dict.get("gamma_tilde")
@@ -4131,28 +3906,18 @@ def _export_tige_id_mapper_to_csv(summary=True):
                         output_i["Lc"] = B_dict["Lc"]
 
                     if growth_dict is not None and "dLdt" in growth_dict:
-                        if python2:
-                            dLdt_unit = str(growth_dict["dLdt_unit"])
-                        else:
-                            dLdt_unit = str(growth_dict["dLdt_unit"], "utf8")
+                        dLdt_unit = str(growth_dict["dLdt_unit"], "utf8")
                         output_i["dLdt_(%s)"%dLdt_unit] = growth_dict["dLdt"]
                         if "Lgz" in growth_dict:
-                            if python2:
-                                length_unit = str(growth_dict["length_unit"])
-                                RER_unit = str(growth_dict["RER_unit"])
-                            else:
-                                length_unit = str(growth_dict["length_unit"], "utf8")
-                                RER_unit = str(growth_dict["RER_unit"], "utf8")
+                            length_unit = str(growth_dict["length_unit"], "utf8")
+                            RER_unit = str(growth_dict["RER_unit"], "utf8")
                             output_i["Lgz_(%s)"%length_unit] = growth_dict["Lgz"]
                             output_i["RER_(%s)"%RER_unit] = growth_dict["RER"]
 
                     if beta_dict is not None and "beta_tilde" in beta_dict:
                         output_i["radius_(%s)"%length_unit] = beta_dict["radius"]
                         output_i["Ainit_(rad)"] = beta_dict["Ainit"]
-                        if python2:
-                            dAdt_unit = str(beta_dict["dAdt_unit"])
-                        else:
-                            dAdt_unit = str(beta_dict["dAdt_unit"], "utf8")
+                        dAdt_unit = str(beta_dict["dAdt_unit"], "utf8")
                         output_i["dAdt_(%s)"%dAdt_unit] = beta_dict["dAdt"]
 
                 output_i['scale (cm/pix)'] = scale_cmpix
@@ -4834,11 +4599,6 @@ class Interekt:
         msg_color, string optional:
             Permet de définir la couleur du message affiché
         """
-        if python2:
-            try:
-                message = unicode(message, "utf-8")
-            except:
-                pass
         self.ax.clear()
         self.ax.text(0.5, 0.5, message,
                     ha='center', va='center', color=msg_color,
@@ -5381,18 +5141,12 @@ class Interekt:
         """Load a file into the GUI.
 
         This file can be hdf5, or a list of images for a new processing.
-
-        With Python2, the old .pkl format is also accepted.
         """
         global base_dir_path, data_out, imgs_out, base_tiges
         global base_tiges, btige_plt, btige_text, dtphoto, cidkey
         global hdf5file, tiges_data
 
-        #TODO: Bug mac version TK and wild-cards
-        #OLD, ('Images', '*.jpg,*.JPG'), ('Projet', '*.pkl')
-        #ftypes = [('all files', '.*'), ('Images', '*.jpg,*.JPG'), ('Projet', '*.pkl')]
-
-        #todo  filetypes=ftypes
+        #TODO  filetypes=ftypes
         files = filedialog.askopenfilenames(parent=root,
                                             title=_("Choose images to process"))
 
@@ -5421,9 +5175,6 @@ class Interekt:
 
             elif '.pkl' in files[0]:  # outdated cPickle data file
 
-                # When run with Python 3, Interekt can not open these files.
-                if not python2:
-
                     messagebox.showerror(_("""The file can not be open"""),
                                          _("""In Python 3, Interekt does not read pkl """
                                            """files. If no corresponding h5 file exists, """
@@ -5434,34 +5185,6 @@ class Interekt:
                     self.canvas.get_tk_widget().focus_force()
 
                     return
-
-                else:  # If Python 2 is used, the pkl file is converted into hdf5.
-                    output_hdf5_file = base_dir_path + 'interekt_data.h5'
-                    hdf5file = output_hdf5_file
-
-                    # Does the h5 file already exist?
-                    if os.path.exists(hdf5file):
-                        # Does the user want remove the file and go on?
-                        resp = messagebox.askokcancel(
-                            _("""A file 'interekt_data.h5' already exists"""),
-                            _("""The file 'interekt_data.h5' already exists. Do you """
-                              """want to replace it?"""))
-                        if resp:
-                            # if the 'Ok' button has been clicked, remove the existing
-                            # file and go on
-                            os.unlink(hdf5file)
-                        else:
-                            # if the 'Cancel' button has been clicked, abort opening and
-                            # restore focus on the current canvas
-                            self.canvas.get_tk_widget().focus_force()
-                            return
-
-                    # Start the opening process by resetting graph data
-                    reset_graph_data()
-                    # Launching conversion
-                    convert_pkl_to_hdf(files[0], output_hdf5_file, display_message=True)
-                    # Loading the newly created file
-                    load_hdf5_file(hdf5file)
 
             else:  # hopefuly, a list of images
 
@@ -5504,16 +5227,10 @@ class Interekt:
                 # Otherwise try to sort the photos according to the number in their name
                 if not self.get_photo_datetime.get() or not time_sorted:
                     try:
-                        if python2:
-                            files_to_process = sorted(
-                                files_to_process,
-                                key=lambda x: int(
-                                    ''.join(finddigits.findall(x.split('/')[-1]))))
-                        else:
-                            files_to_process = sorted(
-                                files_to_process,
-                                key=lambda x: int(
-                                ''.join(finddigits.findall(x.decode().split('/')[-1]))))
+                        files_to_process = sorted(
+                            files_to_process,
+                            key=lambda x: int(
+                            ''.join(finddigits.findall(x.decode().split('/')[-1]))))
                     except:
                         print("""The images have not been sorted, because no """
                               """number was found in their names.""")
@@ -5524,13 +5241,8 @@ class Interekt:
                     # On affiche l'état d'avancement
                     msg1 = _("""Creating the file interekt_data.h5\nin the folder""")
                     msg2 = _("""\nConverting images...""")
-                    if python2:
-                        self.display_message(
-                                msg1.decode('utf8') + " %s"%base_dir_path
-                                + msg2.decode('utf8') + " (%i/%i)"%(i, Nimgs))
-                    else:
-                        self.display_message(msg1 + " %s"%base_dir_path + msg2
-                                             + " (%i/%i)"%(i, Nimgs))
+                    self.display_message(msg1 + " %s"%base_dir_path + msg2
+                                              + " (%i/%i)"%(i, Nimgs))
 
                     # Let's increase the progress bar of the GUI
                     dstep = 1/float(Nimgs) * 100.
@@ -5603,10 +5315,6 @@ def set_string_variables():
     strings["initial"] = _("initial")
     strings["Missing data"] = _("Missing data")
     strings["Unit mismatch"] = _("Unit mismatch")
-
-    if python2:
-        for key, value in strings.items():
-            strings[key] = value.decode('utf8')
 
 # Set the local directory
 localedir = 'locales'

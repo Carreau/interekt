@@ -13,18 +13,13 @@ Modif
 13/10/2016 Hugo: Clean the file libgravimacro to only keep one method and usefull functions
 
 """
-import sys, os
-if sys.version_info[0] < 3:
-    python2 = True
-else:
-    python2 = False
 
 try:
-    # Pour charger les image rapidement
+    # for speeding up image loading
     import cv2
     _iscv2 = True
 except:
-#    print('OpenCv is not installed, image loading will be slower')
+    # print('OpenCv is not installed, image loading will be slower')
     _iscv2 = False
 
 from math import factorial
@@ -50,9 +45,6 @@ import matplotlib.pylab as mpl
 import glob
 import time
 import os
-
-if python2:
-    import cPickle as pickle  # only used with Python 2
 
 try:
     from IPython.display import HTML, Javascript, display, clear_output
@@ -235,10 +227,6 @@ class Image():
 
 
 class Tiges():
-    def __init__(self):
-        print('Pour compatibilité avec le fichier root_stemdata.pkl des anciennes versions < 2017')
-
-class TigesNew():
 
     def __init__(self, nbtige, size=2000):
         """
@@ -419,7 +407,6 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
     basexi = arange(100, dtype='float32')
     # Variables
     Max_iter = tige_table.size
-    # tige = Tige( id_tige, pas, size=Max_iter ) #Pour enregistrer les infos d'une tige
     cpt = 0
     bufferangle = int(3 / step)
     passflag = True
@@ -670,9 +657,6 @@ class Queue(multiprocessing.queues.Queue):
     are not defined, MyQueue cannot be serialized, which will lead to the error
     of "AttributeError: 'MyQueue' object has no attribute 'size'".
     See the answer provided here: https://stackoverflow.com/a/65513291/9723036
-
-    For documentation of using __getstate__ and __setstate__ to serialize objects,
-    refer to here: https://docs.python.org/3/library/pickle.html#pickling-class-instances
     """
 
     def __init__(self):
@@ -736,7 +720,7 @@ class TraiteImageThread:
 
         # Create memory space and special variables
         self.Ntige = len(self.xypoints)
-        self.tige_data = TigesNew( self.Ntige, self.max_iter )
+        self.tige_data = Tiges( self.Ntige, self.max_iter )
 
     def __call__(self, imageprocessor):
 
@@ -832,6 +816,8 @@ def adjust_image(image, rois, gains, cut_off, disk_size):
         Fonction pour aplliquer une correction de courbe (courbe sigmoid de skimage) sur certaines zones de l'image
         définies par les Region Of Interes (rois).
         Un filtre morph_open permet de diminuer les poussieres sur l'image
+
+        THIS FUNCTION IS NOT USED. SHOULD WE KEEP IT?
     """
     imgF = image
 
@@ -862,7 +848,7 @@ def adjust_image(image, rois, gains, cut_off, disk_size):
 def default_output_print(**kwargs):
     imnum = kwargs['inum']
     tot = kwargs['tot']
-    print("Traitement de %i / %i" % (imnum, tot))
+    print("%i / %i processed" % (imnum, tot))
 
 
 def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=100,
@@ -1054,20 +1040,6 @@ def auto_seuil(image, xi, yi):
         seuil = (zi.max() - zi.min()) * 0.3
 
     return seuil
-
-
-def save_results(results, nameout):
-    # No longer used.
-    # Left there to document outdated use of pickled data
-    with open(nameout, "wb") as out:
-        pickle.dump(results, out, protocol=2)
-
-
-def load_results(file_name):
-    with open(file_name, 'rb') as fin:
-        data = pickle.load(fin)
-
-    return data
 
 
 ###############################################################################
@@ -1606,231 +1578,6 @@ def get_tige_curvatures(angles, s, radii=None, angle_smoothing=False, window_wid
         return tuple(arrays_to_return)
 
 
-def get_tiges_lines(xc, yc):
-    """
-    Fonction qui retourne un liste pour chaque tiges une liste de
-    zip(xc,yc) compatible pour tracer un linecollection avec
-    matplotlib
-
-    Paramètres:
-    -----------
-
-    xc, array (dim: Ntiges x Ntimes x abscisse curv)
-    yc, array (dim: Ntiges x Ntimes x abscisse curv)
-    """
-
-    Ntige = len(xc)
-    Ntime = len(xc[0, :, 0])
-    lines = [None] * Ntige
-    # boucle sur les tiges
-    for i in range(Ntige):
-        """
-        linest = []
-        # boucle sur le temps
-        for t in range(Ntime):
-            linest += [zip(xc[i, t], yc[i, t])]
-        lines[i] = linest
-        """
-        # Version plus rapide
-        lines[i] = ma.dstack((xc[i], yc[i]))
-
-    return lines
-
-
-def traite_tiges_thread(tiges, itige=None, step=0.3, causette=True, return_measure_zone=False):
-    """
-    Function to use multithread treatment of tiges data
-    """
-
-    pass
-
-
-def plot_tiges(xt, yt, Lt, Tt, linest):
-    from mpl_toolkits.axes_grid1 import AxesGrid
-    from matplotlib.collections import LineCollection
-
-    fig = mpl.figure('tiges')
-
-    Ntige = len(xt)
-    G = mpl.GridSpec(3, Ntige)
-    grid2 = AxesGrid(fig, G[0, :],  # similar to subplot(142)
-                     nrows_ncols=(1, Ntige),
-                     axes_pad=0.0,
-                     share_all=True,
-                     label_mode="1",
-                     cbar_location="top",
-                     cbar_mode="single",
-                     cbar_size="0.5%",
-                     aspect=False,
-                     cbar_pad=0.02
-                     )
-
-    maxX, maxY = 0, 0
-    minX, minY = 0, 0
-    cmin = -Tt.mean(0).max()
-    cmax = Tt.mean(0).max()
-
-    for it in range(Ntige):
-        lcollec = LineCollection(linest[it], cmap=mpl.cm.PiYG_r, linewidth=(2,), alpha=1,
-                                 norm=mpl.Normalize(vmin=cmin, vmax=cmax))
-
-        lcollec.set_array(Tt[it])
-
-        grid2[it].add_collection(lcollec)
-
-    maxX, minX = xt.max(), xt.min()
-    maxY, minY = yt.max(), yt.min()
-
-    grid2.cbar_axes[0].colorbar(lcollec)
-    grid2.axes_llc.set_xlim([minX, maxX])
-    grid2.axes_llc.set_ylim([minY, maxY])
-    grid2.axes_llc.set_xticks([int(minX), 0, int(maxX)])
-
-    # Les moyennes
-    axa1 = mpl.subplot(G[1, :])
-    mpl.plot(Lt.T)
-    mpl.plot(Lt.mean(0), 'k', lw=3)
-    mpl.legend([str(i) for i in range(Ntige)], loc=0, ncol=3, title='tiges',
-               framealpha=0.3)
-    mpl.subplot(G[2, :], sharex=axa1)
-    mpl.plot(Tt.T)
-    mpl.plot(Tt.mean(0), 'k', lw=3)
-
-
-def extract_Angle_Length(data_path, output_file_name, global_tige_id=None,
-                         image_path_mod=lambda pname: pname['imgname'], methode_de_traitements=traite_tiges2, xy=False,
-                         get_time_from_photos=True):
-    """
-    Function to extract only the Tip Angle, the length and the pictures time.
-
-    It create a pandas DataFrame with
-    'tige', 'angle', 'rayon','temps', 'taille', 'sequence', 'angle_0_360'
-
-    if option xy = True add 'xy'->(xi,yi) for each stems to the table
-
-    Inputs
-    ======
-
-    data_path: path to the pickle file from the raw treatment, can be a list in chronological order
-    output_file_name: name of file to save
-
-    Options
-    =======
-
-    image_path_mod: function to change the path of pictures from data['tiges_info']['imgname']
-                    The default function return the path contain in data['tiges_info']['imgname'] without modification
-
-                    If data_path is a list, this also need to be a list with the same size.
-
-
-    methode_de_traitements: function to process data['tiges_data'] to get Angle and Length
-
-    global_tige_id: Function to map the id of tige to make a coerent global id
-                    boite du haut [1 2 3]
-                    boite du milieu [3,4,5]
-                    boite du bas [5,6,7]
-
-                    Exemple: format to map id (0->1) (1->5) for sequence 0 and (0->5) for sequence 2:
-                    [ {0:1, 1:5}, {0:5} ]
-
-    get_time_from_photos: Option to extract time from EXIF infos on images
-
-    Output
-    ======
-
-    csv with:
-        - 'tige', 'angle', 'temps', 'taille', 'sequence', 'angle_0_360'
-    """
-
-    import pandas as pd
-
-    # Manage type and convert inputs to list
-    if type(data_path) != type([]):
-        data_path = [data_path]
-    if type(image_path_mod) != type([]):
-        image_path_mod = [image_path_mod]
-
-        if len(image_path_mod) != len(data_path):
-            image_path_mod = [image_path_mod[0]] * len(data_path)
-
-    # Global data
-    if xy:
-        data_out = pd.DataFrame(
-            columns=['tige', 'angle', 'temps', 'taille', 'rayon', 'x', 'y', 'nom photo', 'sequence', 'angle_0_360'])
-    else:
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon', 'sequence', 'angle_0_360'])
-
-    # loop over list (sequence)
-    for i in range(len(data_path)):
-        # Here is to get ride of windows path accent bugs
-        try:
-            print(u"Proceed %s" % data_path[i].decode('utf8'))
-        except:
-            print("Proceed data")
-        # Load data
-        data_in = load_results(data_path[i])
-        tiges = data_in['tiges_data']
-        R = tiges.diam / 2.0
-        x, y, s, L, angle, tip_angle, _ = methode_de_traitements(tiges)
-        # Le temps a partir des photos
-        if get_time_from_photos:
-            try:
-                t = [get_image_datetime(image_path_mod[i](a)) for a in data_in['tiges_info']]
-            except:
-                print(u"No exif info on picturs to get time")
-                t = arange(0, len(data_in['tiges_info']))
-        else:
-            t = arange(0, len(data_in['tiges_info']))
-
-        # Loop over tige
-        Ntiges = len(tip_angle)
-        for n in range(Ntiges):
-            # Number of time records
-            nstep = len(tip_angle[n])
-
-            # map tige id
-            if global_tige_id != None:
-                if n in global_tige_id[i]:
-                    tigetmp = [global_tige_id[i][n]] * nstep
-                else:
-                    tigetmp = [n + 1] * nstep
-            else:
-                tigetmp = [n + 1] * nstep
-
-            if xy:
-                data_tmp = pd.DataFrame({'tige': tigetmp, 'angle': tip_angle[n],
-                                         'temps': t, 'taille': L[n],
-                                         'rayon': R[n].mean(1),
-                                         'x': x[n].tolist(),
-                                         'y': y[n].tolist(),
-                                         'sequence': [i] * nstep,
-                                         'angle_0_360': convert_angle(tip_angle[n]),
-                                         'nom photo': [os.path.basename(pnames['imgname']) for pnames in
-                                                       data_in['tiges_info']]})
-            else:
-                data_tmp = pd.DataFrame({'tige': tigetmp, 'angle': tip_angle[n],
-                                         'temps': t, 'taille': tip_angle[n],
-                                         'rayon': R[n].mean(1),
-                                         'sequence': [i] * nstep,
-                                         'angle_0_360': convert_angle(tip_angle[n])})
-
-            data_out = data_out.append(data_tmp, ignore_index=True)
-
-    print(data_out.head())
-
-    # Save data to a csv
-    if output_file_name != None:
-        print(u"Saved to %s" % output_file_name)
-        data_out.to_csv(output_file_name, index=False)
-    else:
-        return data_out
-
-
-def convert_angle(angle):
-    # Convert angle from 0->180 and -0 -> -180 to 0->360
-    return angle % 360
-
-
 def plot_sequence(data, tige_color=None, show_lims=True,
                   ydata='angle', tige_alpha=0.5):
     """
@@ -1978,42 +1725,6 @@ def find_pattern(img, pattern, xy_pattern_center, max_box_shift=1, debug=False):
 
     # Remet les points dans les coordonnees generale de img
     return xnm + binfx, ynm + binfy, new_pattern
-
-
-def compute_pattern_motion(images_names, pattern, pattern_center, output_data=None, output_function=None):
-    if _iscv2:
-        xcenter_tot = zeros_like(images_names)
-        ycenter_tot = zeros_like(xcenter_tot)
-
-        # Loop over images name
-        xp, yp = pattern_center
-        imgtmp = Image(use_bw=True)
-        output_function_args = {}
-        num_images = len(images_names)
-        output_function_args['tot'] = num_images
-        output_function_args['old_inum'] = 0
-
-        for i, name in enumerate(images_names):
-            # Load the image
-            imgtmp.load(name)
-            xp, yp, pattern = find_pattern(imgtmp.render(rescale=False), pattern, (xp, yp))
-            xcenter_tot[i] = xp
-            ycenter_tot[i] = yp
-
-            if output_function == None:
-                print("traitement de %i/%i" % (i, len(images_names)))
-            else:
-                output_function_args['inum'] = i
-                output_function(**output_function_args)
-                output_function_args['old_inum'] = i
-
-        if output_data == None:
-            return xcenter_tot, ycenter_tot
-        else:
-            output_data.put({"xc": xcenter_tot, "yc": ycenter_tot})
-    else:
-        print('You need to install python-opencv')
-
 
 
 ###############################################################################
