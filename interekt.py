@@ -1867,7 +1867,10 @@ def show_growth_rate():
         """Compute growth and RER from two points on the growth curve."""
         t1, L1 = P1.get_data()
         t2, L2 = P2.get_data()
-        t1, t2, L1, L2 = float(t1), float(t2), float(L1), float(L2)
+        try:
+            t1, t2, L1, L2 = float(t1), float(t2), float(L1), float(L2)
+        except TypeError:  # if 't1, t2, L1, L2' are lists instead of numbers
+            t1, t2, L1, L2 = float(*t1), float(*t2), float(*L1), float(*L2)
         if t1 > t2:  # wrong order
             t1, t2 = t2, t1
             L1, L2 = L2, L1
@@ -2005,7 +2008,7 @@ def show_growth_rate():
         fig_growth_rate.canvas.draw()
 
     zone_selector = RectangleSelector(axSelect, on_select,
-            drawtype='box', useblit=True, button=[1, 3],  # don't use middle button
+            useblit=True, button=[1, 3],  # don't use middle button
             minspanx=5, minspany=5, spancoords='pixels', interactive=True)
 
     def on_draw(evt):
