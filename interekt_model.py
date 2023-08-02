@@ -29,150 +29,33 @@ from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
                                moving_average, compute_moving_window_size,
                                integrate_diff_arc_length,
                                get_tige_curvatures, get_tige_curvatures_for_one_image,
-                               plot_sequence,
-                               do_intersect,
-                               load_results) # 'load_results' is old method for pkl files
+                               plot_sequence, do_intersect)
 
 import interekt_hdf5_store as h5store
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
-tiges_data = None
-tiges_names = []
-img_object = None
-text_object = None
-tiges_plot_object = []
-tiges_spline_plot_object = []
-base_pts_out = None
-base_dir_path = None
-cur_image = None
-cur_tige = None
-toptige = None  # top level window for the settings of an organ
-add_tige = False
-nbclick = 0
-base_tiges = []
-btige_plt = []
-btige_text = []
-btige_arrow = []
-tiges_colors = None
-add_mark = False
-marks = []
-mark_plt = []
-mark_text = []
-dtphoto = []
-thread_process = None  # To store the thread that run image processing
-infos_traitement = None
-old_step = 0
-add_dist_draw = False
-dist_measure_pts = []
-pixel_distance = None
-cm_distance = None
-interekt = None # contains the main window
-hdf5file = None # path to hdf5 data file
-tk_list_images = None # Tk listbox object which contain the list of images
-tk_toplevel_listimages = None # Tk window which displays the list of images
-# contains the number of points which have to be removed from the end of organ skeleton
-tk_nb_points_to_remove_from_end = None
-tk_tige_offset = None # contains the offset for tige skeleton detection
-tk_tige_percent_diam = None # contains the diameter multplier for the transverse range of tige skeleton detection
 PERCENT_DIAM_DEFAULT = 1.4    # default value chosen by Hugo
-CURVATURE_AVERAGING_LENGTH = 2  # Length (in cm) of the zone over which the curvature is averaged
-
-def reset_graph_data():
-    """
-    Reset all data related to the main Matplotlib plotting axis.
-
-    Usually called before replotting.
-    """
-    global img_object, text_object, tiges_plot_object, tiges_spline_plot_object
-    global btige_plt, btige_text, btige_arrow
-    global mark_plt, mark_text
-
-    img_object = None
-    text_object = None
-    tiges_plot_object = []
-    tiges_spline_plot_object = []
-    btige_plt = []
-    btige_text = []
-    btige_arrow = []
-    mark_plt = []
-    mark_text = []
-
-
-def reset_globals_data():
-    """
-    Reset all global variables, ala Fortran.
-
-    Useful when loading a new file.
-    """
-    print("Reset all variables and data.")
-
-    global data_out, text_object, tige_plot_object, base_pts_out, base_dir_path
-    global cur_image, cur_tige, toptige, add_tige, btige_arrow
-    global nbclick, base_tiges, btige_plt, btige_text, tiges_colors
-    global marks, mark_plt, mark_text
-    global dtphoto, local_photo_path, thread_process, infos_traitement
-    global old_step, add_dist_draw, dist_measure_pts, pixel_distance, cm_distance
-    global tk_list_images, tk_toplevel_listimages
-    global tk_tige_offset, tk_tige_percent_diam
-    global hdf5file, tiges_data, tiges_names
-
-    # Reset all global variables
-    data_out = None
-    img_object = None
-    text_object = None
-    tige_plot_object = None
-    base_pts_out = None
-    base_dir_path = None
-    cur_image = None
-    cur_tige = None
-    toptige = None
-    add_tige = False
-    nbclick = 0
-    base_tiges = []
-    btige_plt = []
-    btige_text = []
-    btige_arrow = []
-    tiges_colors = None
-    add_mark = False
-    marks = []
-    mark_plt = []
-    mark_text = []
-    photo_datetimes = []
-    local_photo_path = False  # If true the photo path is removed
-    thread_process = None  # To store the thread that run image processing
-    infos_traitement = None
-    old_step = 0
-    add_dist_draw = False
-    dist_measure_pts = []
-    pixel_distance = None
-    cm_distance = None
-    tk_list_images = None
-    tk_tige_offset = None
-    tk_tige_percent_diam = None
-    hdf5file = None
-    tiges_data = None
-    tiges_names = []
-
-    # If the image list window is open, close it
-    if tk_toplevel_listimages:
-        tk_toplevel_listimages.destroy()
-        tk_toplevel_listimages = None
-
 ###############################################################################
 
 class Interekt:
 
     def __init__(self):
 
-        # Path to the HDF5 file where date are stored
+        # Path to the HDF5 file where data are stored
         self.hdf5file = None
-
-        self.infos_traitement = None
 
         self.photo_datetimes = None
 
+        # Store the thread that runs image processing
+        self.processing_thread = None  
+
+        # Data on the image-processing thread
         self.data_out = None
+        self.processing_infos = None
+
+        self.nb_organs = None
+        self.organ_bases = None
         self.tiges_data = None
         self.tiges_names = None
 
@@ -199,11 +82,6 @@ class Interekt:
 
         # Theoretical model used for interpreting data
         self.model = "No model"
-
-        # La variable globale update_imgid permet de stocker le after de
-        # tkinter qui met a jour la figure en fullresolution et de pouvoir
-        # l'annuler si on change l'image trop vite.
-        self.update_imgid = None
 
     @property
     def detection_step(self):
@@ -257,14 +135,28 @@ class Interekt:
         if self.hdf5file is not None:
             self.Traite_data(save_to_hdf5=True)
 
+    @property
+    def angle_0_360(self):
+        return self._angle_0_360
+
+    @angle_0_360.setter
+    def angle_0_360(self, value):
+        """
+        Set 'angle_0_360' value and recompute data based on the new
+        setting.
+        """
+        self._angle_0_360 = bool(value)
+        if self.hdf5file is not None:
+            self.Traite_data(save_to_hdf5=True)
+
 #    def set_tiges_colormap(self):
 #        """
 #        Set the global variable tiges_colors, which is the list of colors used
 #        for plotting organ skeletons.
 #        """
 #        global tiges_colors
-#        if len(base_tiges) > 20:
-#            s = len(base_tiges)+1
+#        if self.nb_organs > 20:
+#            s = self.nb_organs + 1
 #        else:
 #            s = 20
 #        try:
@@ -275,27 +167,30 @@ class Interekt:
 
     def get_hdf5_tigeid(self, gui_tige_id):
         """Returns the id under which the organ is saved in the hdf5 file."""
+        #TODO: remove mention to GUI
         tiges_ids = h5store.get_tiges_indices(self.hdf5file)
         tigeid = tiges_ids[gui_tige_id]
         return tigeid
 
     def load_hdf5_tiges(self):
         """Loads organ data from the hdf5 file and set global variables."""
-        global base_tiges, btige_plt, btige_text
-        global tiges_plot_object, tiges_spline_plot_object
+#         global btige_plt, btige_text
+#         global tiges_plot_object, tiges_spline_plot_object
 
         # How many organs have been precessed
-        Ntiges = h5store.get_number_of_tiges(self.hdf5file)
+        self.nb_organs = h5store.get_number_of_tiges(self.hdf5file)
 
         # Let's create lists for storing texts and plots for the organs
-        btige_plt = [None]*Ntiges
-        btige_text = [None]*Ntiges
-        tiges_plot_object = [None]*Ntiges
-        tiges_spline_plot_object = [None]*Ntiges
+#         btige_plt = [None] * self.nb_organs
+#         btige_text = [None] * self.nb_organs
+#         tiges_plot_object = [None] * self.nb_organs
+#         tiges_spline_plot_object = [None] * self.nb_organs
 
         # Loading organ names
         self.tiges_names = h5store.get_tiges_names(self.hdf5file)
-        base_tiges = h5store.get_tiges_bases(self.hdf5file)
+
+        # Load organ bases coordinates
+        self.organ_bases = h5store.get_tiges_bases(self.hdf5file)
 
         # Reloading colormap for the organs to display
 #        self.set_tiges_colormap()
@@ -305,6 +200,8 @@ class Interekt:
 
     def load_hdf5_file(self, hdf5file):
         """Loads a hdf5 file into Interekt."""
+        #TODO: the function shoud return a Boolean to inform the Controller whether
+        # datetimes were found  or not, and update the View accordingly.
         self.hdf5file = hdf5file
 
         # Load organ data
@@ -460,19 +357,19 @@ class Interekt:
     ###############################################################################
 
     def plot_progress(self, **kwargs):
-        self.infos_traitement = kwargs
+        self.processing_infos = kwargs
 
     def none_print(self, **kwargs):
         output = kwargs
 
     def check_process(self):
-        if thread_process.is_alive():
+        if self.processing_thread.is_alive():
             sleep(0.02)
             self.check_process()
 
         else:
-            thread_process.join()
-            self.infos_traitement = None
+            self.processing_thread.join()
+            self.processing_infos = None
             try:
                 self.process_data()
             except Exception as e:
@@ -488,10 +385,10 @@ class Interekt:
         self.tiges_data = self.data_out['data']['tiges_data']
 
         print("Saving data into the .h5 file")
-        for idt in range(len(base_tiges)):
+        for idt in range(self.nb_organs):
             idhdf = self.get_hdf5_tigeid(idt)
             tige_name = h5store.get_tiges_names(self.hdf5file, idhdf)
-            h5store.tige_to_hdf5(self.hdf5file, idhdf, tige_name, base_tiges[idt],
+            h5store.tige_to_hdf5(self.hdf5file, idhdf, tige_name, self.organ_bases[idt],
                                  self.tiges_data.xc[idt], self.tiges_data.yc[idt],
                                  self.tiges_data.theta[idt], self.tiges_data.diam[idt],
                                  self.tiges_data.xb1[idt], self.tiges_data.yb1[idt],
@@ -509,17 +406,15 @@ class Interekt:
         Fonction pour lancer le traitement des images chargées dans
         Interekt pour les tiges tracées.
         """
-        global old_step, thread_process, Crops_data
-
         Crops_data = []
         #Windows OK in thread now
         is_thread = True
 
-        if len(base_tiges) > 0:
+        if len(self.nb_organs) > 0:
 
             #Create a process to start process image (that can into all processors)
             #is_thread = False
-            reset_graph_data()
+#             reset_graph_data()
             self.data_out = queue.Queue()
 
             # On regarde le nombre d'image que l'on a
@@ -545,10 +440,10 @@ class Interekt:
             hdf_tiges_seuil_offset = h5store.get_postprocessing(self.hdf5file, 'Tiges_seuil_offset')
             hdf_tiges_percent_diam = h5store.get_postprocessing(self.hdf5file, 'Tiges_percent_diam')
 
-            # Il faut convertir les id hdf en position des tiges qui correspondent a base_tiges
+            # Il faut convertir les id hdf en position des tiges qui correspondent à organ_bases
             Tiges_seuil_offset = {}
             Tiges_percent_diam = {}
-            for i in range(len(base_tiges)):
+            for i in range(self.nb_organs):
 
                 hdf5_tigeid = self.get_hdf5_tigeid(i)
 
@@ -600,8 +495,9 @@ class Interekt:
 
                     pre_data = ProcessImages(file_names=self.hdf5file,
                                              num_images=[Nimgs-1, Nimgs],
-                                             num_tiges=len(base_tiges),
-                                             base_points=base_tiges, thread=is_thread,
+                                             num_tiges=self.nb_organs,
+                                             base_points=self.organ_bases,
+                                             thread=is_thread,
                                              step=self.detection_step,
                                              tiges_seuil_offset=Tiges_seuil_offset,
                                              tiges_percent_diam=Tiges_percent_diam,
@@ -617,25 +513,26 @@ class Interekt:
                     max_array_size = 10000
 
                 # Creation du thread principal qui va traiter toutes les images
-                thread_process = Thread(name="ImageProcessing",
-                                        target=ProcessImages,
-                                        kwargs={'file_names':self.hdf5file,
-                                                'num_images':'all',
-                                                'num_tiges':len(base_tiges),
-                                                'base_points':base_tiges,
-                                                'output_function':self.plot_progress,
-                                                #'output_function_args': {'root':root},
-                                                'thread':is_thread,
-                                                'step': self.detection_step,
-                                                'outputdata':self.data_out,
-                                                'tiges_seuil_offset': Tiges_seuil_offset,
-                                                'tiges_percent_diam': Tiges_percent_diam,
-                                                'memory_size': max_array_size,
-                                                'crops':Crops_data})
+                self.processing_thread = Thread(
+                        name="ImageProcessing",
+                        target=ProcessImages,
+                        kwargs={'file_names':self.hdf5file,
+                                'num_images':'all',
+                                'num_tiges':self.nb_organs,
+                                'base_points':self.organ_bases,
+                                'output_function':self.plot_progress,
+                                #'output_function_args': {'root':root},
+                                'thread':is_thread,
+                                'step': self.detection_step,
+                                'outputdata':self.data_out,
+                                'tiges_seuil_offset': Tiges_seuil_offset,
+                                'tiges_percent_diam': Tiges_percent_diam,
+                                'memory_size': max_array_size,
+                                'crops':Crops_data})
 
                 # On lance le thread
-                thread_process.setDaemon(True)
-                thread_process.start()
+                self.processing_thread.setDaemon(True)
+                self.processing_thread.start()
 
                 # Lance la fonction qui va surveiller l'avancement du traitement des images
                 self.check_process()
@@ -753,19 +650,17 @@ class Interekt:
             print(_("Spatiotemporal heatmaps cannot be created from a series of less then two images."))
             return
 
-        nb_organs = len(base_tiges)
-
         name, ext = os.path.splitext(file_name)
         if ext == '.csv':
             file_name = name
 
-        for i in range(nb_organs):
+        for i in range(self.nb_organs):
 
             # Retrieving the organ id from the hdf5 file
             organ_id = self.get_hdf5_tigeid(i)
             organ_name = h5store.get_tiges_names(self.hdf5file, organ_id)
 
-            if nb_organs > 1:
+            if self.nb_organs > 1:
                 file_name_i = file_name + '_' + organ_name + '.csv'
             else:
                 file_name_i = file_name + '.csv'
