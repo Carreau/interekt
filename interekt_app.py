@@ -1,31 +1,71 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
+
 """
-Created on 2023/03/24.
+Created on Mon May 18 14:14:54 2015
+
+Interekt: INTERactive Exploration of Kinematics and Tropisms
+
+Graphical user interface for analyzing plant organ movements from sequences of
+photographs.
+
+@authors: Hugo Chauvet and Félix Hartmann
+
+Changes:
+16/01/2023: [Félix] Change the way photo creation time is imported, to allow for photo
+                    edition before import into Interekt.
+03/01/2023: [Félix] Function for exporting curvature heatmaps to CSV file.
+01/08/2022: [Félix] Implementation of the AC model.
+24/06/2022: [Félix] Option for smoothing skeletons with splines.
+04/02/2022: [Félix] More versatile version, which deals with poplar stems and has a
+                    contextual organ menu based on the conceptual model chosen.
+09/04/2021: [Félix] Multilingual support for English, Esperanto and French + bugfixes.
+05/10/2020: [Félix] A lot of changes: bugfixes for Py2/3 compatibility
+                    + multilingual support with gettext (English-only for now)
+                    + partial refactoring, for the multilingual support
+                    + new ways of estimating the growth length
+                    + new estimation of B, with the selection of a steady-state image
+04/06/2020: [Félix] Transition to Python3, while maintaining compatibility with Python2.
+29/05/2020: [Félix] Adding growth rate estimation for computing beta_tilde and beta_tilde
+                    + improved export of phenotyping data to CSV file.
+20/01/2020: [Félix] Adding Lagrangian marks
+                    + popup window for manualy estimating the growth length using curvature heatmap
+06/09/2019: [Hugo] Fin de la première version compatible HDF5
+19/07/2019: [Félix] Ajout du calcul de gamma pour expérience sous clinostat, Hugo ajout de la fonction reset_globals_data
+04/05/2019: [Hugo] Correct bugs on export when tige_id_mapper was defined with string names for bases. Allow float in the slide to select sensitivity.
+24/09/2018: [Hugo] Remove test dectection (ne marche pas en Thread avec matplotlib!) + Correction bug pour traiter une seule image.
+08/06/2018: [Hugo] Correct queue.qsize() bug in osX (car marche pas sur cette plateforme
+18/04/2018: [Hugo] correct datetime bug. Set percent_diam to 1.4 in MethodOlivier (previous 0.9). Windows system can now use thread
+22/10/2017: [Hugo] Optimisation du positionnement du GUI, utilisation de Tk.grid a la place de Tk.pack
+16/10/2015: [Hugo] Ajout de divers options pour la tige (suppression etc..) avec menu click droit
+                   +Refactorisation de plot_image et de la gestion du global_tige_id_mapper (pour gerer les suppressions)
+
+30/07/2015: [Hugo] Correction bugs pour les racines dans libgravimacro + Ajout visu position de la moyenne de l'ange + Ajout d'options pour le temps des photos
+25/05/2015: [Hugo] Ajout des menus pour l'export des moyennes par tiges et pour toutes les tiges + figures
+20/05/2015: [Hugo] Première version
 """
 
-import os
+__version__ = '2023-08-03'
+
+import sys, os
 import queue
+
+import tkinter as Tk
 
 from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, NaN, isnan,
                    hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
                    timedelta64, argmin, argsort, nonzero, flatnonzero, diff, gradient,
                    rad2deg, deg2rad, quantile, nanquantile, sign,
                    )
-from numpy.linalg import norm
 
-from scipy.optimize import fmin
-from scipy import interpolate
 import pandas as pd
 
-import re
-finddigits = re.compile(r'\d+?')
 from threading import Thread
 from collections import OrderedDict
 
 import gettext  # internationalization
 
-from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
+from new_libgravimacro import (ProcessImages, traite_tiges2,
                                moving_average, compute_moving_window_size,
                                integrate_diff_arc_length,
                                get_tige_curvatures, get_tige_curvatures_for_one_image,
@@ -34,7 +74,7 @@ from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
 import interekt_hdf5_store as h5store
 
 ########################## GLOBAL DATA ########################################
-strings = dict()  # strings for the user interface, with gettext
+hdf5file = None
 PERCENT_DIAM_DEFAULT = 1.4    # default value chosen by Hugo
 ###############################################################################
 
@@ -48,7 +88,7 @@ class Interekt:
         self.photo_datetimes = None
 
         # Store the thread that runs image processing
-        self.processing_thread = None  
+        self.processing_thread = None
 
         # Data on the image-processing thread
         self.data_out = None
@@ -279,56 +319,56 @@ class Interekt:
                 # choose time unit and graduation for the graphs,
                 # based on the total duration
                 if total_minutes < 12 * 60:  # less than 12 hours
-                    time_unit = strings["min"]
+                    time_unit = "min"
                     graduation = 60   # a graduation every hour
                 elif total_minutes < 24 * 60:  # between 12 and 24 hours
                     times /= 60  # time in hours
-                    time_unit = strings["hours"]
+                    time_unit = "hours"
                     graduation = 1   # a graduation every hour
                 elif total_minutes < 7 * 24 * 60:  # between one day and one week
                     times /= 60  # time in hours
-                    time_unit = strings["hours"]
+                    time_unit = "hours"
                     graduation = 24   # a graduation every day
                 elif total_minutes < 30 * 24 * 60:  # between one week and one month
                     times /= 24 * 60  # time in days
-                    time_unit = strings["days"]
+                    time_unit = "days"
                     graduation = 1   # a graduation every day
                 elif total_minutes < 3 * 30 * 24 * 60:  # between one month and three month
                     times /= 24 * 60  # time in days
-                    time_unit = strings["days"]
+                    time_unit = "days"
                     graduation = 7   # a graduation every week
                 elif total_minutes >= 3 * 30 * 24 * 60:  # more than three month
                     times /= 24 * 60  # time in days
-                    time_unit = strings["days"]
+                    time_unit = "days"
                     graduation = 30   # a graduation every 30 days
             else:
                 if unit == 'min' or 'minute' in unit:
-                    time_unit = strings["min"]
+                    time_unit = "min"
                     graduation = 60   # a graduation every hour
                 elif 'hour' in unit and total_minutes < 24 * 60:  # between 12 and 24 hours
                     times /= 60  # time in hours
-                    time_unit = strings["hours"]
+                    time_unit = "hours"
                     graduation = 1   # a graduation every hour
                 elif 'hour' in unit and total_minutes >= 24 * 60:  # more than one day
                     times /= 60  # time in hours
-                    time_unit = strings["hours"]
+                    time_unit = "hours"
                     graduation = 24   # a graduation every day
                 elif 'day' in unit and total_minutes < 30 * 24 * 60:  # between one week and one month
                     times /= 24 * 60  # time in days
-                    time_unit = strings["days"]
+                    time_unit = "days"
                     graduation = 1   # a graduation every day
                 elif 'day' in unit and total_minutes < 3 * 30 * 24 * 60:  # between one month and three month
                     times /= 24 * 60  # time in days
-                    time_unit = strings["days"]
+                    time_unit = "days"
                     graduation = 7   # a graduation every week
                 elif 'day' in unit and total_minutes >= 3 * 30 * 24 * 60:  # more than three month
                     times /= 24 * 60  # time in days
-                    time_unit = strings["days"]
+                    time_unit = "days"
                     graduation = 30   # a graduation every 30 days
                 else:
                     raise ValueError("Non-valid 'unit' given.")
 
-            time_label = strings["time"] + " (%s)"%time_unit
+            time_label = "time" + " (%s)"%time_unit
             time_units = {"time unit": time_unit,
                           "RER unit": "h-1",
                           "RER unit TeX": r"h$^{-1}$",
@@ -342,10 +382,10 @@ class Interekt:
             # (this is a legacy from the Murinas project)
             graduation = 10
 
-            time_label = strings["image number"]
-            RER_unit = strings["image"] + "-1"
-            RER_unit_TeX = strings["image"] + r"$^{-1}$"
-            time_units = {"time unit": strings["image"],
+            time_label = "image number"
+            RER_unit = "image" + "-1"
+            RER_unit_TeX = "image" + r"$^{-1}$"
+            time_units = {"time unit": "image",
                           "RER unit": RER_unit,
                           "RER unit TeX": RER_unit_TeX,
                           "dAdt unit": "rad." + RER_unit,
@@ -697,48 +737,98 @@ class Interekt:
             df.to_csv(file_name_i)
 
 
-########################### Language stuff ################################
 
-def set_string_variables():
-    # Text strings to be translated
-    global strings
-    strings["organ"] = _("organ")
-    strings["Organ"] = _("Organ")
-    strings["for organ"] = _("for organ")
-    strings["image"] = _("image")
-    strings["image number"] = _("image number")
-    strings["photo"] = _("photo")
-    strings["photo number"] = _("photo number")
-    strings["time"] = _("time")
-    strings["Time"] = _("Time")
-    strings["min"] = _("min")
-    strings["days"] = _("days")
-    strings["hours"] = _("hours")
-    strings["length"] = _("length")
-    strings["s"] = _("curvilinear abscissa")
-    strings["radius"] = _("radius")
-    strings["angle"] = _("angle")
-    strings["tip angle"] = _("tip angle")
-    strings["degree"] = _("(deg)")
-    strings["curvature"] = _("curvature")
-    strings["Spatiotemporal heatmaps"] = _("Spatiotemporal heatmaps")
-    strings["growth length"] = _("growth length")
-    strings["residuals"] = _("residuals")
-    strings["initial"] = _("initial")
-    strings["Missing data"] = _("Missing data")
-    strings["Unit mismatch"] = _("Unit mismatch")
+########################### Language selection ################################
 
 # Set the local directory
 localedir = 'locales'
 
-gettext_lang = gettext.translation(
-    'interekt',
-    localedir=os.path.normpath(
-        os.path.join(os.path.dirname(__file__), localedir)
-    ),
-    languages=["en"],
-    fallback=True,
-)
-gettext_lang.install()
-set_string_variables()
+LANGUAGES = OrderedDict({
+    "English":"en",
+    "Esperanto":"eo",
+    "Français":"fr",
+})
 
+def set_lang(lang):
+    gettext_lang = gettext.translation(
+        'interekt',
+        localedir=os.path.normpath(
+            os.path.join(os.path.dirname(__file__), localedir)
+        ),
+        languages=[lang],
+        fallback=True,
+    )
+    gettext_lang.install()
+
+
+class LanguageSelector:
+
+    def __init__(self, parent):
+        self.parent = parent
+        self.tk_lang = Tk.StringVar()
+        self.language_selector = Tk.Toplevel(self.parent, takefocus=True)
+        self.language_selector.transient(self.parent)
+        self.language_selector.title("Language")
+        for lang, lang_code in LANGUAGES.items():
+            Tk.Radiobutton(self.language_selector,
+                           text=lang,
+                           indicatoron=0,  # clickable text instead of circular holes
+                           value=lang_code,
+                           width=20,
+                           padx=20,
+                           variable=self.tk_lang,
+                           command=self.launch,
+                          ).pack(anchor=Tk.W)
+
+    def launch(self):
+        global hdf5file
+
+        lang = self.tk_lang.get()
+        set_lang(lang)
+
+        self.language_selector.destroy()
+
+        interekt = Interekt()
+
+        view = View(self.parent, version=__version__)
+
+        controller = Controller(interekt, view)
+
+        view.set_controller(controller)
+
+        # If a data file has been given in command line, load it now.
+        if hdf5file is not None:
+            interekt.load_hdf5_file(hdf5file)
+            interekt.Traite_data(save_to_hdf5=True)
+            interekt.change_button_state()
+            interekt.plot_image(0, force_clear=True)
+            # restore focus on the current canvas
+            interekt.canvas.get_tk_widget().focus_force()
+
+
+###############################################################################
+
+################################ Main windows #################################
+if __name__ == '__main__':
+    import matplotlib.pyplot as plt
+    from view import View
+    from controller import Controller
+
+    root = Tk.Tk()
+
+    ls = LanguageSelector(root)
+
+    # If a data file has been given in command line
+    if len(sys.argv) > 1 and '.h5' in sys.argv[1]:
+        hdf5file = sys.argv[1]
+        base_dir = os.path.dirname(hdf5file)
+        os.chdir(base_dir)
+
+    def onclose():
+        root.destroy()
+        plt.close('all')
+        #sys.exit(0)
+
+    root.protocol('WM_DELETE_WINDOW', onclose)
+
+    root.mainloop()
