@@ -136,68 +136,6 @@ def reset_globals_data():
 
 ###############################################################################
 
-######################### HANDLING OF THE IMAGE LIST ##########################
-
-def onChangeImage(event):
-    """Called when the user changes the current image from the image list."""
-    try:
-        sender = event.widget
-        idx = sender.curselection()
-        interekt.plot_image(idx[0], keep_zoom=True)
-    except Exception as e:
-        print("Erreur de chargement !!!")
-        print(e)
-
-def show_image_list():
-    global tk_list_images, tk_toplevel_listimages
-
-    if tk_toplevel_listimages is None:
-        tk_toplevel_listimages = Tk.Toplevel(master=root)
-        tk_toplevel_listimages.title(_("List of open images"))
-
-        topsbar = Tk.Scrollbar(tk_toplevel_listimages, orient=Tk.VERTICAL)
-        listb = Tk.Listbox(master=tk_toplevel_listimages,
-                           yscrollcommand=topsbar.set)
-        topsbar.config(command=listb.yview)
-        topsbar.pack(side=Tk.RIGHT, fill=Tk.Y)
-
-        for imgname in h5store.get_images_names(hdf5_file):
-            listb.insert(Tk.END, imgname)
-
-        # Selection de l'image que l'on regarde
-        if self.cur_image:
-            listb.selection_set(self.cur_image)
-            listb.see(self.cur_image)
-        else:
-            listb.selection_set(0)
-            listb.see(0)
-
-        listb.bind("<<ListboxSelect>>", onChangeImage)
-        listb.pack(side=Tk.LEFT, fill=Tk.BOTH, expand=1)
-        tk_list_images = listb
-
-        # Signal pour déclencher la fonction qui ferme proprement la
-        # liste d'image en gérant les globals
-        tk_toplevel_listimages.protocol("WM_DELETE_WINDOW", destroy_list_images)
-
-    else:
-        # Si la fenêtre existe déjà mais est cachée on la ramène devant
-        tk_toplevel_listimages.lift()
-
-def destroy_list_images():
-    """Safely closed the image list window."""
-    global tk_list_images, tk_toplevel_listimages
-
-    # On détruit la fenetre
-    tk_toplevel_listimages.destroy()
-
-    # On remet les variables global à None (Fortran Style)
-    tk_list_images = None
-    tk_toplevel_listimages = None
-
-###############################################################################
-
-
 ########################## Pour le Traitement #################################
 def _export_to_csv():
     """
@@ -3131,23 +3069,23 @@ def select_steady_state_image():
 
     list_frame = Frame(top_steadystate)
     topsbar = Tk.Scrollbar(list_frame, orient=Tk.VERTICAL)
-    listb = Tk.Listbox(master=list_frame, yscrollcommand=topsbar.set)
-    topsbar.config(command=listb.yview)
+    listbox = Tk.Listbox(master=list_frame, yscrollcommand=topsbar.set)
+    topsbar.config(command=listbox.yview)
     topsbar.pack(side=Tk.RIGHT, fill=Tk.BOTH)
 
     images_names = h5store.get_images_names(hdf5_file)
     for image_name in images_names:
-        listb.insert(Tk.END, image_name)
+        listbox.insert(Tk.END, image_name)
 
     # If a steady-state image has already been selected
     if interekt.steady_state_image is not None:
-        listb.selection_set(interekt.steady_state_image)
-        listb.see(interekt.steady_state_image)
+        listbox.selection_set(interekt.steady_state_image)
+        listbox.see(interekt.steady_state_image)
 
     # Function to call when an image has been selected
-    listb.bind("<<ListboxSelect>>", on_select_steady_state_image)
+    listbox.bind("<<ListboxSelect>>", on_select_steady_state_image)
 
-    listb.pack(side=Tk.LEFT, fill=Tk.BOTH, expand=1)
+    listbox.pack(side=Tk.LEFT, fill=Tk.BOTH, expand=1)
     list_frame.pack(fill=Tk.BOTH, expand=1)
 
     # Choose whether the steady-state image should be excluded from time series.
@@ -3625,13 +3563,17 @@ class View():
 
         menubar.add_cascade(label=_("Export"), menu=exportmenu)
 
-        #Plot menu
+        # Plot menu
         plotmenu = Tk.Menu(menubar, tearoff=0)
         plotmenu.add_command(label=_("Time series"), command=plot_moyenne)
         menubar.add_cascade(label=_("Plots"), menu=plotmenu)
 
-        #options menu
+        # Options menu
         options_menu = Tk.Menu(menubar)
+
+        # for handling the image list
+        self.tk_image_list = None
+        self.tk_toplevel_image_list = None
 
         # If photo creation times (possibly) extracted from EXIFS data
         # should be used
@@ -3751,7 +3693,7 @@ class View():
                 master=buttonFrame, text=_("Open"), command=self._open_files)
         self.button_listimages = Button(
                 master=buttonFrame, text=_("Image list"),  # "Liste d'images"
-                command=show_image_list, state=Tk.DISABLED)
+                command=self.show_image_list, state=Tk.DISABLED)
         self.button_addtige = Button(
                 master=buttonFrame, text=_("Add a base"),  # 'Ajouter une base'
                 command=self._addtige, state=Tk.DISABLED)
@@ -4253,7 +4195,68 @@ class View():
         self.canvas.draw()
 
 
-    ########################### IMAGE PLOTTING ###############################
+    ##################### HANDLING OF THE IMAGE LIST ###########################
+
+    def show_image_list(self):
+        """"""
+
+        if self.tk_toplevel_image_list is None:
+            self.tk_toplevel_image_list = Tk.Toplevel(master=self.parent)
+            self.tk_toplevel_image_list.title(_("List of open images"))
+
+            topsbar = Tk.Scrollbar(self.tk_toplevel_image_list, orient=Tk.VERTICAL)
+            listbox = Tk.Listbox(master=self.tk_toplevel_image_list,
+                                 yscrollcommand=topsbar.set)
+            topsbar.config(command=listbox.yview)
+            topsbar.pack(side=Tk.RIGHT, fill=Tk.Y)
+
+            for image_name in self.controller.get_image_names():
+                listbox.insert(Tk.END, image_name)
+
+            # Select the image currently displayed
+            if self.cur_image is not None:
+                listbox.selection_set(self.cur_image)
+                listbox.see(self.cur_image)
+            else:
+                listbox.selection_set(0)
+                listbox.see(0)
+
+            listbox.bind("<<ListboxSelect>>", self.on_change_image)
+            listbox.pack(side=Tk.LEFT, fill=Tk.BOTH, expand=1)
+            self.tk_image_list = listbox
+
+            # Signal for calling the method which safely closes the image list window
+            # and safely resets the attributes.
+            self.tk_toplevel_image_list.protocol("WM_DELETE_WINDOW",
+                                                 self.destroy_image_list)
+
+        else:
+            # If the window already exists but hidden, lift it on the foreground
+            self.tk_toplevel_image_list.lift()
+
+    def destroy_image_list(self):
+        """Safely close the image list window and reset related attributes."""
+
+        # Let's destroy the window
+        self.tk_toplevel_image_list.destroy()
+
+        # Reset attributes to None
+        self.tk_image_list = None
+        self.tk_toplevel_image_list = None
+
+    def on_change_image(self, event):
+        """Called when the user changes the current image from the image list."""
+        try:
+            sender = event.widget
+            idx = sender.curselection()
+            self.plot_image(idx[0], keep_zoom=True)
+        except Exception as e:
+            print("Loading error when trying to change image!!!")
+            print(e)
+
+    ###########################################################################
+
+    ########################### IMAGE PLOTTING ################################
 
     def set_organ_colors(self):
         """
@@ -4273,7 +4276,6 @@ class View():
 
     def set_plot_objects(self):
         """Set objects containing plotted data."""
-        print("Set plot objects")
         nb_organs = self.controller.get_number_of_organs()
         self.organ_plot_objects = [None] * nb_organs
         self.organ_spline_plot_objects = [None] * nb_organs
@@ -4345,14 +4347,12 @@ class View():
                 print("""Error when changing window title""")
                 print(e)
 
-            # Mise a jour de la position sélectionnée dans la liste des
-            # images si elle existe (si la fenetre "tk_toplevel_listimages"
-            # est ouverte)
-            #TODO
-#             if tk_list_images:
-#                 tk_list_images.selection_clear(0, Tk.END)
-#                 tk_list_images.selection_set(self.cur_image)
-#                 tk_list_images.see(self.cur_image)
+            # Update the selected item in the image list if it exists
+            # (i.e. if the "tk_toplevel_image_list" window is open).
+            if self.tk_image_list:
+                self.tk_image_list.selection_clear(0, Tk.END)
+                self.tk_image_list.selection_set(self.cur_image)
+                self.tk_image_list.see(self.cur_image)
 
             if self.image_object is None:
                 if len(image_tmp.shape) < 3 or image_tmp.shape[2] < 3:
@@ -4362,21 +4362,22 @@ class View():
                     self.image_object = self.ax.imshow(image_tmp)
             else:
                 self.image_object.set_data(image_tmp)
-                # Mise a jour de l'extent de l'imshow
                 self.image_object.set_extent(
                         (0, image_tmp.shape[1], image_tmp.shape[0], 0))
 
-            # Plot des bases de tige et des marques lagrangiennes
             image_scale = 1 / float(scale_factors[0])
+
+            # Plot organ bases and Lagrangian marks
             self.plot_bases(ratio=image_scale)
             #TODO
             # self.plot_marks(ratio=image_scale)
 
             if image_resolution > 0:
-                # On decime le nombre de points sur les tiges pour augmenter la vitesse d'affichage
+                # The number of points on the organ skeleton is decimated
+                # to reduce the display time.
                 organ_plot_decimation = 100
             else:
-                # Quand on est en fullresolution on decime moins les tiges
+                # In full resolution, skeletons are less decimated.
                 organ_plot_decimation = 1 # 10
 
             organ_data = self.controller.get_organ_data()
