@@ -28,12 +28,8 @@ from numpy import (array, asarray, uint8, ma, arctan2, sqrt, flatnonzero,
                    gradient, sign, ctypeslib, ones, vstack, hstack,
                    arange, sin, cos, diff, linspace, tan, convolve,
                    cumsum, rad2deg, zeros, zeros_like, pi, log, exp,
-                   deg2rad, warnings, arange, concatenate, mat, insert)
+                   deg2rad, arange, concatenate, mat, insert)
 from numpy.linalg import pinv
-
-# Remove Numpy Warning sur les masked array (attention potentiel bug avec les
-# futurs version de Numpy > 1.11) changement de mode de copy du mask
-warnings.filterwarnings('ignore')
 
 from pylab import where
 from scipy.stats import circmean  # for correct means of angular values
