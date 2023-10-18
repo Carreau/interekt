@@ -10,10 +10,33 @@ class Controller():
         self.model = model
         self.view = view
 
-    def process_data(self):
-        """Process data in the Model."""
-        # Is it used?
-        self.model.Traite_data(save_to_hdf5=True)
+    def load_data_from_hdf5_file(self, hdf5_file):
+        """Load data from a HDF5 file and postprocess them.
+
+        Returns True if photo datetime extraction succeeded. False otherwise.
+        """
+        photo_times_extracted = self.model.load_hdf5_file(hdf5_file)
+        return photo_times_extracted
+
+    def postprocess_data(self):
+        """Launch postprocessing of data in the Model."""
+        self.model.postprocess_data(save_to_hdf5=True)
+
+    def get_postprocessed_data(self, organ_index):
+        """Get postprocessed data for an organ from the Model."""
+        return self.model.get_postprocessed_data(hdf5_organ_id)
+
+    def set_hdf5_file(self, hdf5_file):
+        """Set the HDF5 file in the Model."""
+        self.model.hdf5_file = hdf5_file
+
+    def get_hdf5_file(self):
+        """Get the HDF5 file from the Model."""
+        return self.model.hdf5_file
+
+    def set_photo_times(self, photo_times):
+        """Set the photo creation times in the Model."""
+        self.model.photo_times = photo_times
 
     def set_spline_smoothing(self, value):
         """Set the new spline_smoothing value in the Model."""
@@ -22,3 +45,62 @@ class Controller():
     def set_angle_0_360(self, value):
         """Set the new angle_0_360 value in the Model."""
         self.model.angle_0_360 = value
+
+    def get_number_of_organs(self):
+        """Get the number of organs from the Model."""
+        return self.model.nb_organs
+
+    def get_organ_names(self):
+        """Get the list of organ names from the Model."""
+        return self.model.organ_names
+
+    def get_organ_bases(self):
+        """Get the list of organ bases from the Model."""
+        return self.model.organ_bases
+
+    def get_number_of_marks(self):
+        """Get the number of marks from the Model."""
+        #TODO
+        return 0
+
+    def get_organ_data(self):
+        """Get data for all organs from the Model."""
+        return self.model.organ_data
+
+    def is_data(self, data_name, organ_index):
+        """Return True if the given data exist for the given organ."""
+        return self.model.is_data(data_name, organ_index)
+
+    def get_scale_cmpix(self):
+        """Get the image scale (pixel-to-centimeter conversion)."""
+        return self.model.scale_cmpix
+
+    def get_number_of_images(self):
+        """Return the number of stored images."""
+        return self.model.get_number_of_images()
+
+    def get_image(self, image_index, resolution):
+        """Return an image at a given resolution."""
+        return self.model.get_image(image_index, resolution)
+
+    def get_image_name(self, image_index):
+        """Return the name of a given image."""
+        return self.model.get_image_name(image_index)
+
+    def get_image_names(self):
+        """Return the list of image names."""
+        return self.model.get_image_names()
+
+    def get_image_scale_factors(self, resolution):
+        """Return the scale factors of the images for a given resolution."""
+        return self.model.get_image_scale_factors(resolution)
+
+    def get_number_of_points_to_remove_from_organ_end(self, organ_index=None):
+        """
+        Return the number of points to remove from the end of organ skeletons.
+
+        If an 'organ_index' is given, return the number of points only for
+        this organ. Otherwise, return a list.
+        """
+        return self.model.get_number_of_points_to_remove_from_organ_end(
+                organ_index=organ_index)
