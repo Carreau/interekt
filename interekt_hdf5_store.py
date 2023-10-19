@@ -433,7 +433,7 @@ def get_images_names(hdf5file, img_pos=None):
          Si on veut avoir l'info que pour une seule image, on donne sa position.
     """
 
-    output_names = []
+    output = []
     with h5py.File(hdf5file, 'r') as f:
         if img_pos is None:
             max_img = len(f['/images'].keys())
@@ -444,7 +444,7 @@ def get_images_names(hdf5file, img_pos=None):
                     name = name.decode()
                 except:
                     pass
-                output_names += [name]
+                output += [name]
         else:
             key = 'T%i' % img_pos
             name = f['/images/'+key].attrs['name']
@@ -452,9 +452,9 @@ def get_images_names(hdf5file, img_pos=None):
                 name = name.decode()
             except:
                 pass
-            output_names += [name]
+            output = name
 
-    return output_names
+    return output
 
 
 def get_images_source_path(hdf5file, img_pos=None):

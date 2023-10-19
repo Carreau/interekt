@@ -292,7 +292,7 @@ class Interekt:
 
         print("Saving data into the .h5 file")
         for idt in range(self.nb_organs):
-            idhdf = self.get_hdf5_organ_id(idt)
+            idhdf = self.get_hdf5_organ_index(idt)
             tige_name = h5store.get_tiges_names(self.hdf5_file, idhdf)
             h5store.tige_to_hdf5(self.hdf5_file, idhdf, tige_name, self.organ_bases[idt],
                                  self.organ_data.xc[idt], self.organ_data.yc[idt],
@@ -351,7 +351,7 @@ class Interekt:
             Tiges_percent_diam = {}
             for i in range(self.nb_organs):
 
-                hdf5_tigeid = self.get_hdf5_organ_id(i)
+                hdf5_tigeid = self.get_hdf5_organ_index(i)
 
                 # Delete all organ-related dictionaries in the hdf5 file
                 for dict_name in ('growth_data', 'B_data', 'beta_data', 'gamma_data'):
@@ -485,7 +485,7 @@ class Interekt:
                             "curvatures": tiges_curvatures[id_tige],
                             "angle_zone_de_mesure": tiges_measure_zone[id_tige]}
 
-                tigeidhdf = self.get_hdf5_organ_id(id_tige)
+                tigeidhdf = self.get_hdf5_organ_index(id_tige)
                 h5store.save_tige_dict_to_hdf(self.hdf5_file, tigeidhdf, data_tmp)
         else:
             return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
@@ -536,15 +536,15 @@ class Interekt:
 
     ############################ DATA HANDLING ####################################
 
-    def get_hdf5_organ_id(self, organ_index):
-        """Return the id under which the organ is saved in the HDF5 file."""
-        hdf5_organ_ids = h5store.get_tiges_indices(self.hdf5_file)
-        hdf5_organ_id = hdf5_organ_ids[organ_index]
-        return hdf5_organ_id
+    def get_hdf5_organ_index(self, organ_index):
+        """Return the index under which the organ is saved in the HDF5 file."""
+        hdf5_organ_indices = h5store.get_tiges_indices(self.hdf5_file)
+        hdf5_organ_index = hdf5_organ_indices[organ_index]
+        return hdf5_organ_index
 
     def is_data(self, data_name, organ_index):
         """Return True if the given data exist for the given organ."""
-        hdf5_organ_id = self.get_hdf5_organ_id(organ_index)
+        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
         return h5store.is_data(self.hdf5_file, data_name, hdf5_organ_id)
 
     def get_number_of_points_to_remove_from_organ_end(self, organ_index=None):
@@ -556,7 +556,7 @@ class Interekt:
         """
         hdf5_organ_id = None
         if organ_index is not None:
-            hdf5_organ_id = self.get_hdf5_organ_id(organ_index)
+            hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
         return h5store.get_number_of_points_to_remove_from_organ_end(
                 self.hdf5_file, tige_id=hdf5_organ_id)
 
@@ -738,7 +738,7 @@ class Interekt:
         for i in range(self.nb_organs):
 
             # Retrieving the organ id from the hdf5 file
-            organ_id = self.get_hdf5_organ_id(i)
+            organ_id = self.get_hdf5_organ_index(i)
             organ_name = h5store.get_tiges_names(self.hdf5_file, organ_id)
 
             if self.nb_organs > 1:
@@ -843,7 +843,7 @@ class LanguageSelector:
             view.set_organ_colors()
             view.set_plot_objects()
             view.plot_image(0, force_clear=True)
-            view.change_button_state()
+            view.update_button_states()
             # restore focus on the current canvas
             view.canvas.get_tk_widget().focus_force()
 

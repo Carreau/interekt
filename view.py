@@ -3778,9 +3778,9 @@ class View():
 
         # Connxion de fonctions retours au canvas matplotlib
         cidkey = self.canvas.mpl_connect('key_press_event', self.on_key_event)
-        self.canvas.mpl_connect('button_press_event', self.onClick)
-        self.canvas.mpl_connect('pick_event', self.onPick)
-        self.canvas.mpl_connect("motion_notify_event", self.onmousemove)
+        self.canvas.mpl_connect('button_press_event', self.on_click)
+        self.canvas.mpl_connect('pick_event', self.on_pick)
+        self.canvas.mpl_connect("motion_notify_event", self.on_mousemove)
 
     def set_string_variables(self):
         # Text strings to be translated
@@ -3947,7 +3947,7 @@ class View():
                     nbclick = 0
                     base_tiges.pop(-1)
                 self.plot_image(self.cur_image, keep_zoom=True)
-                self.change_button_state()
+                self.update_button_states()
             # Cancel add_mark
             elif add_mark:
                 add_mark = False
@@ -3955,10 +3955,9 @@ class View():
                     nbclick = 0
                     marks.pop(-1)
                 self.plot_image(self.cur_image, keep_zoom=True)
-                self.change_button_state()
+                self.update_button_states()
 
-    def onClick(self, event):
-        global base_tiges, marks, nbclick, add_tige, add_mark
+    def on_click(self, event):
         global plt_measure, add_dist_draw, dist_measure_pts, pixel_distance
 
         # Restore focus on the current canvas
@@ -4009,7 +4008,7 @@ class View():
                         # Tracé des bases de tiges
                         self.plot_bases(force_redraw=True)
 
-                    self.change_button_state()
+                    self.update_button_states()
 
             elif add_mark:
                 x, y = event.xdata, event.ydata
@@ -4041,7 +4040,7 @@ class View():
                             # Tracé des marques
                             self.plot_marks(force_redraw=True)
 
-                    self.change_button_state()
+                    self.update_button_states()
 
             if add_dist_draw:
                 if dist_measure_pts == []:
@@ -4076,7 +4075,7 @@ class View():
                     nbclick = 0
                     base_tiges.pop(-1)
                 self.plot_image(self.cur_image, keep_zoom=True, force_clear=False)
-                self.change_button_state()
+                self.update_button_states()
 
             # Cancel add_mark
             elif add_mark:
@@ -4085,10 +4084,10 @@ class View():
                     nbclick = 0
                     marks.pop(-1)
                 self.plot_image(self.cur_image, keep_zoom=True, force_clear=False)
-                self.change_button_state()
+                self.update_button_states()
 
 
-    def onPick(self, event):
+    def on_pick(self, event):
 
         if isinstance(event.artist, plt.Line2D):
             thisline = event.artist
@@ -4124,7 +4123,7 @@ class View():
                     self.popup(tige_id)
 
 
-    def onmousemove(self, event):
+    def on_mousemove(self, event):
         """
         Method called each time the mouse moves within the Matplotlib canvas.
         It changes the mouse pointer icon depending on the current mode.
@@ -4145,7 +4144,7 @@ class View():
             self.canvas._tkcanvas.config(cursor='hand2')
 
 
-    def change_button_state(self):
+    def update_button_states(self):
         """ Change the state of buttons in the GUI based on the current data."""
 
         if self.controller.get_number_of_marks() > 0:
@@ -4479,7 +4478,7 @@ class View():
         global add_tige, nbclick
         add_tige = True
         nbclick = 0
-        self.change_button_state()
+        self.update_button_states()
 
 
     def remove_organ(self):
@@ -4532,7 +4531,7 @@ class View():
         # Replot the current image
         self.plot_image(self.cur_image, force_clear=True, keep_zoom=True)
 
-        self.change_button_state()
+        self.update_button_states()
 
 
     def plot_bases(self, force_redraw=False, ratio=1):
@@ -4630,7 +4629,7 @@ class View():
         global add_mark, nbclick
         add_mark = True
         nbclick = 0
-        self.change_button_state()
+        self.update_button_states()
 
 
     def _suppr_all_marks(self):
@@ -4650,7 +4649,7 @@ class View():
         # Replot the current image
         self.plot_image(self.cur_image, force_clear=True)
 
-        self.change_button_state()
+        self.update_button_states()
 
 
     def find_mark_tige_intersection(self, mark):
@@ -4973,7 +4972,7 @@ class View():
         else:  # no file selected
             return
 
-        self.change_button_state()
+        self.update_button_states()
 
         self.set_organ_colors()
         self.set_plot_objects()
