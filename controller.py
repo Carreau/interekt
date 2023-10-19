@@ -10,6 +10,14 @@ class Controller():
         self.model = model
         self.view = view
 
+    def set_hdf5_file(self, hdf5_file):
+        """Set the HDF5 file in the Model."""
+        self.model.hdf5_file = hdf5_file
+
+#     def get_hdf5_file(self):
+#         """Get the HDF5 file from the Model."""
+#         return self.model.hdf5_file
+
     def load_data_from_hdf5_file(self, hdf5_file):
         """Load data from a HDF5 file and postprocess them.
 
@@ -18,6 +26,10 @@ class Controller():
         photo_times_extracted = self.model.load_hdf5_file(hdf5_file)
         return photo_times_extracted
 
+    def create_new_organ(self, base):
+        """Create and store a new organ given its base."""
+        self.model.create_new_organ(base)
+
     def postprocess_data(self):
         """Launch postprocessing of data in the Model."""
         self.model.postprocess_data(save_to_hdf5=True)
@@ -25,14 +37,6 @@ class Controller():
     def get_postprocessed_data(self, organ_index):
         """Get postprocessed data for an organ from the Model."""
         return self.model.get_postprocessed_data(hdf5_organ_id)
-
-    def set_hdf5_file(self, hdf5_file):
-        """Set the HDF5 file in the Model."""
-        self.model.hdf5_file = hdf5_file
-
-    def get_hdf5_file(self):
-        """Get the HDF5 file from the Model."""
-        return self.model.hdf5_file
 
     def set_photo_times(self, photo_times):
         """Set the photo creation times in the Model."""
@@ -62,6 +66,10 @@ class Controller():
         """Get the number of marks from the Model."""
         #TODO
         return 0
+
+#     def get_organ_indices(self):
+#         """Return the list of indices under which the organs are saved."""
+#         return self.model.get_organ_indices()
 
     def get_organ_data(self):
         """Get data for all organs from the Model."""

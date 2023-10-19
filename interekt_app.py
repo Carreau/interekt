@@ -188,22 +188,6 @@ class Interekt:
         if self.hdf5_file is not None:
             self.postprocess_data(save_to_hdf5=True)
 
-#    def set_tiges_colormap(self):
-#        """
-#        Set the global variable tiges_colors, which is the list of colors used
-#        for plotting organ skeletons.
-#        """
-#        global tiges_colors
-#        if self.nb_organs > 20:
-#            s = self.nb_organs + 1
-#        else:
-#            s = 20
-#        try:
-#            tiges_colors = mpl.cm.tab20(linspace(0, 1, s))
-#        except Exception as e:
-#            print(e, "Update Matplotlib!")
-#            tiges_colors = mpl.cm.hsv(linspace(0, 1, s))
-
     ###########################################################################
 
     ############################# DATA LOADING ################################
@@ -536,11 +520,38 @@ class Interekt:
 
     ############################ DATA HANDLING ####################################
 
+    def get_hdf5_organ_indices(self):
+        """
+        Return the list of indices under which the organs are saved
+        in the HDF5 file.
+        """
+        return h5store.get_tiges_indices(self.hdf5_file)
+
     def get_hdf5_organ_index(self, organ_index):
         """Return the index under which the organ is saved in the HDF5 file."""
-        hdf5_organ_indices = h5store.get_tiges_indices(self.hdf5_file)
-        hdf5_organ_index = hdf5_organ_indices[organ_index]
-        return hdf5_organ_index
+        return self.get_hdf5_organ_indices()[organ_index]
+
+    def create_new_organ(self, base):
+        """Create and store a new organ given its base."""
+        # The new organ index should be higher than the highest already existing index
+        organ_indices = self.get_hdf5_organ_indices()
+        if not organ_indices:
+            # it's the first organ
+            new_organ_index = 1
+        else:
+            # add 1 to the highest index
+            new_organ_index = max(organ_indices) + 1
+
+        h5store.create_tige_in_hdf(self.hdf5_file, new_organ_index)
+
+        # The base points of the new organ have to be saved
+        h5store.save_base_tige(self.hdf5_file, new_organ_index, base)
+
+        # Create a name for the new organ, actually its index
+        h5store.save_tige_name(self.hdf5_file, new_organ_index, str(new_organ_index))
+
+        # Load organ data from the HDF5 file into the model
+        self.load_organ_data()
 
     def is_data(self, data_name, organ_index):
         """Return True if the given data exist for the given organ."""
@@ -836,11 +847,10 @@ class LanguageSelector:
 
         view.set_controller(controller)
 
-        # If a data file has been given in command line, load it now.
+        # If a data file has been given in command line, load it now
         if hdf5_file is not None:
             interekt.load_hdf5_file(hdf5_file)
             interekt.postprocess_data(save_to_hdf5=True)
-            view.set_organ_colors()
             view.set_plot_objects()
             view.plot_image(0, force_clear=True)
             view.update_button_states()

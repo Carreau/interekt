@@ -3507,6 +3507,17 @@ class View():
 
         self.cur_image = None  # index of the current image
 
+        ####### Attributes for handling click and key events #######
+
+        self.nb_clicks = 0      # number of clicks alread done
+        self.add_base = False   # in the process of adding a base
+        self.add_mark = False   # in the process of adding a mark
+
+        self.new_base = None    # organ base which is currently defined
+        self.new_mark = None    # organ mark which is currently defined
+
+        ############################################################
+
         ########## Objects and texts related to the plot ###########
 
         self.image_object = None
@@ -3685,29 +3696,28 @@ class View():
         self.parent.columnconfigure(1, weight=1, minsize=600)
         self.parent.rowconfigure(1, weight=1)
 
-        #BOTTOM MENU BAR
+        # Menu bar
         buttonFrame = Frame(master=self.parent)
-        #buttonFrame.pack(side=Tk.BOTTOM)
         buttonFrame.grid(row=0, column=0, sticky=Tk.W)
         self.button_ouvrir = Button(
                 master=buttonFrame, text=_("Open"), command=self._open_files)
         self.button_listimages = Button(
-                master=buttonFrame, text=_("Image list"),  # "Liste d'images"
+                master=buttonFrame, text=_("Image list"),
                 command=self.show_image_list, state=Tk.DISABLED)
         self.button_addtige = Button(
-                master=buttonFrame, text=_("Add a base"),  # 'Ajouter une base'
-                command=self._addtige, state=Tk.DISABLED)
+                master=buttonFrame, text=_("Add a base"),
+                command=self.on_add_base_clicked, state=Tk.DISABLED)
         self.button_suppr_all_tiges = Button(
-                master=buttonFrame, text=_("Suppress all bases"),  # 'Supprimer les bases'
+                master=buttonFrame, text=_("Suppress all bases"),
                 command=self.remove_all_organs, state=Tk.DISABLED)
         self.button_traiter = Button(
-                master=buttonFrame, text=_('Process'),  # 'Traiter'
+                master=buttonFrame, text=_('Process'),
                 command=self.launch_process, state=Tk.DISABLED)
         self.button_addmark = Button(
-                master=buttonFrame, text=_("Add a mark"),  # 'Ajouter une marque'
+                master=buttonFrame, text=_("Add a mark"),
                 command=self._addmark, state=Tk.DISABLED)
         self.button_suppr_all_marks = Button(
-                master=buttonFrame, text=_("Suppress all marks"),  # 'Supprimer les marques'
+                master=buttonFrame, text=_("Suppress all marks"),
                 command=self._suppr_all_marks, state=Tk.DISABLED)
 
         # Progress bar for data processing
@@ -3782,6 +3792,15 @@ class View():
         self.canvas.mpl_connect('pick_event', self.on_pick)
         self.canvas.mpl_connect("motion_notify_event", self.on_mousemove)
 
+    def set_controller(self, controller):
+        """
+        Set the Controller of the Model-View-Controller design pattern.
+        """
+        self.controller = controller
+        # Set up the plotting zone
+        self.plot_image(self.cur_image)
+        self.canvas._tkcanvas.config(cursor='cross')
+
     def set_string_variables(self):
         # Text strings to be translated
         self.strings["organ"] = _("organ")
@@ -3810,15 +3829,35 @@ class View():
         self.strings["Missing data"] = _("Missing data")
         self.strings["Unit mismatch"] = _("Unit mismatch")
 
-    def set_controller(self, controller):
-        """
-        Set the Controller of the Model-View-Controller design pattern.
-        """
-        self.controller = controller
-        # Set up the plotting zone
-        self.plot_image(self.cur_image)
-        self.canvas._tkcanvas.config(cursor='cross')
+    def update_button_states(self):
+        """ Change the state of buttons in the GUI based on the current data."""
 
+        if self.controller.get_number_of_marks() > 0:
+            self.button_suppr_all_marks.config(state=Tk.NORMAL)
+        else:
+            self.button_suppr_all_marks.config(state=Tk.DISABLED)
+
+        if self.controller.get_number_of_organs() > 0:
+            for bt in [self.button_suppr_all_tiges,
+                       self.button_traiter,
+                       self.button_addmark]:
+                bt.config(state=Tk.NORMAL)
+        else:
+            for bt in [self.button_suppr_all_tiges,
+                       self.button_traiter,
+                       self.button_addmark]:
+                bt.config(state=Tk.DISABLED)
+
+        if self.controller.get_number_of_images() > 0:
+            for bt in [self.button_addtige, self.button_listimages]:
+                bt.config(state=Tk.NORMAL)
+        else:
+            for bt in [self.button_addtige,
+                       self.button_suppr_all_tiges,
+                       self.button_traiter,
+                       self.button_addmark,
+                       self.button_listimages]:
+                bt.config(state=Tk.DISABLED)
 
     def update_floatmenu(self, tige_hdf_id, line_type):
         """Set the available items in floatmenu depending on the context.
@@ -3923,16 +3962,15 @@ class View():
             #pass
 
     def on_key_event(self, event):
-        global nbclick, add_tige, add_mark
-        # print('you pressed %s'%event.key)
+        print('you pressed %s'%event.key)
         key_press_handler(event, self.canvas, self.toolbar)
 
         if event.key == '+':
-            add_tige = True
-            nbclick = 0
+            self.add_base = True
+            self.nb_click = 0
 
         if event.key == 'right':
-            if self.cur_image + 1 < len(h5store.get_images_names(hdf5_file)):
+            if self.cur_image + 1 < self.controller.get_number_of_images():
                 self.plot_image(self.cur_image + 1, keep_zoom=True)
 
         if event.key == 'left':
@@ -3940,22 +3978,28 @@ class View():
                 self.plot_image(self.cur_image - 1, keep_zoom=True)
 
         if event.key == 'escape':
-            # Cancel add_tige
-            if add_tige:
-                add_tige = False
-                if nbclick == 1:
-                    nbclick = 0
-                    base_tiges.pop(-1)
+            # Cancel add_base
+            if self.add_base:
+                self.add_base = False
+                if self.nb_clicks == 1:
+                    self.nb_clicks = 0
+                    self.new_base = None
                 self.plot_image(self.cur_image, keep_zoom=True)
                 self.update_button_states()
             # Cancel add_mark
-            elif add_mark:
-                add_mark = False
-                if nbclick == 1:
-                    nbclick = 0
-                    marks.pop(-1)
+            elif self.add_mark:
+                self.add_mark = False
+                if self.nb_clicks == 1:
+                    self.nb_clicks = 0
+                    self.new_mark = None
                 self.plot_image(self.cur_image, keep_zoom=True)
                 self.update_button_states()
+
+    def on_add_base_clicked(self):
+        """Activates the creation of a new organ by defining a base."""
+        self.add_base = True
+        self.nb_clicks = 0
+        self.update_button_states()
 
     def on_click(self, event):
         global plt_measure, add_dist_draw, dist_measure_pts, pixel_distance
@@ -3964,58 +4008,45 @@ class View():
         self.canvas.get_tk_widget().focus_force()
 
         if event.button == 1:
-            # Manage how to add a tige
-            if add_tige:
+            # Manage how to add an organ
+            if self.add_base:
                 x, y = event.xdata, event.ydata
                 if x != None and y != None:
-                    # On récupère la résolution de l'image affiché
+                    # Retrieve the current image resolution
                     scale = self.current_scale_factor
-                    xyscale = [x*scale, y*scale]
-                    if nbclick == 0:
-                        base_tiges.append([xyscale])
-                        nbclick += 1
+                    xy_scaled = [x*scale, y*scale]
+                    if self.nb_clicks == 0:
+                        # Create the first end of the new base
+                        self.new_base = [xy_scaled]
+                        self.nb_clicks += 1
                         self.ax.plot(x, y, 'r+')
                         self.canvas.draw()
                     else:
-                        base_tiges[-1].append(xyscale)
-                        nbclick = 0
-                        add_tige = False
+                        # Create the second end of the new base
+                        self.new_base.append(xy_scaled)
 
-                        # Création de la tige dans le fichier hdf5.
-                        # On crée un id qui est plus grand que l'id max
-                        # qui se trouve déjà dans le fichier hdf5.
-                        tiges_ids = h5store.get_tiges_indices(hdf5_file)
-                        if tiges_ids == []:
-                            # c'est la première base
-                            new_tige_id = 0
-                        else:
-                            # On ajoute 1 au max
-                            new_tige_id = max(tiges_ids) + 1
+                        # Create and store the new organ
+                        self.controller.create_new_organ(self.new_base)
 
-                        h5store.create_tige_in_hdf(hdf5_file, new_tige_id)
+                        # Reset attributes
+                        self.new_base = None
+                        self.add_base = False
+                        self.nb_clicks = 0
 
-                        # Besoin de sauvegarder les points de base de la tige
-                        h5store.save_base_tige(hdf5_file, new_tige_id, base_tiges[-1])
+                        # Reset plot-related objects
+                        self.set_plot_objects()
 
-                        # Besoin de crée un nom pour la tige (ancien
-                        # role du tige_id_mapper). On lui donne le nom
-                        # qui correspond a son tige_id
-                        h5store.save_tige_name(hdf5_file, new_tige_id, str(new_tige_id))
-
-                        # On recharge les données des tiges dans le GUI
-                        load_hdf5_tiges(hdf5_file, display_message=False)
-
-                        # Tracé des bases de tiges
+                        # Plot the bases
                         self.plot_bases(force_redraw=True)
 
                     self.update_button_states()
 
-            elif add_mark:
+            elif self.add_mark:
                 x, y = event.xdata, event.ydata
                 if x != None and y != None:
                     # On récupère la résolution de l'image affiché
                     xy_scaled = self.current_scale_factor * array([x, y])
-                    if nbclick == 0:
+                    if self.nb_clicks == 0:
                         mark = {"name": len(marks) + 1,
                                 "image": self.cur_image,
                                 "start": xy_scaled}
@@ -4025,13 +4056,13 @@ class View():
                                     / 60.)
                             mark["time"] = t
                         marks.append(mark)
-                        nbclick += 1
+                        self.nb_clicks += 1
                         self.ax.plot(x, y, 'b+')
                         self.canvas.draw()
                     else:
                         mark = marks[-1]
                         mark["end"] = xy_scaled
-                        nbclick = 0
+                        self.nb_clicks = 0
                         add_mark = False
                         if not self.find_mark_tige_intersection(mark):
                             marks.pop()
@@ -4068,21 +4099,21 @@ class View():
 
         if event.button == 3:
 
-            # Cancel add_tige
-            if add_tige:
-                add_tige = False
-                if nbclick == 1:
-                    nbclick = 0
-                    base_tiges.pop(-1)
+            # Cancel base creation
+            if self.add_base:
+                self.add_base = False
+                if self.nb_clicks == 1:
+                    self.nb_clicks = 0
+                    self.new.base = None
                 self.plot_image(self.cur_image, keep_zoom=True, force_clear=False)
                 self.update_button_states()
 
-            # Cancel add_mark
-            elif add_mark:
-                add_mark = False
-                if nbclick == 1:
-                    nbclick = 0
-                    marks.pop(-1)
+            # Cancel mark creation
+            elif self.add_mark:
+                self.add_mark = False
+                if self.nb_clicks == 1:
+                    self.nb_clicks = 0
+                    self.marks.pop(-1)
                 self.plot_image(self.cur_image, keep_zoom=True, force_clear=False)
                 self.update_button_states()
 
@@ -4130,7 +4161,7 @@ class View():
         """
         # for Interekt-specific actions
         if not self.toolbar.mode:  # no zoom nor span
-            if add_tige:
+            if self.add_base:
                 self.canvas._tkcanvas.config(cursor='crosshair')
             else:
                 self.canvas._tkcanvas.config(cursor='arrow')
@@ -4142,37 +4173,6 @@ class View():
         # if pan button pressed, set a hand icon
         elif self.toolbar.mode == 'pan/zoom':
             self.canvas._tkcanvas.config(cursor='hand2')
-
-
-    def update_button_states(self):
-        """ Change the state of buttons in the GUI based on the current data."""
-
-        if self.controller.get_number_of_marks() > 0:
-            self.button_suppr_all_marks.config(state=Tk.NORMAL)
-        else:
-            self.button_suppr_all_marks.config(state=Tk.DISABLED)
-
-        if self.controller.get_number_of_organs() > 0:
-            for bt in [self.button_suppr_all_tiges,
-                       self.button_traiter,
-                       self.button_addmark]:
-                bt.config(state=Tk.NORMAL)
-        else:
-            for bt in [self.button_suppr_all_tiges,
-                       self.button_traiter,
-                       self.button_addmark]:
-                bt.config(state=Tk.DISABLED)
-
-        if self.controller.get_number_of_images() > 0:
-            for bt in [self.button_addtige, self.button_listimages]:
-                bt.config(state=Tk.NORMAL)
-        else:
-            for bt in [self.button_addtige,
-                       self.button_suppr_all_tiges,
-                       self.button_traiter,
-                       self.button_addmark,
-                       self.button_listimages]:
-                bt.config(state=Tk.DISABLED)
 
 
     def display_message(self, message, msg_color='red'):
@@ -4257,12 +4257,15 @@ class View():
 
     ########################### IMAGE PLOTTING ################################
 
-    def set_organ_colors(self):
-        """
-        Set the global variable tiges_colors, which is the list of colors used
-        for plotting organ skeletons.
-        """
+    def set_plot_objects(self):
+        """Set objects containing plotted data and the color list."""
         nb_organs = self.controller.get_number_of_organs()
+        self.organ_plot_objects = [None] * nb_organs
+        self.organ_spline_plot_objects = [None] * nb_organs
+        self.base_plot_objects = [None] * nb_organs
+        self.base_texts = [None] * nb_organs
+
+        # Set the list of colors used for plotting organ skeletons
         if nb_organs > 20:
             s = nb_organs + 1
         else:
@@ -4272,14 +4275,6 @@ class View():
         except Exception as e:
             print(e, "Update Matplotlib!")
             self.organ_colors = plt.cm.hsv(linspace(0, 1, s))
-
-    def set_plot_objects(self):
-        """Set objects containing plotted data."""
-        nb_organs = self.controller.get_number_of_organs()
-        self.organ_plot_objects = [None] * nb_organs
-        self.organ_spline_plot_objects = [None] * nb_organs
-        self.base_plot_objects = [None] * nb_organs
-        self.base_texts = [None] * nb_organs
 
     def plot_image_fullres(self):
         """
@@ -4469,17 +4464,6 @@ class View():
 
 
     ############################# ORGAN HANDLING ###############################
-
-    def _addtige(self):
-        """Activates the addition of a tige with the GUI.
-
-        See below the handling if click events.
-        """
-        global add_tige, nbclick
-        add_tige = True
-        nbclick = 0
-        self.update_button_states()
-
 
     def remove_organ(self):
         """
@@ -4823,9 +4807,7 @@ class View():
         """
         """
         #TODO
-        # at the end, reloading colormap for the organs to display
-        # self.set_organ_colors()
-        # self.set_plot_objects() ?
+        # self.set_plot_objects()
         pass
 
     ########################## LOAD FILES #####################################
@@ -4974,7 +4956,6 @@ class View():
 
         self.update_button_states()
 
-        self.set_organ_colors()
         self.set_plot_objects()
         self.plot_image(0, force_clear=True)
 
