@@ -3505,7 +3505,8 @@ class View():
         self.strings = dict()  # strings for the user interface, with gettext
         self.set_string_variables()
 
-        self.cur_image = None  # index of the current image
+        self.cur_image = None  # index of the currently displayed image
+        self.cur_organ = None  # index of the currently selected organ
 
         ####### Attributes for handling click and key events #######
 
@@ -3704,7 +3705,7 @@ class View():
         self.button_listimages = Button(
                 master=buttonFrame, text=_("Image list"),
                 command=self.show_image_list, state=Tk.DISABLED)
-        self.button_addtige = Button(
+        self.button_add_base = Button(
                 master=buttonFrame, text=_("Add a base"),
                 command=self.on_add_base_clicked, state=Tk.DISABLED)
         self.button_suppr_all_tiges = Button(
@@ -3725,7 +3726,7 @@ class View():
 
         self.button_ouvrir.grid(row=0, column=0)
         self.button_listimages.grid(row=0, column=1)
-        self.button_addtige.grid(row=0, column=2)
+        self.button_add_base.grid(row=0, column=2)
         self.button_suppr_all_tiges.grid(row=0, column=3)
         self.button_traiter.grid(row=0, column=4)
         self.button_addmark.grid(row=0, column=5)
@@ -3849,17 +3850,17 @@ class View():
                 bt.config(state=Tk.DISABLED)
 
         if self.controller.get_number_of_images() > 0:
-            for bt in [self.button_addtige, self.button_listimages]:
+            for bt in [self.button_add_base, self.button_listimages]:
                 bt.config(state=Tk.NORMAL)
         else:
-            for bt in [self.button_addtige,
+            for bt in [self.button_add_base,
                        self.button_suppr_all_tiges,
                        self.button_traiter,
                        self.button_addmark,
                        self.button_listimages]:
                 bt.config(state=Tk.DISABLED)
 
-    def update_floatmenu(self, tige_hdf_id, line_type):
+    def update_floatmenu(self, line_type):
         """Set the available items in floatmenu depending on the context.
 
         The method is called when a tige or a base has been picked, just before the
@@ -3867,12 +3868,11 @@ class View():
         the actions which are possible given the model chosen and the values already
         estimated.
 
-        Parameters:
-        - tige_id_hdf: tige identifier in the hdf file
-        - line_type: type of the clicked line ('tige' or 'base')
+        Parameter:
+        - line_type: type of the clicked line ('skeleton' or 'base')
         """
         self.floatmenu.delete(0, "end")  # reset the floating menu
-        if line_type == "tige":
+        if line_type == "skeleton":
             self.floatmenu.add_command(label=_("Time series") + " — " +
                                               _("Tip angle and length"),
                                        command=show_time_series)
@@ -3885,7 +3885,7 @@ class View():
                                        command=show_angle_and_curvature)
             self.floatmenu.add_separator()
 
-            growth_data = h5store.get_postprocessing(hdf5_file, 'growth_data', tige_hdf_id)
+            growth_data = self.get_postprocessed_dict('growth_data', self.cur_organ)
 
             model = self.model.get()
 
@@ -3947,19 +3947,15 @@ class View():
         self.floatmenu.add_command(label=_("Suppress the base"),
                                    command=self.remove_organ)
 
-    def popup(self, tige_id):
-        global cur_tige
-         # display the popup menu
-        cur_tige = tige_id
-
+    def popup(self):
+        """Display the popup menu."""
         try:
             self.floatmenu.tk_popup(int(self.parent.winfo_pointerx()),
-                               int(self.parent.winfo_pointery()))
+                                    int(self.parent.winfo_pointery()))
             self.floatmenuisopen = True
         finally:
             # make sure to release the grab (Tk 8.0a1 only)
             self.floatmenu.grab_release()
-            #pass
 
     def on_key_event(self, event):
         print('you pressed %s'%event.key)
@@ -4130,28 +4126,27 @@ class View():
 
             if 'mark_' in label:
                 line_type = "mark"
-            elif 'base_' in label:
+            elif 'base ' in label:
                 line_type = "base"
-                label = label.replace('base_','')
+                label = label.replace('base ', '')
             else:
-                line_type = "tige"
+                line_type = "skeleton"
 
-            if line_type == "base" or line_type == "tige":
-                tige_id = int(label)
-                tige_hdf_id = get_hdf5_organ_id(hdf5_file, tige_id)
+            if line_type == "base" or line_type == "skeleton":
+                self.cur_organ = int(label)
 
             if event.mouseevent.button == 1:  # left click
-                if line_type == "tige":
-                    show_time_series(tige_id=tige_id)
+                if line_type == "skeleton":
+                    self.show_time_series()
                 elif line_type == "mark":
                     mark_number = int(label.split("_")[-1])
                     # no action for now
 
             if event.mouseevent.button == 3:  # right click
-                if not self.floatmenuisopen and (line_type == "tige"
+                if not self.floatmenuisopen and (line_type == "skeleton"
                                                  or line_type == "base"):
-                    self.update_floatmenu(tige_hdf_id, line_type)
-                    self.popup(tige_id)
+                    self.update_floatmenu(line_type)
+                    self.popup()
 
 
     def on_mousemove(self, event):
@@ -4265,6 +4260,8 @@ class View():
         self.base_plot_objects = [None] * nb_organs
         self.base_texts = [None] * nb_organs
 
+        self.image_object = None
+
         # Set the list of colors used for plotting organ skeletons
         if nb_organs > 20:
             s = nb_organs + 1
@@ -4292,17 +4289,17 @@ class View():
     def plot_image(self, image_number,
                    keep_zoom=False, force_clear=False, image_resolution=1):
 
-        # Doit on annuler la mise a jour de l'image fullresolution
+        # Should we cancel the update of the full-resolution image?
         if self.update_imgid is not None:
             self.parent.after_cancel(self.update_imgid)
             self.update_imgid = None
 
-        # Doit on garder le zoom en mémoire pour le restaurer à la fin
+        # Should we keep track of the zoom to restore it at the end?
         if keep_zoom:
             oldxlims = self.ax.get_xlim()
             oldylims = self.ax.get_ylim()
 
-        # Doit-on tout nettoyer
+        # Should we clean up everything?
         if force_clear:
             self.ax.clear()
 
@@ -4465,7 +4462,7 @@ class View():
 
     ############################# ORGAN HANDLING ###############################
 
-    def remove_organ(self):
+    def remove_organ(self, organ_index=None):
         """
         Fonction pour supprimer une tige qui est sélectionnée par la
         valeur contenue dans la variable globale cur_tige.
@@ -4481,17 +4478,17 @@ class View():
         # Force la fermeture du menu popup dans tk
         self.floatmenuisopen = False
 
-        # Récupération des ids dans le fichier hdf5
-        tigeid = get_hdf5_organ_id(hdf5_file, cur_tige)
+        if organ_index is None:
+            organ_index = self.cur_organ
 
-        # Suppression de la tige dans le fichier hdf5
-        h5store.delete_tige(hdf5_file, tigeid)
+        # Transmit organ removal to the Controller
+        self.controller.remove_organ(organ_index)
 
-        # Reset all plots in figure
-        reset_graph_data()
+        # Update button states (in case there is no organ left)
+        self.update_button_states()
 
-        # recharger les données du fichier hdf5 en mémoire
-        load_hdf5_tiges(hdf5_file, display_message=False)
+        # Reset plot-related objects
+        self.set_plot_objects()
 
         # Replot the current image
         self.plot_image(self.cur_image, force_clear=True, keep_zoom=True)

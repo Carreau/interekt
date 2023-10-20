@@ -30,13 +30,21 @@ class Controller():
         """Create and store a new organ given its base."""
         self.model.create_new_organ(base)
 
+    def remove_organ(self, organ_index):
+        """Remove a given organ from the Model."""
+        self.model.remove_organ(organ_index)
+
     def postprocess_data(self):
         """Launch postprocessing of data in the Model."""
         self.model.postprocess_data(save_to_hdf5=True)
 
+    def get_postprocessed_dict(self, dict_name, organ_index):
+        """Get selected postprocessed data for a given organ as a dictionary."""
+        return self.model.get_postprocessed_dict(dict_name, organ_index)
+
     def get_postprocessed_data(self, organ_index):
-        """Get postprocessed data for an organ from the Model."""
-        return self.model.get_postprocessed_data(hdf5_organ_id)
+        """Get postprocessed data for a given organ from the Model."""
+        return self.model.get_postprocessed_data(organ_index)
 
     def set_photo_times(self, photo_times):
         """Set the photo creation times in the Model."""

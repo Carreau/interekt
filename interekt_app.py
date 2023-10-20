@@ -475,47 +475,6 @@ class Interekt:
             return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
                     tiges_tip_angles, tiges_curvatures, tiges_lines, tiges_measure_zone)
 
-
-    def get_postprocessed_data(self, hdf_tige_id, return_measure_zone=False):
-        """
-        Fonction pour charger les données issue de traite_tiges2 et
-        enregistrées dans le fichier hdf5 pour la tige définit par son
-        identifiant dans le fichier hdf.
-
-        Voir la fonction postprocess_data()
-        """
-
-        # Recuperation des données dont on a besoin
-        tiges_x = h5store.get_postprocessing(self.hdf5_file, 'smooth_xc', hdf_tige_id)
-        tiges_y = h5store.get_postprocessing(self.hdf5_file, 'smooth_yc', hdf_tige_id)
-        tiges_s = h5store.get_postprocessing(self.hdf5_file, 'smooth_s', hdf_tige_id)
-        tiges_lengths = h5store.get_postprocessing(self.hdf5_file, 'taille', hdf_tige_id)
-        tiges_angles = h5store.get_postprocessing(self.hdf5_file, 'angle', hdf_tige_id)
-        tiges_tip_angles = h5store.get_postprocessing(self.hdf5_file, 'angle_au_bout', hdf_tige_id)
-        tiges_curvatures = h5store.get_postprocessing(self.hdf5_file, 'curvatures', hdf_tige_id)
-        if return_measure_zone:
-            tiges_measure_zone = h5store.get_postprocessing(self.hdf5_file, 'angle_zone_de_mesure',
-                                                            hdf_tige_id).tolist()
-
-        # Masque les données invalide qui ont une valeur de -30000
-        badval = -30000
-        tiges_x = ma.masked_equal(tiges_x, badval)
-        tiges_y = ma.masked_equal(tiges_y, badval)
-        tiges_s = ma.masked_equal(tiges_s, badval)
-        tiges_lengths = ma.masked_equal(tiges_lengths, badval)
-        tiges_angles = ma.masked_equal(tiges_angles, badval)
-        tiges_tip_angles = ma.masked_equal(tiges_tip_angles, badval)
-        tiges_curvatures = ma.masked_equal(tiges_curvatures, badval)
-
-        tiges_lines = ma.dstack((tiges_x, tiges_y))
-
-        if return_measure_zone:
-            return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
-                    tiges_tip_angles, tiges_curvatures, tiges_lines, tiges_measure_zone)
-        else:
-            return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
-                    tiges_tip_angles, tiges_curvatures, tiges_lines)
-
     ###############################################################################
 
     ############################ DATA HANDLING ####################################
@@ -553,10 +512,66 @@ class Interekt:
         # Load organ data from the HDF5 file into the model
         self.load_organ_data()
 
+    def remove_organ(self, organ_index):
+        """Remove a given organ."""
+        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+        h5store.delete_tige(self.hdf5_file, hdf5_organ_id)
+        # Load organ data from the HDF5 file into the model
+        self.load_organ_data()
+
     def is_data(self, data_name, organ_index):
         """Return True if the given data exist for the given organ."""
         hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
         return h5store.is_data(self.hdf5_file, data_name, hdf5_organ_id)
+
+    def get_postprocessed_dict(self, dict_name, organ_index):
+        """Get selected data from postprocessing as a dictionnary."""
+        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+        return h5store.get_postprocessing(self.hdf5_file, dict_name,
+                                          tige_num=hdf5_organ_id)
+
+    def get_postprocessed_data(self, organ_index, return_measure_zone=False):
+        """
+        Fonction pour charger les données issue de traite_tiges2 et
+        enregistrées dans le fichier hdf5 pour la tige définit par son
+        identifiant dans le fichier hdf.
+
+        Voir la fonction postprocess_data()
+        """
+        h5_file = self.hdf5_file
+        h5_id = self.get_hdf5_organ_index(organ_index)
+
+        # Recuperation des données dont on a besoin
+        organ_x = self.get_postprocessed_dict(h5_file, 'smooth_xc', h5_id)
+        organ_y = h5store.get_postprocessing(h5_file, 'smooth_yc', h5_id)
+        organ_s = h5store.get_postprocessing(h5_file, 'smooth_s', h5_id)
+        organ_lengths = h5store.get_postprocessing(h5_file, 'taille', h5_id)
+        organ_angles = h5store.get_postprocessing(h5_file, 'angle', h5_id)
+        organ_tip_angles = self.get_postprocessed_dict(h5_file, 'angle_au_bout', h5_id)
+        organ_curvatures = h5store.get_postprocessing(h5_file, 'curvatures', h5_id)
+        if return_measure_zone:
+            organ_measure_zone = h5store.get_postprocessing(
+                    h5_file, 'angle_zone_de_mesure', h5_id).tolist()
+
+        # Masque les données invalide qui ont une valeur de -30000
+        badval = -30000
+        organ_x = ma.masked_equal(organ_x, badval)
+        organ_y = ma.masked_equal(organ_y, badval)
+        organ_s = ma.masked_equal(organ_s, badval)
+        organ_lengths = ma.masked_equal(organ_lengths, badval)
+        organ_angles = ma.masked_equal(organ_angles, badval)
+        organ_tip_angles = ma.masked_equal(organ_tip_angles, badval)
+        organ_curvatures = ma.masked_equal(organ_curvatures, badval)
+
+        organ_lines = ma.dstack((organ_x, organ_y))
+
+        if return_measure_zone:
+            return (organ_x, organ_y, organ_s, organ_lengths, organ_angles,
+                    organ_tip_angles, organ_curvatures, organ_lines, organ_measure_zone)
+        else:
+            return (organ_x, organ_y, organ_s, organ_lengths, organ_angles,
+                    organ_tip_angles, organ_curvatures, organ_lines)
+
 
     def get_number_of_points_to_remove_from_organ_end(self, organ_index=None):
         """
