@@ -46,6 +46,14 @@ class Controller():
         """Get postprocessed data for a given organ from the Model."""
         return self.model.get_postprocessed_data(organ_index)
 
+    def save_organ_name(self, organ_name, organ_index):
+        """Save the name of a given organ."""
+        self.model.save_organ_name(organ_name, organ_index)
+
+    def save_organ_data_dict(self, dictionary, organ_index):
+        """Save a dictionary of data for a given organ."""
+        self.model.save_organ_data_dict(dictionary, organ_index)
+
     def set_photo_times(self, photo_times):
         """Set the photo creation times in the Model."""
         self.model.photo_times = photo_times
@@ -65,6 +73,10 @@ class Controller():
     def get_organ_names(self):
         """Get the list of organ names from the Model."""
         return self.model.organ_names
+
+    def get_organ_name(self, organ_index):
+        """Get the list of organ names from the Model."""
+        return self.model.organ_names[organ_index]
 
     def get_organ_bases(self):
         """Get the list of organ bases from the Model."""

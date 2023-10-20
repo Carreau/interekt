@@ -572,7 +572,6 @@ class Interekt:
             return (organ_x, organ_y, organ_s, organ_lengths, organ_angles,
                     organ_tip_angles, organ_curvatures, organ_lines)
 
-
     def get_number_of_points_to_remove_from_organ_end(self, organ_index=None):
         """
         Return the number of points to remove from the end of organ skeletons.
@@ -585,6 +584,17 @@ class Interekt:
             hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
         return h5store.get_number_of_points_to_remove_from_organ_end(
                 self.hdf5_file, tige_id=hdf5_organ_id)
+
+    def save_organ_name(self, organ_name, organ_index):
+        """Save the name of a given organ."""
+        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+        h5store.save_tige_name(self.hdf5_file, hdf5_organ_id, organ_name)
+        self.load_organ_data()
+
+    def save_organ_data_dict(self, dictionary, organ_index):
+        """Save a dictionary of data for a given organ."""
+        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+        h5store.save_tige_dict_to_hdf(self.hdf5_file, hdf5_organ_id, dictionary)
 
     ###############################################################################
 

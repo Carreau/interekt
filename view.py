@@ -405,144 +405,6 @@ def update_tk_progress(infos, root):
             root.update()
 
 ###############################################################################
-
-###################### Fenetre pour afficher une tige #########################
-def export_one_tige():
-    """
-    Fonction pour exporter les données d'une tige (celle définit par
-    la variable globale cur_tige) pour le pas de temps affiché à
-    l'écran en csv
-    """
-
-    detection_step = h5store.get_detection_step(hdf5_file)
-
-    # Id de la tige dans le fichier h5
-    hdf_tige_id = get_hdf5_organ_id(hdf5_file, cur_tige)
-
-    # Le nom de la tige
-    tige_name = h5store.get_tiges_names(hdf5_file, hdf_tige_id)
-    proposed_filename = "organ_%s_image_%i.csv"%(tige_name, self.cur_image+1)
-    start_title = _("Export data from organ")
-    outfileName = filedialog.asksaveasfilename(
-            parent=toptige,
-            filetypes=[("Comma Separated Value, csv","*.csv")],
-            title=start_title + " %s"%tige_name,
-            initialfile=proposed_filename,
-            initialdir=base_dir_path)
-
-    if len(outfileName) > 0:
-        #Creation du tableau avec pandas
-        tx = tiges_data.xc[cur_tige, self.cur_image]
-        ty = tiges_data.yc[cur_tige, self.cur_image]
-        tsmoothx, tsmoothy, ts, tangles, tcurvatures = traite_tige2(
-                tx, ty, tiges_data.diam[cur_tige, self.cur_image]/2, detection_step,
-                spline_smoothing=interekt.spline_smoothing.get(),
-                angle_0_360=interekt.angle_0_360.get())
-        tsmoothx = tsmoothx[:-1]
-        tsmoothy = tsmoothy[:-1]
-        # tcourbure = diff(tangle)/diff(ts)
-        # tcourbure = hstack((tcourbure,tcourbure[-1]))
-        data_tmp = {'organ':[tige_name]*len(tsmoothx),'image':[self.cur_image+1]*len(tsmoothy),
-                    'angle (deg)': tangles,'x (pix)': tsmoothx,'y (pix)': tsmoothy,
-                    'curvilinear abscissa (pix)': ts, 'curvature (deg/pix)':tcurvatures}
-
-        data_tmp = pd.DataFrame(data_tmp, columns=['organ','image','tip angle (deg)','x (pix)',
-                                                   'y (pix)', 'curvilinear abscissa (pix)',
-                                                   'curvature (deg/pix)'])
-
-        data_tmp.to_csv(outfileName, index=False)
-
-
-def save_tige_options():
-    """
-    Fonction pour sauvegarder les options modifiées dans le gui
-    (fonction show_tiges_options) dans le fichier hdf5
-    """
-    hdf5_tigeid = get_hdf5_organ_id(hdf5_file, cur_tige)
-
-    new_offset = tk_tige_offset.get()
-    new_percent_diam = tk_tige_percent_diam.get()
-    try:
-        # Update organ data in the hdf5 file
-        new_data_tige = {"Tiges_seuil_offset": new_offset,
-                         'Tiges_percent_diam': new_percent_diam}
-        h5store.save_tige_dict_to_hdf(hdf5_file, hdf5_tigeid, new_data_tige)
-    except Exception as e:
-        print("Failed to update options")
-        print(e)
-
-    old_tige_name = h5store.get_tiges_names(hdf5_file, tige_num=hdf5_tigeid)
-    new_tige_name = tktigeid.get()
-    if new_tige_name != old_tige_name:
-        # Save the new name
-        h5store.save_tige_name(hdf5_file, hdf5_tigeid, new_tige_name)
-        # Update the global variable 'tiges_names'
-        global tiges_names
-        tiges_names = h5store.get_tiges_names(hdf5_file)
-        # Replot organ bases
-        interekt.plot_bases(force_redraw=True)
-
-
-def show_tige_options():
-    global toptige, tktigeid, tk_tige_offset, tk_tige_percent_diam
-
-    # Force la fermeture du menu popup dans tk
-    interekt.floatmenuisopen = False
-
-    # Récupération des données du fichier hdf5 et de la variable tige_id_mapper
-    tige_name = tiges_names[cur_tige]
-    hdf5_tigeid = get_hdf5_organ_id(hdf5_file, cur_tige)
-    seuil = h5store.self.organ_colors(hdf5_file, 'Tiges_seuil_offset', hdf5_tigeid)
-    percent_diam = h5store.get_postprocessing(hdf5_file, 'Tiges_percent_diam', hdf5_tigeid)
-
-    # Ajout d'une boite tk pour l'export
-    toptige = Tk.Toplevel(master=root)
-    start_title = _("Settings for organ")
-    toptige.title(start_title + " %i"%hdf5_tigeid)
-
-    #Case pour changer nom de la tige
-    idframe = Tk.Frame(toptige)
-    Tk.Label(idframe, text=_("Organ name:")).pack(fill='x', expand=True)
-    tktigeid = Tk.Entry(idframe)
-    tktigeid.insert(0, str(tige_name))
-    tktigeid.pack(fill='x', expand=True)
-
-    Tk.Label(idframe, text=_("Threshold sensitivity:")).pack(fill='x', expand=True)
-    tk_tige_offset = Tk.DoubleVar()
-
-    if seuil is not None:
-        tk_tige_offset.set(seuil)
-
-    w2 = Tk.Scale(idframe, from_=-5, to=5, resolution=0.1, variable=tk_tige_offset,
-                  orient=Tk.HORIZONTAL)
-    w2.pack(fill='x', expand=True)
-
-    Tk.Label(idframe, text=_("Diameter detection range:")).pack(fill='x', expand=True)
-    tk_tige_percent_diam = Tk.DoubleVar()
-
-    if percent_diam is not None:
-        tk_tige_percent_diam.set(percent_diam)
-    else:
-        tk_tige_percent_diam.set(PERCENT_DIAM_DEFAULT)
-
-    w3 = Tk.Scale(idframe, from_=0, to=10, resolution=0.1, variable=tk_tige_percent_diam,
-                  orient=Tk.HORIZONTAL)
-    w3.pack(fill='x', expand=True)
-
-    Tk.Button(idframe, text=_("Save"),
-              command=save_tige_options).pack(fill='x', expand=True)
-
-    idframe.pack(fill='x', expand=True)
-
-    start_text = _("Export organ at")
-    end_text = _("to csv.")
-    tigebutton_export = Tk.Button(master=toptige,
-                                  text=start_text+" t=%i "%(self.cur_image+1)+end_text,
-                                  command=export_one_tige)
-
-    tigebutton_export.pack(side=Tk.BOTTOM)
-
-###############################################################################
 #                                                                             #
 #       Windows for displaying the time series of variables of interest       #
 #                                                                             #
@@ -3488,6 +3350,96 @@ def _export_tige_id_mapper_to_csv(summary=True):
 
 ###############################################################################
 
+
+class SettingsPopup(Tk.Toplevel):
+    """Popup window to display and change the settings of an organ."""
+    def __init__(self, parent, controller, organ_index):
+        Tk.Toplevel.__init__(self, master=parent)
+        self.controller = controller
+        self.organ_index = organ_index
+
+        # Inform the view when closed
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        # Retrieve current data
+        organ_name = self.controller.get_organ_name(self.organ_index)
+        offset = self.controller.get_postprocessed_dict('Tiges_seuil_offset',
+                                                        self.organ_index)
+        percent_diam = self.controller.get_postprocessed_dict('Tiges_percent_diam',
+                                                              self.organ_index)
+
+        start_title = _("Settings for organ")
+        self.title(f"{start_title} {organ_name}")
+
+        tk_frame_settings = Tk.Frame(self)
+
+        # Field for changing the name
+        Tk.Label(tk_frame_settings, text=_("Organ name:")).pack(fill='x', expand=True)
+        self.tk_name = Tk.Entry(tk_frame_settings)
+        self.tk_name.insert(0, str(organ_name))
+        self.tk_name.pack(fill='x', expand=True)
+
+        # Field for changing the sensitivity threshold offset
+        Tk.Label(tk_frame_settings,
+                 text=_("Threshold sensitivity:")).pack(fill='x', expand=True)
+
+        self.tk_offset = Tk.DoubleVar()
+        if offset is not None:
+            self.tk_offset.set(offset)
+
+        tk_scale_offset = Tk.Scale(tk_frame_settings,
+                                   from_=-5, to=5, resolution=0.1,
+                                   variable=self.tk_offset, orient=Tk.HORIZONTAL)
+        tk_scale_offset.pack(fill='x', expand=True)
+
+        # Field for changing the diameter detection range
+        Tk.Label(tk_frame_settings,
+                 text=_("Diameter detection range:")).pack(fill='x', expand=True)
+
+        self.tk_percent_diam = Tk.DoubleVar()
+        if percent_diam is not None:
+            self.tk_percent_diam.set(percent_diam)
+        else:
+            self.tk_percent_diam.set(PERCENT_DIAM_DEFAULT)
+
+        tk_scale_percent_diam = Tk.Scale(tk_frame_settings,
+                                         from_=0, to=10, resolution=0.1,
+                                         orient=Tk.HORIZONTAL,
+                                         variable=self.tk_percent_diam)
+        tk_scale_percent_diam.pack(fill='x', expand=True)
+
+        tk_frame_settings.pack(fill='x', expand=True)
+
+        Tk.Button(tk_frame_settings, text=_("Save"),
+                  command=self.save_organ_settings).pack(side=Tk.BOTTOM)
+
+    def save_organ_settings(self):
+        """Save the new settings in the Model."""
+        new_offset = self.tk_offset.get()
+        new_percent_diam = self.tk_percent_diam.get()
+        try:
+            # Update organ data in the hdf5 file
+            new_data_dict = {"Tiges_seuil_offset": new_offset,
+                             'Tiges_percent_diam': new_percent_diam}
+            self.controller.save_organ_data_dict(new_data_dict, self.organ_index)
+        except Exception as e:
+            print("Failed to update organ settings")
+            print(e)
+
+        old_organ_name = self.controller.get_organ_name(self.organ_index)
+        new_organ_name = self.tk_name.get()
+        if new_organ_name != old_organ_name:
+            # Save the new name
+            self.controller.save_organ_name(new_organ_name, self.organ_index)
+            # Replot organ bases
+            self.controller.view.plot_bases(force_redraw=True)
+
+    def on_close(self):
+        """Inform the View that the settings popup has been closed."""
+        self.controller.view.tk_toplevel_organ_settings = None
+        self.destroy()
+
+
 ################################# View class ##################################
 
 class View():
@@ -3583,9 +3535,12 @@ class View():
         # Options menu
         options_menu = Tk.Menu(menubar)
 
-        # for handling the image list
+        # Tkinter objects for handling the image list
         self.tk_image_list = None
         self.tk_toplevel_image_list = None
+
+        # Tkinter top-level windows
+        self.tk_toplevel_organ_settings = None
 
         # If photo creation times (possibly) extracted from EXIFS data
         # should be used
@@ -3756,7 +3711,7 @@ class View():
         self.floatmenu.add_separator()
 
         self.floatmenu.add_command(label=_("Settings"),
-                                   command=show_tige_options)
+                                   command=self.show_organ_settings)
 
         self.floatmenu.add_command(label=_("Suppress the base"),
                                    command=self.remove_organ)
@@ -3943,7 +3898,7 @@ class View():
 
         # In all cases, add the base commands
         self.floatmenu.add_command(label=_("Settings"),
-                                   command=show_tige_options)
+                                   command=self.show_organ_settings)
         self.floatmenu.add_command(label=_("Suppress the base"),
                                    command=self.remove_organ)
 
@@ -4188,6 +4143,25 @@ class View():
                     transform=self.ax.transAxes)
         self.canvas.draw()
 
+
+    def show_organ_settings(self):
+        """
+        Launch a popup window to display and change the settings
+        of the current organ.
+        """
+        # Force the popup organ menu to close
+        self.floatmenuisopen = False
+
+        print(f"Toplevel settings: {self.tk_toplevel_organ_settings}")
+        if self.tk_toplevel_organ_settings is not None:
+            self.tk_toplevel_organ_settings.lift()
+            print("The organ settings window is already open.")
+            return
+
+        # Create and open a popup window
+        self.tk_toplevel_organ_settings = SettingsPopup(
+                self.parent, self.controller, self.cur_organ)
+        self.tk_toplevel_organ_settings.lift()
 
     ##################### HANDLING OF THE IMAGE LIST ###########################
 
@@ -4958,4 +4932,3 @@ class View():
 
         # Restore focus on the current canvas
         self.canvas.get_tk_widget().focus_force()
-
