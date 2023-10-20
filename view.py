@@ -3840,7 +3840,8 @@ class View():
                                        command=show_angle_and_curvature)
             self.floatmenu.add_separator()
 
-            growth_data = self.get_postprocessed_dict('growth_data', self.cur_organ)
+            growth_data = self.controller.get_postprocessed_dict(
+                    'growth_data', self.cur_organ)
 
             model = self.model.get()
 
