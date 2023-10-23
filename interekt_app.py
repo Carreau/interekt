@@ -513,9 +513,17 @@ class Interekt:
         self.load_organ_data()
 
     def remove_organ(self, organ_index):
-        """Remove a given organ."""
+        """Remove a given organ (or only base)."""
         hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
         h5store.delete_tige(self.hdf5_file, hdf5_organ_id)
+        # Load organ data from the HDF5 file into the model
+        self.load_organ_data()
+
+    def remove_all_organs(self):
+        """Remove all organs / bases."""
+        hdf5_organ_indices = self.get_hdf5_organ_indices()
+        for hdf5_organ_id in hdf5_organ_indices:
+            h5store.delete_tige(self.hdf5_file, hdf5_organ_id)
         # Load organ data from the HDF5 file into the model
         self.load_organ_data()
 

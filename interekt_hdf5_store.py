@@ -362,7 +362,7 @@ def delete_tige(hdf5file, tigeid):
     with h5py.File(hdf5file, 'a') as f:
         if 'data/tige%i' % tigeid in f:
             del f['data/tige%i' % tigeid]
-            print('Tige %i supprimée du fichier hdf5' % tigeid)
+            print('Organ %i removed from the hdf5 file' % tigeid)
         else:
             print('Tige %i non présente dans le fichier hdf5' %tigeid)
             present_tiges = get_tiges_indices(hdf5file)

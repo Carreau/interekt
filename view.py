@@ -3748,6 +3748,7 @@ class View():
         self.canvas.mpl_connect('pick_event', self.on_pick)
         self.canvas.mpl_connect("motion_notify_event", self.on_mousemove)
 
+
     def set_controller(self, controller):
         """
         Set the Controller of the Model-View-Controller design pattern.
@@ -3756,6 +3757,7 @@ class View():
         # Set up the plotting zone
         self.plot_image(self.cur_image)
         self.canvas._tkcanvas.config(cursor='cross')
+
 
     def set_string_variables(self):
         # Text strings to be translated
@@ -3784,6 +3786,7 @@ class View():
         self.strings["initial"] = _("initial")
         self.strings["Missing data"] = _("Missing data")
         self.strings["Unit mismatch"] = _("Unit mismatch")
+
 
     def update_button_states(self):
         """ Change the state of buttons in the GUI based on the current data."""
@@ -3814,6 +3817,7 @@ class View():
                        self.button_addmark,
                        self.button_listimages]:
                 bt.config(state=Tk.DISABLED)
+
 
     def update_floatmenu(self, line_type):
         """Set the available items in floatmenu depending on the context.
@@ -3903,6 +3907,7 @@ class View():
         self.floatmenu.add_command(label=_("Suppress the base"),
                                    command=self.remove_organ)
 
+
     def popup(self):
         """Display the popup menu."""
         try:
@@ -3912,6 +3917,7 @@ class View():
         finally:
             # make sure to release the grab (Tk 8.0a1 only)
             self.floatmenu.grab_release()
+
 
     def on_key_event(self, event):
         print('you pressed %s'%event.key)
@@ -3947,11 +3953,13 @@ class View():
                 self.plot_image(self.cur_image, keep_zoom=True)
                 self.update_button_states()
 
+
     def on_add_base_clicked(self):
         """Activates the creation of a new organ by defining a base."""
         self.add_base = True
         self.nb_clicks = 0
         self.update_button_states()
+
 
     def on_click(self, event):
         global plt_measure, add_dist_draw, dist_measure_pts, pixel_distance
@@ -4248,6 +4256,7 @@ class View():
             print(e, "Update Matplotlib!")
             self.organ_colors = plt.cm.hsv(linspace(0, 1, s))
 
+
     def plot_image_fullres(self):
         """
         Affiche l'image en pleine résolution. Cette fonction est lancée par
@@ -4260,6 +4269,7 @@ class View():
 
         # Remet l'id pour tk after a None
         self.update_imgid = None
+
 
     def plot_image(self, image_number,
                    keep_zoom=False, force_clear=False, image_resolution=1):
@@ -4438,17 +4448,9 @@ class View():
     ############################# ORGAN HANDLING ###############################
 
     def remove_organ(self, organ_index=None):
-        """
-        Fonction pour supprimer une tige qui est sélectionnée par la
-        valeur contenue dans la variable globale cur_tige.
+        """Remove a given organ and update display.
 
-        Étapes de la suppression:
-        1- on trouve l'id de la tige dans le fichier hdf5 (car elle
-           peuvent avoir des ids discontinue)
-        2- on supprime les données de cette tige dans le fichier hdf5
-        3- on re-charge à partir du fichier hdf5 les données des variables
-           globales: tiges_data, tige_id_mapper, base_tiges
-        4- on fait un refresh des plots
+        If no organ index is given, remove the current organ.
         """
         # Force la fermeture du menu popup dans tk
         self.floatmenuisopen = False
@@ -4470,24 +4472,17 @@ class View():
 
 
     def remove_all_organs(self):
-        """Delete all organs in the hdf5 file and update display."""
-        reset_graph_data()
+        """Remove all organs and update display."""
+        self.controller.remove_all_organs()
 
-        tiges_ids_hdf = h5store.get_tiges_indices(hdf5_file)
+        # Update button states
+        self.update_button_states()
 
-        for idt in tiges_ids_hdf:
-            h5store.delete_tige(hdf5_file, idt)
-
-        # Reset all plots in figure
-        reset_graph_data()
-
-        # recharger les données du fichier hdf5 en mémoire
-        load_hdf5_tiges(hdf5_file, display_message=False)
+        # Reset plot-related objects
+        self.set_plot_objects()
 
         # Replot the current image
         self.plot_image(self.cur_image, force_clear=True, keep_zoom=True)
-
-        self.update_button_states()
 
 
     def plot_bases(self, force_redraw=False, ratio=1):

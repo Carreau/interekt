@@ -34,6 +34,10 @@ class Controller():
         """Remove a given organ from the Model."""
         self.model.remove_organ(organ_index)
 
+    def remove_all_organs(self):
+        """Remove all organs from the Model."""
+        self.model.remove_all_organs()
+
     def postprocess_data(self):
         """Launch postprocessing of data in the Model."""
         self.model.postprocess_data(save_to_hdf5=True)
