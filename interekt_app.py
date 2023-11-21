@@ -261,7 +261,7 @@ class Interekt:
 
     def check_process(self):
         if self.processing_thread.is_alive():
-            time.sleep(0.02)
+            time.sleep(0.2)
             self.check_process()
 
         else:
