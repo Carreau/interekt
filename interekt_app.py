@@ -415,7 +415,7 @@ class Interekt:
                                 'crops': Crops_data})
 
                 # Launch the thread
-                self.processing_thread.setDaemon(True)
+                self.processing_thread.daemon = True
                 self.processing_thread.start()
 
                 # Launch the method which will monitor how image processing is proceeding
