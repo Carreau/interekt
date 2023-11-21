@@ -48,6 +48,7 @@ Changes:
 __version__ = '2023-08-03'
 
 import sys, os
+import time
 import queue
 
 import tkinter as Tk
@@ -91,6 +92,9 @@ class Interekt:
 
         # Path to the HDF5 file where data are stored
         self.hdf5_file = None
+
+        # Number of images which have been loaded as a sequence
+        self.nb_images = 0
 
         # Photo creation datetimes extracted from EXIF data, if available
         self.photo_times = None
@@ -214,6 +218,9 @@ class Interekt:
         """
         self.hdf5_file = hdf5_file
 
+        # Set the number of images
+        self.nb_images = h5store.get_number_of_images(self.hdf5_file)
+
         # Load organ data
         self.load_organ_data()
 
@@ -254,7 +261,7 @@ class Interekt:
 
     def check_process(self):
         if self.processing_thread.is_alive():
-            sleep(0.02)
+            time.sleep(0.02)
             self.check_process()
 
         else:
@@ -275,14 +282,15 @@ class Interekt:
         self.organ_data = self.data_out['data']['tiges_data']
 
         print("Saving data into the .h5 file")
-        for idt in range(self.nb_organs):
-            idhdf = self.get_hdf5_organ_index(idt)
-            tige_name = h5store.get_tiges_names(self.hdf5_file, idhdf)
-            h5store.tige_to_hdf5(self.hdf5_file, idhdf, tige_name, self.organ_bases[idt],
-                                 self.organ_data.xc[idt], self.organ_data.yc[idt],
-                                 self.organ_data.theta[idt], self.organ_data.diam[idt],
-                                 self.organ_data.xb1[idt], self.organ_data.yb1[idt],
-                                 self.organ_data.xb2[idt], self.organ_data.yb2[idt])
+        for idx in range(self.nb_organs):
+            organ_name = self.organ_names[idx]
+            hdf5_idx = self.get_hdf5_organ_index(idx)
+            h5store.tige_to_hdf5(self.hdf5_file, hdf5_idx, organ_name,
+                                 self.organ_bases[idx],
+                                 self.organ_data.xc[idx], self.organ_data.yc[idx],
+                                 self.organ_data.theta[idx], self.organ_data.diam[idx],
+                                 self.organ_data.xb1[idx], self.organ_data.yb1[idx],
+                                 self.organ_data.xb2[idx], self.organ_data.yb2[idx])
 
         # Launch processing and save it into the hdf5 file
         print("Processing extracted data")
@@ -292,31 +300,18 @@ class Interekt:
         self.load_organ_data()
 
     def launch_process(self):
-        """
-        Fonction pour lancer le traitement des images chargées dans
-        Interekt pour les tiges tracées.
+        """Launch the skeleton extraction process.
+
+        The process is launched on each organ base given by the user.
         """
         Crops_data = []
-        #Windows OK in thread now
         is_thread = True
 
-        if len(self.nb_organs) > 0:
+        if self.nb_organs > 0:
 
-            #Create a process to start process image (that can into all processors)
-            #is_thread = False
-#             reset_graph_data()
+            # Create a process to start image processing
+            # is_thread = False
             self.data_out = queue.Queue()
-
-            # On regarde le nombre d'image que l'on a
-            Nimgs = h5store.get_number_of_images(self.hdf5_file)
-
-#            # Retrieve the detection step from the Tkinter DoubleVar
-#            detection_step = self.detection_step
-#            if not detection_step:
-#                # Look in the h5 file for a stored value.
-#                # If no value is stored, h5store.get_detection_step
-#                # will return the default value 0.3
-#                self.detection_step = h5store.get_detection_step(self.hdf5_file)
 
             # Save the value of detection step into the hdf5 file
             try:
@@ -325,84 +320,83 @@ class Interekt:
                 print("Failure to update the detection step")
                 print(e)
 
-            # Récup les options pour les tiges (seuil de coupure et percent_diam)
-            # Attention cela retourne un dictionnaire avec aa['hdf5_id'] = value
-            hdf_tiges_seuil_offset = h5store.get_postprocessing(self.hdf5_file, 'Tiges_seuil_offset')
-            hdf_tiges_percent_diam = h5store.get_postprocessing(self.hdf5_file, 'Tiges_percent_diam')
+            # Retrieve organ options (sensitivity threshold offsets and diameter ranges
+            # for organ detection) as dictionaries whose keys are HDF5 indices.
+            hdf5_threshold_offsets = self.get_postprocessed_dict('Tiges_seuil_offset')
+            hdf5_diameter_ranges = self.get_postprocessed_dict('Tiges_percent_diam')
 
-            # Il faut convertir les id hdf en position des tiges qui correspondent à organ_bases
-            Tiges_seuil_offset = {}
-            Tiges_percent_diam = {}
-            for i in range(self.nb_organs):
+            # We need to create new dictionaries, whose keys are simple organ indices
+            # instead of HDF5 organ indices.
+            threshold_offsets = {}
+            diameter_ranges = {}
+            for organ_index in range(self.nb_organs):
 
-                hdf5_tigeid = self.get_hdf5_organ_index(i)
-
-                # Delete all organ-related dictionaries in the hdf5 file
+                # Delete all organ-related dictionaries in the HDF5 file
                 for dict_name in ('growth_data', 'B_data', 'beta_data', 'gamma_data'):
-                    h5store.delete_tige_dict_in_hdf(self.hdf5_file, hdf5_tigeid, dict_name)
+                    self.delete_organ_data_dict(dict_name, organ_index)
 
-                if hdf5_tigeid in hdf_tiges_seuil_offset:
-                    # On regarde si la valeur enregistrée est pas None et
-                    # si c'est le cas on met la valeur de l'offset à 0
-                    tmp_offset = hdf_tiges_seuil_offset[hdf5_tigeid]
+                hdf5_organ_index = self.get_hdf5_organ_index(organ_index)
+
+                if hdf5_organ_index in hdf5_threshold_offsets:
+                    # Check whether the saved value of the offset is None.
+                    # In this case, set the offset to 0.
+                    tmp_offset = hdf5_threshold_offsets[hdf5_organ_index]
                     if tmp_offset is None:
                         tmp_offset = 0
-                    Tiges_seuil_offset[i] = tmp_offset
+                    threshold_offsets[organ_index] = tmp_offset
                 else:
-                    Tiges_seuil_offset[i] = 0
+                    threshold_offsets[organ_index] = 0
                     try:
-                        # Mise a jour des données de la tiges dans le fichier hdf5
-                        new_data_tige = {"Tiges_seuil_offset": Tiges_seuil_offset[i]}
-                        h5store.save_tige_dict_to_hdf(self.hdf5_file, hdf5_tigeid, new_data_tige)
+                        # Update organ data in the HDF5 file.
+                        new_organ_dict = {"Tiges_seuil_offset":
+                                          threshold_offsets[organ_index]}
+                        self.save_organ_data_dict(new_organ_dict, organ_index)
                     except Exception as e:
-                        print("Failed to update options")
+                        print("Failed to update the sensitivity threshold offset")
                         print(e)
 
-                if hdf5_tigeid in hdf_tiges_percent_diam:
-                    # On regarde si la valeur enregistrée est pas None et
-                    # si c'est le cas on met la valeur par défault de percent_diam
-                    tmp_percent_diam = hdf_tiges_percent_diam[hdf5_tigeid]
-                    if tmp_percent_diam is None:
-                        tmp_percent_diam = PERCENT_DIAM_DEFAULT
-                    Tiges_percent_diam[i] = tmp_percent_diam
+                if hdf5_organ_index in hdf5_diameter_ranges:
+                    # Check whether the saved value of the diameter range is None.
+                    # In this case, set the diameter range to its default value.
+                    tmp_diameter_range = hdf5_diameter_ranges[hdf5_organ_index]
+                    if tmp_diameter_range is None:
+                        tmp_diameter_range = PERCENT_DIAM_DEFAULT
+                    diameter_ranges[organ_index] = tmp_diameter_range
                 else:
-                    Tiges_percent_diam[i] = PERCENT_DIAM_DEFAULT
+                    diameter_ranges[organ_index] = PERCENT_DIAM_DEFAULT
                     try:
-                        # Mise a jour des données de la tiges dans le fichier hdf5
-                        new_data_tige = {'Tiges_percent_diam': Tiges_percent_diam[i]}
-                        h5store.save_tige_dict_to_hdf(self.hdf5_file, hdf5_tigeid, new_data_tige)
+                        # Update organ data in the HDF5 file.
+                        new_organ_dict = {'Tiges_percent_diam':
+                                          diameter_ranges[organ_index]}
+                        self.save_organ_data_dict(new_organ_dict, organ_index)
                     except Exception as e:
-                        print("Failed to update options")
+                        print("Failed to update the diameter detection range")
                         print(e)
 
-            if Nimgs > 0:
+            if self.nb_images > 0:
 
-                # Doit on faire un pre-processing pour estimer la taille max (en faisant la détection sur la dernière image)
-                if Nimgs > 5:
-                    # Preprocessing to guess the max size of the objects and set the crop zone for each of them
-                    # print('Pre-processing last image (to get maximum plant size)')
-                    pre_data = {}
-
+                if self.nb_images > 5:
+                    # Preprocessing to guess the max size of the objects and set the crop
+                    # zone for each of them.
                     pre_data = ProcessImages(file_names=self.hdf5_file,
-                                             num_images=[Nimgs-1, Nimgs],
+                                             num_images=[self.nb_images-1, self.nb_images],
                                              num_tiges=self.nb_organs,
                                              base_points=self.organ_bases,
                                              thread=is_thread,
                                              step=self.detection_step,
-                                             tiges_seuil_offset=Tiges_seuil_offset,
-                                             tiges_percent_diam=Tiges_percent_diam,
+                                             tiges_seuil_offset=threshold_offsets,
+                                             tiges_percent_diam=diameter_ranges,
                                              output_function=self.none_print)
 
-                    tiges_x = traite_tiges2(pre_data[0]['tiges_data'],
-                                            step=self.detection_step,
-                                            angle_0_360=self.angle_0_360.get())[0]
-                    max_array_size = tiges_x.shape[2] + 100
-                    # print("Maximum size for iterations: %i" % max_array_size)
+                    organs_x = traite_tiges2(pre_data[0]['tiges_data'],
+                                             step=self.detection_step,
+                                             angle_0_360=self.angle_0_360)[0]
+                    max_array_size = organs_x.shape[2] + 100
 
                 else:
                     max_array_size = 10000
 
-                # Creation du thread principal qui va traiter toutes les images
+                # Create the main thread, which will process the whole image sequence
                 self.processing_thread = Thread(
                         name="ImageProcessing",
                         target=ProcessImages,
@@ -415,43 +409,32 @@ class Interekt:
                                 'thread':is_thread,
                                 'step': self.detection_step,
                                 'outputdata':self.data_out,
-                                'tiges_seuil_offset': Tiges_seuil_offset,
-                                'tiges_percent_diam': Tiges_percent_diam,
+                                'tiges_seuil_offset': threshold_offsets,
+                                'tiges_percent_diam': diameter_ranges,
                                 'memory_size': max_array_size,
-                                'crops':Crops_data})
+                                'crops': Crops_data})
 
-                # On lance le thread
+                # Launch the thread
                 self.processing_thread.setDaemon(True)
                 self.processing_thread.start()
 
-                # Lance la fonction qui va surveiller l'avancement du traitement des images
+                # Launch the method which will monitor how image processing is proceeding
                 self.check_process()
 
 
     def postprocess_data(self, save_to_hdf5=False, causette=True):
-        """Fonction qui lance le post processing pour sortir les variation
-        temporelles des données issues du traitement des tiges. Elle
-        utilise la fonction traite_tiges2 de new_libgravimacro qui permet
-        de lisser les squelettes et renvoie les séries temporelles pour
-        l'angle au bout (moyennée sur un certain nombre de points le long
-        de la tige) "tiges_tip_angles" (dimension Ntiges x Nimages), la taille
-        "tiges_lengths" (dimension Ntiges x Nimages), le squelette (x
-        centre et y centre) de la tige lissé ("tiges_x", "tige_y",
-        dimension Ntiges x Nimages x abscisse curv), un zip(x,y) contenant
-        les squelette ("tiges_lines") et la délimitation de la zone le
-        long du profil de la tige ou l'on fait la moyenne de l'angle au
-        bout ("tiges_measure_zone", dimension Ntiges x Nimages)
+        """Launch postprocessing to compute useful spatiotemporal data.
+
+        This method calls 'traite_tiges2' from 'new_libgravimacro' to smooth the extracted
+        skeletons and compute lengths, angles and curvatures.
         """
         if not self.organ_data:  # if no organ has been processed
             return
 
-#        # Retrieve the detection step from the h5 file
-#        self.detection_step = h5store.get_detection_step(self.hdf5_file)
+        cutoffs = self.get_number_of_points_to_remove_from_organ_end()
 
-        cutoffs = h5store.get_number_of_points_to_remove_from_organ_end(self.hdf5_file)
-
-        tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles, tiges_tip_angles, \
-                tiges_curvatures, tiges_lines, tiges_measure_zone = traite_tiges2(
+        organs_x, organs_y, organs_s, organs_lengths, organs_angles, organs_tip_angles, \
+                organs_curvatures, organs_lines, organs_measure_zone = traite_tiges2(
                         self.organ_data, step=self.detection_step, cutoffs=cutoffs,
                         spline_smoothing=self.spline_smoothing,
                         angle_0_360=self.angle_0_360,
@@ -459,21 +442,21 @@ class Interekt:
                         causette=causette)
 
         if save_to_hdf5:
-            for id_tige in range(len(tiges_x)):
-                data_tmp = {"smooth_xc": tiges_x[id_tige],
-                            "smooth_yc": tiges_y[id_tige],
-                            "smooth_s": tiges_s[id_tige],
-                            "taille": tiges_lengths[id_tige],
-                            "angle": tiges_angles[id_tige],
-                            "angle_au_bout": tiges_tip_angles[id_tige],
-                            "curvatures": tiges_curvatures[id_tige],
-                            "angle_zone_de_mesure": tiges_measure_zone[id_tige]}
+            for organ_index in range(len(organs_x)):
+                data_tmp = {"smooth_xc": organs_x[organ_index],
+                            "smooth_yc": organs_y[organ_index],
+                            "smooth_s": organs_s[organ_index],
+                            "taille": organs_lengths[organ_index],
+                            "angle": organs_angles[organ_index],
+                            "angle_au_bout": organs_tip_angles[organ_index],
+                            "curvatures": organs_curvatures[organ_index],
+                            "angle_zone_de_mesure": organs_measure_zone[organ_index]}
 
-                tigeidhdf = self.get_hdf5_organ_index(id_tige)
-                h5store.save_tige_dict_to_hdf(self.hdf5_file, tigeidhdf, data_tmp)
+                self.save_organ_data_dict(data_tmp, organ_index)
         else:
-            return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
-                    tiges_tip_angles, tiges_curvatures, tiges_lines, tiges_measure_zone)
+            return (organs_x, organs_y, organs_s, organs_lengths, organs_angles,
+                    organs_tip_angles, organs_curvatures, organs_lines,
+                    organs_measure_zone)
 
     ###############################################################################
 
@@ -532,11 +515,27 @@ class Interekt:
         hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
         return h5store.is_data(self.hdf5_file, data_name, hdf5_organ_id)
 
-    def get_postprocessed_dict(self, dict_name, organ_index):
-        """Get selected data from postprocessing as a dictionnary."""
-        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
-        return h5store.get_postprocessing(self.hdf5_file, dict_name,
-                                          tige_num=hdf5_organ_id)
+    def get_postprocessed_dict(self, dict_name, organ_index=None):
+        """Get selected data from postprocessing as a dictionnary.
+
+        Parameters
+        ----------
+        dict_name, str:
+            Name of the dictionary containing the data to retrieve.
+            This name should match a group or a variable in the group
+            "data/tige{tige_num}/postprocessing" of HDF5 file.
+
+        organ_index, None or int:
+            Organ index from which we want to retrieve data.
+            If None, return a dictionary whose keys are organ indexes and
+            values are the required postprocessed dictionary.
+        """
+        if organ_index is not None:
+            hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+            return h5store.get_postprocessing(self.hdf5_file, dict_name,
+                                              organ_index=hdf5_organ_id)
+        else:
+            return h5store.get_postprocessing(self.hdf5_file, dict_name)
 
     def get_postprocessed_data(self, organ_index, return_measure_zone=False):
         """
@@ -604,13 +603,23 @@ class Interekt:
         hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
         h5store.save_tige_dict_to_hdf(self.hdf5_file, hdf5_organ_id, dictionary)
 
+    def delete_organ_data_dict(self, dict_name, organ_index=None):
+        """Delete a dictionary of data for a given organ in the HDF5 file.
+
+        If 'organ_index' is None, the dictionary is deleted for all organs.
+        """
+        if organ_index is not None:
+            hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+            h5store.delete_tige_dict_in_hdf(self.hdf5_file, hdf5_organ_id, dict_name)
+        else:
+            # iterate over all organs
+            for organ_index in range(self.nb_organs):
+                hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+                h5store.delete_tige_dict_in_hdf(self.hdf5_file, hdf5_organ_id, dict_name)
+
     ###############################################################################
 
     ########################## IMAGE-RELATED METHODS ##############################
-
-    def get_number_of_images(self):
-        """Return the number of images stored in the HDF5 file."""
-        return h5store.get_number_of_images(self.hdf5_file)
 
     def get_image(self, image_index, resolution):
         """Return an image from the HDF5 file at a given resolution."""
@@ -650,11 +659,9 @@ class Interekt:
         - mask: a mask array for excluding the above-mentioned image
         """
 
-        nb_images = h5store.get_number_of_images(self.hdf5_file)
-
         # We define a mask which will be useful if the steady-state image
         # has to be excluded from time series.
-        mask = ones(nb_images, dtype=bool)
+        mask = ones(self.nb_images, dtype=bool)
         if (self.steady_state_image is not None
                 and self.exclude_steady_state_from_time_series):
             excluded_image = self.steady_state_image
@@ -733,7 +740,7 @@ class Interekt:
                           "dAdt unit TeX": r"rad.h$^{-1}$"}
 
         else:
-            times = arange(1, nb_images+1)  # time = image number
+            times = arange(1, self.nb_images+1)  # time = image number
 
             # one tick every 60 minutes if photos taken every 6 minutes
             # (this is a legacy from the Murinas project)

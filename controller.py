@@ -26,6 +26,17 @@ class Controller():
         photo_times_extracted = self.model.load_hdf5_file(hdf5_file)
         return photo_times_extracted
 
+    def refresh_plot(self, keep_zoom=True, force_clear=True):
+        current_image = self.view.cur_image
+        # Replot the current image, with the organ skeleton
+        self.view.plot_image(current_image, keep_zoom=keep_zoom, force_clear=force_clear)
+
+        self.view.change_button_state()
+        self.view.progress_bar.stop()
+
+        # Restore focus on the current canvas
+        self.view.canvas.get_tk_widget().focus_force()
+
     def create_new_organ(self, base):
         """Create and store a new organ given its base."""
         self.model.create_new_organ(base)
@@ -37,6 +48,10 @@ class Controller():
     def remove_all_organs(self):
         """Remove all organs from the Model."""
         self.model.remove_all_organs()
+
+    def launch_process(self):
+        """Launch the skeleton extraction process."""
+        self.model.launch_process()
 
     def postprocess_data(self):
         """Launch postprocessing of data in the Model."""
@@ -109,7 +124,7 @@ class Controller():
 
     def get_number_of_images(self):
         """Return the number of stored images."""
-        return self.model.get_number_of_images()
+        return self.model.nb_images
 
     def get_image(self, image_index, resolution):
         """Return an image at a given resolution."""

@@ -4771,11 +4771,10 @@ class View():
         pass
 
     def launch_process(self):
-        """
-        """
+        """Launch the skeleton extraction process."""
+        self.controller.launch_process()
         #TODO
         # self.set_plot_objects()
-        pass
 
     ########################## LOAD FILES #####################################
 

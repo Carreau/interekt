@@ -569,16 +569,14 @@ def save_tige_dict_to_hdf(hdf5file, tige_id, dict_data):
              mode='a', create_dataset_args=hdf5_create_args)
 
 
-def delete_tige_dict_in_hdf(hdf5file, tige_id, dict_name):
-    """
-    Delete an organ-related data dictionnary from an hdf5 file.
+def delete_tige_dict_in_hdf(hdf5file, organ_index, dict_name):
+    """Delete an organ-related data dictionary from an hdf5 file.
 
-    The dictionnary is supposed to be in /data/tige{tige_id}/postprocessing/...
+    The dictionary is supposed to be in /data/tige{tige_id}/postprocessing/...
     """
-    dict_group = '/data/tige%i/postprocessing/%s' % (tige_id, dict_name)
-    # Test whether the group
+    dict_group = '/data/tige%i/postprocessing/%s' % (organ_index, dict_name)
     with h5py.File(hdf5file, 'a') as f:
-        if dict_group in f:
+        if dict_group in f:  # check whether the group exists
             del f[dict_group]
 
 
@@ -678,48 +676,46 @@ def get_detection_step(hdf5file):
     return step
 
 
-def get_postprocessing(hdf5file, postprocessing_name, tige_num=None):
-    """
+def get_postprocessing(hdf5file, postprocessing_name, organ_index=None):
+    """Function for retrieving postprocessing data from the HDF5 file.
 
-    Fonction pour récupérer les données de post traitement stockées
-    dans le fichier hdf5, retourne un dictionnaire avec ces données
+    Returns a dictionary.
 
-    Paramètres:
-    -----------
-
+    Parameters
+    ----------
     hdf5file, str:
-        Fichier hdf5 contenant les données.
+        HDF5 file storing the data.
 
     postprocessing_name, str:
-        Nom du dictionnaire contenant les données que l'on veut
-        récupérer ce nom doit correspondre à un group ou une variable
-        dans le groupe "data/tige{tige_num}/postprocessing" fichier
-        hdf5.
+        Name of the dictionary containing the data to retrieve.
+        This name should match a group or a variable in the group
+        "data/tige{tige_num}/postprocessing" of HDF5 file.
 
-    tige_num, None or int:
-       Donne le numéro de la tige pour laquelle on veut récupérer ces
-       infos, si tige_num=None, on renvoi un dictionnaire dont les
-       clefs sont les numéros des tiges et les valeurs le dictionnaire
-       de postprocessing demandé.
+    organ_index, None or int:
+        Organ index (in the HDF5 file) from which we want to retrieve data.
+        If None, returns a dictionary whose keys are organ indexes and values
+        are the required postprocessed dictionary.
     """
 
-    dataout = None
-    if tige_num is None:
-        tiges_ids = get_tiges_indices(hdf5file)
-        dataout = {}
-        for i in tiges_ids:
+    data_out = None
+    if organ_index is None:
+        organ_indices = get_tiges_indices(hdf5file)
+        data_out = {}
+        for i in organ_indices:
             if is_postprocessing(hdf5file, postprocessing_name, i):
-                data_location = '/data/tige%i/postprocessing/%s' % (i, postprocessing_name)
-                dataout[i] = h5todict(hdf5file, path=data_location)
+                data_location = '/data/tige%i/postprocessing/%s'%(i,
+                                                                  postprocessing_name)
+                data_out[i] = h5todict(hdf5file, path=data_location)
             else:
-                dataout[i] = None
+                data_out[i] = None
 
     else:
-        if is_postprocessing(hdf5file, postprocessing_name, tige_num):
-            data_location = '/data/tige%i/postprocessing/%s' % (tige_num, postprocessing_name)
-            dataout = h5todict(hdf5file, path=data_location)
+        if is_postprocessing(hdf5file, postprocessing_name, organ_index):
+            data_location = '/data/tige%i/postprocessing/%s'%(organ_index,
+                                                              postprocessing_name)
+            data_out = h5todict(hdf5file, path=data_location)
 
-    return dataout
+    return data_out
 
 def is_postprocessing(hdf5file, postprocessing_name, tige_num):
     """
