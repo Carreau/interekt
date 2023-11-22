@@ -50,12 +50,29 @@ class Controller():
         self.model.remove_all_organs()
 
     def launch_process(self):
-        """Launch the skeleton extraction process."""
+        """Launch image processing in the Model to extract skeletons."""
         self.model.launch_process()
 
-    def postprocess_data(self):
-        """Launch postprocessing of data in the Model."""
-        self.model.postprocess_data(save_to_hdf5=True)
+    def is_processing(self):
+        """Return True if image processing is ongoing in the Model."""
+        return self.model.processing_thread.is_alive()
+
+    def take_action_after_skeleton_extraction(self):
+        """Called after skeleton extraction is completed.
+
+        Join the image-processing thread and reset processing informations
+        in the Model. Then, process annd postprocessed data of the extracted
+        skeletons. Finally, reload organ data in the Model from the result file.
+        """
+        self.model.processing_thread.join()
+        self.model.processing_infos = None
+        self.model.process_data()
+        self.model.postprocess_data(save=True)
+        self.model.load_organ_data()
+
+    def postprocess_data(self, save=True):
+        """Launch postprocessing of extracted data in the Model."""
+        self.model.postprocess_data(save=save)
 
     def get_postprocessed_dict(self, dict_name, organ_index):
         """Get selected postprocessed data for a given organ as a dictionary."""

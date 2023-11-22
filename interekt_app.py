@@ -48,8 +48,8 @@ Changes:
 __version__ = '2023-08-03'
 
 import sys, os
-import time
-import queue
+import gettext  # internationalization
+from collections import OrderedDict
 
 import tkinter as Tk
 
@@ -61,10 +61,8 @@ from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, Na
 
 import pandas as pd
 
+import queue
 from threading import Thread
-from collections import OrderedDict
-
-import gettext  # internationalization
 
 from new_libgravimacro import (ProcessImages, traite_tiges2,
                                moving_average, compute_moving_window_size,
@@ -82,13 +80,6 @@ PERCENT_DIAM_DEFAULT = 1.4    # default value chosen by Hugo
 class Interekt:
 
     def __init__(self):
-
-        # Store the thread that runs image processing
-        self.processing_thread = None
-
-        # Data on the image-processing thread
-        self.data_out = None
-        self.processing_infos = None
 
         # Path to the HDF5 file where data are stored
         self.hdf5_file = None
@@ -120,11 +111,18 @@ class Interekt:
         # plotting time series
         self.exclude_steady_state_from_time_series = False
 
-        # Image scale, i.e. conversion factor from pixel to centimmeters
+        # Image scale, i.e. conversion factor from pixel to centimeters
         self.scale_cmpix = None
 
         # Theoretical model used for interpreting data
         self.model = "No model"
+
+        # Store the thread that runs image processing
+        self.processing_thread = None
+
+        # Data on the image-processing thread
+        self.data_out = None
+        self.processing_infos = None
 
     @property
     def detection_step(self):
@@ -176,7 +174,7 @@ class Interekt:
         """
         self._spline_smoothing = bool(value)
         if self.hdf5_file is not None:
-            self.postprocess_data(save_to_hdf5=True)
+            self.postprocess_data(save=True)
 
     @property
     def angle_0_360(self):
@@ -190,7 +188,7 @@ class Interekt:
         """
         self._angle_0_360 = bool(value)
         if self.hdf5_file is not None:
-            self.postprocess_data(save_to_hdf5=True)
+            self.postprocess_data(save=True)
 
     ###########################################################################
 
@@ -253,59 +251,20 @@ class Interekt:
 
     ############################## DATA PROCESSING ################################
 
-    def plot_progress(self, **kwargs):
+    def update_processing_infos(self, **kwargs):
+        """Called by the image-processing thread to update informations."""
         self.processing_infos = kwargs
 
     def none_print(self, **kwargs):
         output = kwargs
-
-    def check_process(self):
-        if self.processing_thread.is_alive():
-            time.sleep(0.2)
-            self.check_process()
-
-        else:
-            self.processing_thread.join()
-            self.processing_infos = None
-            try:
-                self.process_data()
-            except Exception as e:
-                print('Failed to process data')
-                print(e)
-
-    def process_data(self):
-        """Process the raw skeleton and store data into the hdf5 file."""
-        # Get queue result
-        self.data_out = self.data_out.get()
-
-        # When it's done get the organ_data from data_out
-        self.organ_data = self.data_out['data']['tiges_data']
-
-        print("Saving data into the .h5 file")
-        for idx in range(self.nb_organs):
-            organ_name = self.organ_names[idx]
-            hdf5_idx = self.get_hdf5_organ_index(idx)
-            h5store.tige_to_hdf5(self.hdf5_file, hdf5_idx, organ_name,
-                                 self.organ_bases[idx],
-                                 self.organ_data.xc[idx], self.organ_data.yc[idx],
-                                 self.organ_data.theta[idx], self.organ_data.diam[idx],
-                                 self.organ_data.xb1[idx], self.organ_data.yb1[idx],
-                                 self.organ_data.xb2[idx], self.organ_data.yb2[idx])
-
-        # Launch processing and save it into the hdf5 file
-        print("Processing extracted data")
-        self.postprocess_data(save_to_hdf5=True)
-
-        # Reload organ data from the hdf5 file
-        self.load_organ_data()
 
     def launch_process(self):
         """Launch the skeleton extraction process.
 
         The process is launched on each organ base given by the user.
         """
-        Crops_data = []
         is_thread = True
+        Crops_data = []
 
         if self.nb_organs > 0:
 
@@ -404,7 +363,7 @@ class Interekt:
                                 'num_images':'all',
                                 'num_tiges':self.nb_organs,
                                 'base_points':self.organ_bases,
-                                'output_function':self.plot_progress,
+                                'output_function':self.update_processing_infos,
                                 #'output_function_args': {'root':root},
                                 'thread':is_thread,
                                 'step': self.detection_step,
@@ -418,11 +377,26 @@ class Interekt:
                 self.processing_thread.daemon = True
                 self.processing_thread.start()
 
-                # Launch the method which will monitor how image processing is proceeding
-                self.check_process()
+    def process_data(self):
+        """Process the raw skeleton and store data into the hdf5 file."""
+        # Get queue result
+        self.data_out = self.data_out.get()
 
+        # When it's done get the organ_data from data_out
+        self.organ_data = self.data_out['data']['tiges_data']
 
-    def postprocess_data(self, save_to_hdf5=False, causette=True):
+        print("Saving data into the .h5 file")
+        for idx in range(self.nb_organs):
+            organ_name = self.organ_names[idx]
+            hdf5_idx = self.get_hdf5_organ_index(idx)
+            h5store.tige_to_hdf5(self.hdf5_file, hdf5_idx, organ_name,
+                                 self.organ_bases[idx],
+                                 self.organ_data.xc[idx], self.organ_data.yc[idx],
+                                 self.organ_data.theta[idx], self.organ_data.diam[idx],
+                                 self.organ_data.xb1[idx], self.organ_data.yb1[idx],
+                                 self.organ_data.xb2[idx], self.organ_data.yb2[idx])
+
+    def postprocess_data(self, save=True, causette=True):
         """Launch postprocessing to compute useful spatiotemporal data.
 
         This method calls 'traite_tiges2' from 'new_libgravimacro' to smooth the extracted
@@ -441,7 +415,7 @@ class Interekt:
                         return_measure_zone=True,
                         causette=causette)
 
-        if save_to_hdf5:
+        if save:
             for organ_index in range(len(organs_x)):
                 data_tmp = {"smooth_xc": organs_x[organ_index],
                             "smooth_yc": organs_y[organ_index],
@@ -890,7 +864,7 @@ class LanguageSelector:
         # If a data file has been given in command line, load it now
         if hdf5_file is not None:
             interekt.load_hdf5_file(hdf5_file)
-            interekt.postprocess_data(save_to_hdf5=True)
+            interekt.postprocess_data(save=True)
             view.set_plot_objects()
             view.plot_image(0, force_clear=True)
             view.update_button_states()

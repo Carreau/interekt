@@ -5,7 +5,6 @@
 """
 
 import sys, os
-import queue
 
 import tkinter as Tk
 from tkinter import filedialog, messagebox
@@ -40,10 +39,7 @@ import pandas as pd
 
 import re
 finddigits = re.compile(r'\d+?')
-from threading import Thread
 from collections import OrderedDict
-
-import gettext  # internationalization
 
 from new_libgravimacro import (traite_tige2,
                                moving_average, compute_moving_window_size,
@@ -381,28 +377,6 @@ def _export_meandata_for_each_tiges():
 
 
 ###############################################################################
-
-def update_tk_progress(infos, root):
-    global old_step
-    if infos is not None:
-
-        im_num = infos['inum']
-        old_num = infos['old_inum']
-        tot = infos['tot']
-        start_msg = _("Image processing")
-        msg = start_msg + " %i / %i"%(int(im_num),int(tot))
-        root.wm_title("Interekt | %s"%msg)
-        root.update_idletasks()
-
-        #New version with Tk progressbar
-        if im_num != old_step and tot > 1:
-            old_step = im_num
-            #print(old_step, nstep, nstep-old_step)
-            dstep = (im_num-old_num)/float(tot-1) * 100.
-            #print(dstep)
-            interekt.progress_bar.step(dstep)
-            interekt.progress_bar.update_idletasks()
-            root.update()
 
 ###############################################################################
 #                                                                             #
@@ -3418,7 +3392,7 @@ class SettingsPopup(Tk.Toplevel):
         new_offset = self.tk_offset.get()
         new_percent_diam = self.tk_percent_diam.get()
         try:
-            # Update organ data in the hdf5 file
+            # Save new organ settings
             new_data_dict = {"Tiges_seuil_offset": new_offset,
                              'Tiges_percent_diam': new_percent_diam}
             self.controller.save_organ_data_dict(new_data_dict, self.organ_index)
@@ -3676,9 +3650,7 @@ class View():
                 master=buttonFrame, text=_("Suppress all marks"),
                 command=self._suppr_all_marks, state=Tk.DISABLED)
 
-        # Progress bar for data processing
-        self.progress_bar = Progressbar(master=self.parent, mode='determinate')
-
+        # Place buttons on the upper part of the main window, using a grid
         self.button_ouvrir.grid(row=0, column=0)
         self.button_listimages.grid(row=0, column=1)
         self.button_add_base.grid(row=0, column=2)
@@ -3687,6 +3659,10 @@ class View():
         self.button_addmark.grid(row=0, column=5)
         self.button_suppr_all_marks.grid(row=0, column=6)
 
+        # Progress bar for showing progress of data processing
+        self.progress_bar = Progressbar(master=self.parent, mode='determinate')
+
+        # Place the progress bar at the bottom of the main window
         self.progress_bar.grid(row=2, columnspan=2, sticky=Tk.E+Tk.W)
 
         #Floating menu (pour afficher des infos pour une tige)
@@ -4171,6 +4147,8 @@ class View():
         self.tk_toplevel_organ_settings = SettingsPopup(
                 self.parent, self.controller, self.cur_organ)
         self.tk_toplevel_organ_settings.lift()
+
+    ###########################################################################
 
     ##################### HANDLING OF THE IMAGE LIST ###########################
 
@@ -4770,11 +4748,7 @@ class View():
         #TODO
         pass
 
-    def launch_process(self):
-        """Launch the skeleton extraction process."""
-        self.controller.launch_process()
-        #TODO
-        # self.set_plot_objects()
+    ###########################################################################
 
     ########################## LOAD FILES #####################################
 
@@ -4927,3 +4901,58 @@ class View():
 
         # Restore focus on the current canvas
         self.canvas.get_tk_widget().focus_force()
+
+    ###########################################################################
+
+    ########################## IMAGE PROCESSING ###############################
+
+    def launch_process(self):
+        """Launch the skeleton extraction process and data processing."""
+        self.controller.launch_process()
+        # Launch the method which will monitor how image processing is proceeding
+        self.check_process()
+
+    def check_process(self):
+        """Check whether image processing is completed.
+
+        After completioon, launch the processing and postprocessing of extracted data,
+        and update the plot.
+        """
+        if self.controller.is_processing():
+            # time.sleep(0.3)
+            # self.check_process()
+            self.parent.after(20, self.check_process)
+        else:
+            print("Processing completed")
+            self.controller.take_action_after_skeleton_extraction()
+            # Replot the current image, with the organ skeletons
+            self.set_plot_objects()
+            self.plot_image(self.cur_image, force_clear=True, keep_zoom=True)
+            # Update widgets
+            self.update_button_states()
+            #self.progress_bar.stop()
+            # Restore focus on the current canvas
+            self.canvas.get_tk_widget().focus_force()
+
+    def update_progress_bar(self, infos, root):
+        global old_step
+        if infos is not None:
+
+            im_num = infos['inum']
+            old_num = infos['old_inum']
+            tot = infos['tot']
+            start_msg = _("Image processing")
+            msg = start_msg + " %i / %i"%(int(im_num),int(tot))
+            root.wm_title("Interekt | %s"%msg)
+            root.update_idletasks()
+
+            #New version with Tk progressbar
+            if im_num != old_step and tot > 1:
+                old_step = im_num
+                #print(old_step, nstep, nstep-old_step)
+                dstep = (im_num-old_num)/float(tot-1) * 100.
+                #print(dstep)
+                interekt.progress_bar.step(dstep)
+                interekt.progress_bar.update_idletasks()
+                root.update()
+
