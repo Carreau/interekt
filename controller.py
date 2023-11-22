@@ -57,6 +57,13 @@ class Controller():
         """Return True if image processing is ongoing in the Model."""
         return self.model.processing_thread.is_alive()
 
+    def get_processing_info(self):
+        """Return information on ongoing image processing in the Model.
+
+        The returned object is a dictionary.
+        """
+        return self.model.processing_info
+
     def take_action_after_skeleton_extraction(self):
         """Called after skeleton extraction is completed.
 

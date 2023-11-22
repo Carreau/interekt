@@ -122,7 +122,7 @@ class Interekt:
 
         # Data on the image-processing thread
         self.data_out = None
-        self.processing_infos = None
+        self.processing_info = None
 
     @property
     def detection_step(self):
@@ -251,9 +251,9 @@ class Interekt:
 
     ############################## DATA PROCESSING ################################
 
-    def update_processing_infos(self, **kwargs):
+    def update_processing_info(self, **kwargs):
         """Called by the image-processing thread to update informations."""
-        self.processing_infos = kwargs
+        self.processing_info = kwargs
 
     def none_print(self, **kwargs):
         output = kwargs
@@ -363,7 +363,7 @@ class Interekt:
                                 'num_images':'all',
                                 'num_tiges':self.nb_organs,
                                 'base_points':self.organ_bases,
-                                'output_function':self.update_processing_infos,
+                                'output_function':self.update_processing_info,
                                 #'output_function_args': {'root':root},
                                 'thread':is_thread,
                                 'step': self.detection_step,

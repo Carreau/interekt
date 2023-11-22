@@ -3662,6 +3662,10 @@ class View():
         # Progress bar for showing progress of data processing
         self.progress_bar = Progressbar(master=self.parent, mode='determinate')
 
+        # The previous step in image processing has to be store for updating the progress
+        # bar
+        self.previous_step = 0
+
         # Place the progress bar at the bottom of the main window
         self.progress_bar.grid(row=2, columnspan=2, sticky=Tk.E+Tk.W)
 
@@ -4919,8 +4923,7 @@ class View():
         and update the plot.
         """
         if self.controller.is_processing():
-            # time.sleep(0.3)
-            # self.check_process()
+            self.update_progress_bar()
             self.parent.after(20, self.check_process)
         else:
             print("Processing completed")
@@ -4929,30 +4932,35 @@ class View():
             self.set_plot_objects()
             self.plot_image(self.cur_image, force_clear=True, keep_zoom=True)
             # Update widgets
+            self.update_progress_bar()
             self.update_button_states()
-            #self.progress_bar.stop()
             # Restore focus on the current canvas
             self.canvas.get_tk_widget().focus_force()
 
-    def update_progress_bar(self, infos, root):
-        global old_step
-        if infos is not None:
+    def update_progress_bar(self):
+        """Update the state of the progress bar in the main window.
 
-            im_num = infos['inum']
-            old_num = infos['old_inum']
-            tot = infos['tot']
+        This method is called during the image processing for extracting skeletons.
+        """
+        processing_info = self.controller.get_processing_info()
+
+        if processing_info is not None:
+
+            image_number = int(processing_info['inum'])
+            previous_number = int(processing_info['old_inum'])
+            total = int(processing_info['tot'])
             start_msg = _("Image processing")
-            msg = start_msg + " %i / %i"%(int(im_num),int(tot))
-            root.wm_title("Interekt | %s"%msg)
-            root.update_idletasks()
+            msg = start_msg + f" {image_number} / {total}"
+            self.parent.wm_title("Interekt | %s"%msg)
+            self.parent.update_idletasks()
 
-            #New version with Tk progressbar
-            if im_num != old_step and tot > 1:
-                old_step = im_num
-                #print(old_step, nstep, nstep-old_step)
-                dstep = (im_num-old_num)/float(tot-1) * 100.
-                #print(dstep)
-                interekt.progress_bar.step(dstep)
-                interekt.progress_bar.update_idletasks()
-                root.update()
+            if image_number != self.previous_step and total > 1:
+                self.previous_step = image_number
+                dstep = (image_number - previous_number) / (total - 1) * 100
+                self.progress_bar.step(dstep)
+                self.progress_bar.update_idletasks()
+                self.parent.update()
 
+        else:
+            self.progress_bar.stop()
+            self.previous_step = 0
