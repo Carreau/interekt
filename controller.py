@@ -14,10 +14,6 @@ class Controller():
         """Set the HDF5 file in the Model."""
         self.model.hdf5_file = hdf5_file
 
-#     def get_hdf5_file(self):
-#         """Get the HDF5 file from the Model."""
-#         return self.model.hdf5_file
-
     def load_data_from_hdf5_file(self, hdf5_file):
         """Load data from a HDF5 file and postprocess them.
 
@@ -25,17 +21,6 @@ class Controller():
         """
         photo_times_extracted = self.model.load_hdf5_file(hdf5_file)
         return photo_times_extracted
-
-    def refresh_plot(self, keep_zoom=True, force_clear=True):
-        current_image = self.view.cur_image
-        # Replot the current image, with the organ skeleton
-        self.view.plot_image(current_image, keep_zoom=keep_zoom, force_clear=force_clear)
-
-        self.view.change_button_state()
-        self.view.progress_bar.stop()
-
-        # Restore focus on the current canvas
-        self.view.canvas.get_tk_widget().focus_force()
 
     def create_new_organ(self, base):
         """Create and store a new organ given its base."""
