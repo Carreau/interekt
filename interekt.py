@@ -483,9 +483,6 @@ def _export_to_csv():
 
     if len(outfileName) > 0:
 
-        # Creation du tableau Pandas pour stocquer les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon'])
-
         # Récupérations des id des tiges dans le fichier h5
         hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
         tiges_names = h5store.get_tiges_names(hdf5file)
@@ -497,7 +494,8 @@ def _export_to_csv():
         else:
             tps = arange(len(pictures_names))
 
-        # Boucle sur les tiges
+        output = []
+        # Loop over organs
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
@@ -506,13 +504,14 @@ def _export_to_csv():
             tige_R = tiges_data.diam[i] / 2
             tige_name = tiges_names[i]
 
-            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
-                                     'temps': tps, 'taille': tige_taille,
+            data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
+                                     'angle': tige_tip_angle, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1)})
+            output.append(data_tmp)
 
-            data_out = data_out.append(data_tmp, ignore_index=True)
+        data_out = pd.concat(output)
 
-        #Add some usefull data
+        # Add some usefull data
         output = []
         for tige, datatige in data_out.groupby('tige'):
             # print(dataout.tige)
@@ -530,8 +529,8 @@ def _export_to_csv():
             datatige.loc[:,'x base (pix)'] = [tiges_data.xc[itige,:,0].mean()]*len(datatige.index)
             output += [datatige]
 
-        dataout = pd.concat(output)
-        print(dataout.head())
+        dataout = pd.concat(output, ignore_index=True)
+        print("Saved in %s" % outfileName)
         dataout.to_csv(outfileName, index=False)
 
 def _export_time_series_and_skeletons_to_csv():
@@ -550,10 +549,6 @@ def _export_time_series_and_skeletons_to_csv():
                 initialdir=base_dir_path)
 
     if len(outfileName) > 0:
-        # Creating a Pandas DataFrame for storing data
-        data_out = pd.DataFrame(columns=[
-            'organ', 'image name', 'time', 'tip angle', 'length', 'mean radius',
-            'mean curvature', 'x', 'y'])
 
         # Retrieving organ ids from the h5 file
         hdf_organ_ids = h5store.get_tiges_indices(hdf5file)
@@ -566,7 +561,7 @@ def _export_time_series_and_skeletons_to_csv():
         else:
             times = arange(len(image_names))
 
-        # Loop on organs
+        output = []
         for i in range(len(base_tiges)):
 
             hdfid = hdf_organ_ids[i]
@@ -580,10 +575,9 @@ def _export_time_series_and_skeletons_to_csv():
                      'tip angle': tip_angles, 'length': lengths,
                      'mean radius': R.mean(1), 'mean curvature': curvatures.mean(1),
                      'x': x.tolist(), 'y': y.tolist()})
+            output.append(data_tmp)
 
-            data_out = data_out.append(data_tmp, ignore_index=True)
-
-        print(data_out.head())
+        data_out = pd.concat(output, ignore_index=True)
         print("Saved in %s" % outfileName)
         data_out.to_csv(outfileName, index=False)
 
@@ -604,9 +598,6 @@ def _export_mean_to_csv():
 
     if len(outfileName) > 0:
 
-        # Creation du tableau Pandas pour stocquer les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon'])
-
         # Récupérations des id des tiges dans le fichier h5
         hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
         tiges_names = h5store.get_tiges_names(hdf5file)
@@ -618,7 +609,7 @@ def _export_mean_to_csv():
         else:
             tps = arange(len(pictures_names))
 
-        # Boucle sur les tiges
+        output = []
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
@@ -627,12 +618,12 @@ def _export_mean_to_csv():
             tige_R = tiges_data.diam[i] / 2
             tige_name = tiges_names[i]
 
-            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
-                                     'temps': tps, 'taille': tige_taille,
+            data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
+                                     'angle': tige_tip_angle, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1)})
+            output.append(data_tmp)
 
-            data_out = data_out.append(data_tmp, ignore_index=True)
-
+        data_out = pd.concat(output, ignore_index=True)
 
         #Creation de la moyenne
         datamoy = data_out.groupby('temps').mean()
@@ -656,12 +647,11 @@ def _export_meandata_for_each_tiges():
     tiges/racines
     """
 
-    #Ask for a directory where to save all files
+    # Ask for a directory where to save all files
     outdir = filedialog.askdirectory(
             title="Choisir un répertoire pour sauvegarder les tiges")
+
     if len(outdir) > 0:
-        # Creation du tableau Pandas pour stocquer les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon'])
 
         # Récupérations des id des tiges dans le fichier h5
         hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
@@ -674,7 +664,7 @@ def _export_meandata_for_each_tiges():
         else:
             tps = arange(len(pictures_names))
 
-        # Boucle sur les tiges
+        output = []
         for i in range(len(base_tiges)):
 
             hdfid = hdf_tiges_id[i]
@@ -683,11 +673,12 @@ def _export_meandata_for_each_tiges():
             tige_R = tiges_data.diam[i] / 2
             tige_name = tiges_names[i]
 
-            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
-                                     'temps': tps, 'taille': tige_taille,
+            data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
+                                     'angle': tige_tip_angle, 'taille': tige_taille,
                                      'rayon': tige_R.mean(1)})
+            output.append(data_tmp)
 
-            data_out = data_out.append(data_tmp, ignore_index=True)
+        data_out = pd.concat(output, ignore_index=True)
 
         #Loop over tiges
         for tige, datatige in data_out.groupby('tige'):
