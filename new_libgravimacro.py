@@ -28,7 +28,7 @@ from numpy import (array, asarray, uint8, ma, arctan2, sqrt, flatnonzero,
                    gradient, sign, ctypeslib, ones, vstack, hstack,
                    arange, sin, cos, diff, linspace, tan, convolve,
                    cumsum, rad2deg, zeros, zeros_like, pi, log, exp,
-                   deg2rad, arange, concatenate, mat, insert)
+                   deg2rad, arange, concatenate, insert)
 from numpy.linalg import pinv
 
 from pylab import where
