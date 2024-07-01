@@ -3849,7 +3849,7 @@ def _export_tige_id_mapper_to_csv(summary=True):
         model = interekt.model.get()
 
         ntiges = len(base_tiges)
-        output = pd.DataFrame()
+        output_list = []   # list of dicts, one for each organ
         column_names = []  # to keep column name order
         if summary:
             for i in range(ntiges):
@@ -3929,7 +3929,7 @@ def _export_tige_id_mapper_to_csv(summary=True):
                 if len(new_column_names) > len(column_names):
                     column_names = new_column_names
 
-                output = output.append(output_i, ignore_index=True)
+                output_list.append(output_i)
         else:
             try:
                 for i in range(ntiges):
@@ -3972,10 +3972,11 @@ def _export_tige_id_mapper_to_csv(summary=True):
                     if len(new_column_names) > len(column_names):
                         column_names = new_column_names
 
-                    output = output.append(output_i, ignore_index=True)
+                    output_list.append(output_i)
             except Exception as e:
                     print("Error during data export.\nError (organ %i): %s"%(i, e))
 
+        output = pd.DataFrame(output_list)
         output = output.reindex(columns=column_names)
         output.to_csv(outfileName, index=False)
         print("Saved to %s"%outfileName)
