@@ -10,8 +10,6 @@ import h5py
 import sys
 import numpy as np
 
-string_types = (basestring,) if sys.version_info[0] == 2 else (str,)
-
 def _prepare_hdf5_dataset(array_like):
     """Cast a python object into a numpy array in a HDF5 friendly format.
 
@@ -21,22 +19,22 @@ def _prepare_hdf5_dataset(array_like):
     """
 
     # simple strings
-    if isinstance(array_like, string_types):
-        array_like = np.string_(array_like)
+    if isinstance(array_like, str):
+        array_like = np.bytes_(array_like)
 
     # Ensure our data is a numpy.ndarray
-    if not isinstance(array_like, (np.ndarray, np.string_)):
+    if not isinstance(array_like, (np.ndarray, np.bytes_)):
         array = np.array(array_like)
     else:
         array = array_like
 
     # handle list of strings or numpy array of strings
-    if not isinstance(array, np.string_):
+    if not isinstance(array, np.bytes_):
         data_kind = array.dtype.kind
         # unicode: convert to byte strings
         # (http://docs.h5py.org/en/latest/strings.html)
         if data_kind.lower() in ["s", "u"]:
-            array = np.asarray(array, dtype=np.string_)
+            array = np.asarray(array, dtype=np.bytes_)
 
     return array
 
