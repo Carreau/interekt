@@ -2313,17 +2313,17 @@ def show_growth_length():
 
             pl_profile_cur.set_data(xc[image] - imgxmin, yc[image] - imgymin)
 
-            pl_s_gz0.set_data(xc[0, i_gz0] - imgxmin,
-                              yc[0, i_gz0] - imgymin)
-            pl_s_gz_cur.set_data(xc[image, i_gz_cur] - imgxmin,
-                                 yc[image, i_gz_cur] - imgymin)
+            pl_s_gz0.set_data([xc[0, i_gz0] - imgxmin],
+                              [yc[0, i_gz0] - imgymin])
+            pl_s_gz_cur.set_data([xc[image, i_gz_cur] - imgxmin],
+                                 [yc[image, i_gz_cur] - imgymin])
 
             pl_angles_cur.set_data(s[image], angles[image])
             pl_angles_cur.set_label(line_label)
             axAngle.legend(loc=0, prop={'size':10})
 
-            pl_s_angle_gz0.set_data(s_gz0, angles[initial_image, i_gz0])
-            pl_s_angle_gz_cur.set_data(s_gz_cur, angles[image, i_gz0])
+            pl_s_angle_gz0.set_data([s_gz0], [angles[initial_image, i_gz0]])
+            pl_s_angle_gz_cur.set_data([s_gz_cur], [angles[image, i_gz0]])
 
             growth_data["i_gz0"] = i_gz0
             growth_data["s_gz0"] = s_gz0
