@@ -95,7 +95,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2023-08-16'
+__version__ = '2024-10-25'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -1859,9 +1859,9 @@ def show_growth_rate():
         t1, L1 = P1.get_data()
         t2, L2 = P2.get_data()
         try:
+            t1, t2, L1, L2 = t1[0], t2[0], L1[0], L2[0]
+        except TypeError:  # if t1, t2, L1, L2 are not arrays
             t1, t2, L1, L2 = float(t1), float(t2), float(L1), float(L2)
-        except TypeError:  # if 't1, t2, L1, L2' are lists instead of numbers
-            t1, t2, L1, L2 = float(*t1), float(*t2), float(*L1), float(*L2)
         if t1 > t2:  # wrong order
             t1, t2 = t2, t1
             L1, L2 = L2, L1
