@@ -272,7 +272,7 @@ class DraggablePoints:
             return
 
         self.changed = True
-        self.point.set_data([event.xdata, event.ydata])
+        self.point.set_data([[event.xdata], [event.ydata]])
         if self.lines:
             for i, (P1, P2) in enumerate(self.couples):
                 self.lines[i].set_data([P1.get_data()[0], P2.get_data()[0]],
