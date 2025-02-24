@@ -983,7 +983,7 @@ def launch_process():
                                             'crops':Crops_data})
 
             # On lance le thread
-            thread_process.setDaemon(True)
+            thread_process.daemon = True
             thread_process.start()
 
             # Lance la fonction qui va surveiller l'avancement du traitement des images
