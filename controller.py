@@ -37,6 +37,8 @@ class Controller():
     def launch_process(self):
         """Launch image processing in the Model to extract skeletons."""
         self.model.launch_process()
+        # Check whether image processing is completed
+        self.check_process()
 
     def is_processing(self):
         """Return True if image processing is ongoing in the Model."""
@@ -49,15 +51,40 @@ class Controller():
         """
         return self.model.processing_info
 
+    def check_process(self):
+        """Check whether image processing is completed.
+
+        If not, update the progress bar in the View
+
+        After completion, launch processing and postprocessing of extracted data,
+        and update the plot.
+        """
+        if self.is_processing():
+            # Update progress bar in the View
+            processing_info = self.get_processing_info()
+            self.view.update_progress_bar(processing_info)
+            # Wait a bit before next check
+            self.view.parent.after(20, self.check_process)
+        else:
+            print("Image processing completed")
+            self.take_action_after_skeleton_extraction()
+            # Replot the current image, with the organ skeletons
+            self.view.replot_everything()
+            # Update widgets
+            self.view.update_progress_bar()
+            self.view.update_button_states()
+            # Restore focus on the current canvas
+            self.view.restore_focus()
+
     def take_action_after_skeleton_extraction(self):
         """Called after skeleton extraction is completed.
 
         Join the image-processing thread and reset processing informations
-        in the Model. Then, process annd postprocessed data of the extracted
+        in the Model. Then, process annd postprocess data of the extracted
         skeletons. Finally, reload organ data in the Model from the result file.
         """
         self.model.processing_thread.join()
-        self.model.processing_infos = None
+        self.model.processing_info = None
         self.model.process_data()
         self.model.postprocess_data(save=True)
         self.model.load_organ_data()

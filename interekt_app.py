@@ -885,14 +885,15 @@ if __name__ == '__main__':
     if len(sys.argv) > 1 and '.h5' in sys.argv[1]:
         hdf5_file = sys.argv[1]
         base_dir = os.path.dirname(hdf5_file)
-        if base_dir:
+        if base_dir:  # if base_dir is not current working directory
             os.chdir(base_dir)
 
-    def onclose():
+    def on_close():
+        """Close the main GUI and all Matplotlib windows."""
         root.destroy()
         plt.close('all')
         #sys.exit(0)
 
-    root.protocol('WM_DELETE_WINDOW', onclose)
+    root.protocol('WM_DELETE_WINDOW', on_close)
 
     root.mainloop()

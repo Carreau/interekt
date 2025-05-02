@@ -3945,7 +3945,7 @@ class View():
         global plt_measure, add_dist_draw, dist_measure_pts, pixel_distance
 
         # Restore focus on the current canvas
-        self.canvas.get_tk_widget().focus_force()
+        self.restore_focus()
 
         if event.button == 1:
             # Manage how to add an organ
@@ -4254,7 +4254,22 @@ class View():
 
 
     def plot_image(self, image_number,
-                   keep_zoom=False, force_clear=False, image_resolution=1):
+                   force_clear=False, keep_zoom=False, image_resolution=1):
+        """Plot image and other objects on the main Matplotlib axis.
+
+        Parameters
+        ----------
+        - image_number : int
+            Number of the image to plot.
+        - force_clear : Bool, default: False
+            If True, all previously plotted objects (bases, marks and texts)
+            are cleared.
+        - keep_zoom : Bool, default: False
+            If True, the x and y limits (zoom) are kept unchanged.
+        - image_resolution : int (0 or 1), default: 1
+            0: full resolution
+            1: low resolution
+        """
 
         # Should we cancel the update of the full-resolution image?
         if self.update_imgid is not None:
@@ -4427,6 +4442,38 @@ class View():
             self.update_imgid = self.parent.after(350, self.plot_image_fullres)
 
 
+    def replot_everything(self, image=None, force_clear=True, keep_zoom=True):
+        """Reset all plot-related objects and replot the image.
+
+        Parameters
+        ----------
+        - image_number : int, default: None
+            Number of the image to plot. If None, the current image is plotted.
+        - force_clear : Bool, default: False
+            If True, all previously plotted objects (bases, marks and texts)
+            are cleared.
+        - keep_zoom : Bool, default: False
+            If True, the x and y limits (zoom) are kept unchanged.
+        - image_resolution : int (0 or 1), default: 1
+            0: full resolution
+            1: low resolution
+        """
+        # Reset plot-related objects
+        self.set_plot_objects()
+
+        if image is None:
+            image = self.cur_image
+
+        # Replot the image
+        self.plot_image(image, force_clear=force_clear, keep_zoom=keep_zoom)
+
+
+    def restore_focus(self):
+        """Restore the focus on the current canvas."""
+        self.canvas.get_tk_widget().focus_force()
+
+    ############################################################################
+
     ############################# ORGAN HANDLING ###############################
 
     def remove_organ(self, organ_index=None):
@@ -4446,11 +4493,8 @@ class View():
         # Update button states (in case there is no organ left)
         self.update_button_states()
 
-        # Reset plot-related objects
-        self.set_plot_objects()
-
-        # Replot the current image
-        self.plot_image(self.cur_image, force_clear=True, keep_zoom=True)
+        # Replot
+        self.replot_everything()
 
 
     def remove_all_organs(self):
@@ -4460,11 +4504,8 @@ class View():
         # Update button states
         self.update_button_states()
 
-        # Reset plot-related objects
-        self.set_plot_objects()
-
-        # Replot the current image
-        self.plot_image(self.cur_image, force_clear=True, keep_zoom=True)
+        # Replot
+        self.replot_everything()
 
 
     def plot_bases(self, force_redraw=False, ratio=1):
@@ -4797,7 +4838,7 @@ class View():
                             """convert the pkl file into hdf5."""))
 
                 # Restore focus on the current canvas
-                self.canvas.get_tk_widget().focus_force()
+                self.restore_focus()
 
                 return
 
@@ -4822,7 +4863,7 @@ class View():
                     else:
                         # if the 'Cancel' button has been clicked, abort opening and
                         # restore focus on the current canvas
-                        self.canvas.get_tk_widget().focus_force()
+                        self.restore_focus()
                         return
 
                 # Start the opening process by resetting graph data
@@ -4904,7 +4945,7 @@ class View():
         self.plot_image(0, force_clear=True)
 
         # Restore focus on the current canvas
-        self.canvas.get_tk_widget().focus_force()
+        self.restore_focus()
 
     ###########################################################################
 
@@ -4913,37 +4954,16 @@ class View():
     def launch_process(self):
         """Launch the skeleton extraction process and data processing."""
         self.controller.launch_process()
-        # Launch the method which will monitor how image processing is proceeding
-        self.check_process()
 
-    def check_process(self):
-        """Check whether image processing is completed.
 
-        After completioon, launch the processing and postprocessing of extracted data,
-        and update the plot.
-        """
-        if self.controller.is_processing():
-            self.update_progress_bar()
-            self.parent.after(20, self.check_process)
-        else:
-            print("Processing completed")
-            self.controller.take_action_after_skeleton_extraction()
-            # Replot the current image, with the organ skeletons
-            self.set_plot_objects()
-            self.plot_image(self.cur_image, force_clear=True, keep_zoom=True)
-            # Update widgets
-            self.update_progress_bar()
-            self.update_button_states()
-            # Restore focus on the current canvas
-            self.canvas.get_tk_widget().focus_force()
-
-    def update_progress_bar(self):
+    def update_progress_bar(self, processing_info=None):
         """Update the state of the progress bar in the main window.
 
         This method is called during the image processing for extracting skeletons.
-        """
-        processing_info = self.controller.get_processing_info()
 
+        - processing_info : dictionary, default: None
+            Information on the ongoing image processing.
+        """
         if processing_info is not None:
 
             image_number = int(processing_info['inum'])
