@@ -53,11 +53,7 @@ from collections import OrderedDict
 
 import tkinter as Tk
 
-from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, NaN, isnan,
-                   hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
-                   timedelta64, argmin, argsort, nonzero, flatnonzero, diff, gradient,
-                   rad2deg, deg2rad, quantile, nanquantile, sign,
-                   )
+from numpy import (array, arange, ones, ma, flatnonzero)
 
 import pandas as pd
 
@@ -787,7 +783,8 @@ class Interekt:
                 C = C[mask]
 
             last_row = -1
-            while isinstance(s[last_row].max(), ma.core.MaskedConstant) and last_row >= -len(s):
+            while isinstance(s[last_row].max(), ma.core.MaskedConstant)\
+                    and last_row >= -len(s):
                 last_row -= 1
             last_row += len(s)
             s = s[:last_row + 1]

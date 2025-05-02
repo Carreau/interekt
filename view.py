@@ -26,9 +26,9 @@ from matplotlib.widgets import RectangleSelector
 from matplotlib.backend_bases import key_press_handler
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 
-from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, NaN, isnan,
-                   hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
-                   timedelta64, argmin, argsort, nonzero, flatnonzero, diff, gradient,
+from numpy import (array, arange, ones, linspace, newaxis, nan, isnan,
+                   ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
+                   timedelta64, argmin, argsort, nonzero, flatnonzero, gradient,
                    rad2deg, deg2rad, quantile, nanquantile, sign,
                    )
 from numpy.linalg import norm
@@ -722,7 +722,7 @@ def show_heatmaps():
         # logarithmic part of the scale, and have therefore little influence.
         # 'linear_max' is defined such that only the top percentile of curvatures fall in
         # the logarithmic part of the scale.
-        linear_max = nanquantile(abs(C.filled(NaN)), 0.99)
+        linear_max = nanquantile(abs(C.filled(nan)), 0.99)
         cmeshC = axC.pcolormesh(s[-1], times, C,
                                 norm=SymLogNorm(linthresh=linear_max, linscale=4),
                                 cmap=cmap, rasterized=True)
@@ -775,7 +775,7 @@ def show_heatmaps():
     axCR.set_ylabel(time_label)
 
     if not interekt.spline_smoothing.get():
-        linear_max = nanquantile(abs(CR.filled(NaN)), 0.99)
+        linear_max = nanquantile(abs(CR.filled(nan)), 0.99)
         cmeshCR = axCR.pcolormesh(s[-1], times, CR,
                                   norm=SymLogNorm(linthresh=linear_max, linscale=4),
                                   cmap=cmap, rasterized=True)
