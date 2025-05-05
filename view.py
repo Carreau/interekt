@@ -4525,9 +4525,12 @@ class View():
         for a in self.base_arrows:
             try:
                 a.remove()
-            except Exception as e:
+            except NotImplementedError as e:
+                #TODO
+                # Understand why this exception is raised
                 print('Error while removing an organ base arrow')
                 print(e)
+                del a
         # Reinitialize the base arrow list
         self.base_arrows = []
 
