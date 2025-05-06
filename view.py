@@ -3520,7 +3520,7 @@ class View():
         # should be used
         self.use_photo_times = Tk.BooleanVar()
         self.use_photo_times.set(True)
-        options_menu.add_checkbutton(label=_("Use photo times"),
+        options_menu.add_checkbutton(label=_("Use photo timestamp"),
                 onvalue=True, offvalue=False, variable=self.use_photo_times)
 
         # If we want to keep angles between 0 and 360 degrees
