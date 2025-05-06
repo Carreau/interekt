@@ -87,7 +87,7 @@ class Interekt:
         self.photo_times = None
 
         # Processed organs
-        self.nb_organs = None
+        self.nb_organs = 0
         self.organ_names = None
         self.organ_bases = None
         self.organ_data = None
@@ -205,11 +205,9 @@ class Interekt:
         # Get a TigesManager object the hdf5 file data
         self.organ_data = h5store.get_tigesmanager(self.hdf5_file)
 
-    def load_hdf5_file(self, hdf5_file):
-        """Load data from a HDF5 file into Interekt.
 
-        Returns True if photo datetime extraction succeeded. False otherwise.
-        """
+    def load_hdf5_file(self, hdf5_file):
+        """Load data from a HDF5 file into Interekt."""
         self.hdf5_file = hdf5_file
 
         # Set the number of images
@@ -237,11 +235,6 @@ class Interekt:
         steady_state, exclude_steady_state = h5store.get_steady_state(self.hdf5_file)
         self.steady_state_image = steady_state
         self.exclude_steady_state_from_time_series = exclude_steady_state
-
-        if self.photo_times:
-            return True
-        else:
-            return False
 
     ###############################################################################
 

@@ -3630,7 +3630,7 @@ class View():
         buttonFrame = Frame(master=self.parent)
         buttonFrame.grid(row=0, column=0, sticky=Tk.W)
         self.button_ouvrir = Button(
-                master=buttonFrame, text=_("Open"), command=self._open_files)
+                master=buttonFrame, text=_("Open"), command=self.open_files)
         self.button_listimages = Button(
                 master=buttonFrame, text=_("Image list"),
                 command=self.show_image_list, state=Tk.DISABLED)
@@ -4536,10 +4536,9 @@ class View():
 
         organ_bases = self.controller.get_organ_bases()
         organ_names = self.controller.get_organ_names()
-        for i in range(len(organ_bases)):
+        for i, base in enumerate(organ_bases):
             try:
                 organ_name = organ_names[i]
-                base = organ_bases[i]
             except:
                 print(f"No base data for organ {i}")
                 base = []
@@ -4800,14 +4799,14 @@ class View():
 
     ########################## LOAD FILES #####################################
 
-    def _open_files(self):
-        """Load a file into the GUI.
+    def open_files(self):
+        """Load images or an hdf5 file into the GUI.
 
-        This file can be hdf5, or a list of images for a new processing.
+        If a list of images is loaded, a new hdf5 file will be created.
         """
         #TODO  filetypes=ftypes
         files = filedialog.askopenfilenames(parent=self.parent,
-                                            title=_("Choose images to process"))
+                                            title=_("Select images or result (.h5) file"))
 
         if files:
 
@@ -4823,10 +4822,11 @@ class View():
                 reset_globals_data()
 
                 # Load data from the file
+                self.controller.load_data_from_hdf5_file(file_0)
+
                 # If no photo creation time has been extracted, set "use_photo_times"
                 # to False.
-                got_photo_times = self.controller.load_data_from_hdf5_file(file_0)
-                if not got_photo_times:
+                if not self.controller.has_photo_timestamps():
                     self.use_photo_times.set(False)
 
                 # Postprocess the data
@@ -4849,7 +4849,7 @@ class View():
 
                 base_dir_path = os.path.dirname(file_0) + '/'
 
-                # file name
+                # An hdf5 file will be creatged
                 hdf5_file = base_dir_path + 'interekt_data.h5'
 
                 # Does the h5 file already exist?
@@ -4922,22 +4922,13 @@ class View():
 
                 self.controller.set_hdf5_file(hdf5_file)
 
-                # Load photo creation times from the hdf5 file
-                photo_times = h5store.get_images_datetimes(hdf5_file)
+                # Load data from the file
+                self.controller.load_data_from_hdf5_file(hdf5_file)
 
-                # Check whether all elements in dtphoto are not None.
-                # Otherwise, reduce dtphoto to an empty list.
-                for t in photo_times:
-                    if t is None:
-                        print("Error: No timestamp for all photos; photo numbers are used instead.")
-                        photo_times = []
-                        break
-
-                # If photo_times is empty, set 'use_photo_times' to False in the GUI.
-                if not photo_times:
+                # If no photo creation time has been extracted, set "use_photo_times"
+                # to False.
+                if not self.controller.has_photo_timestamps():
                     self.use_photo_times.set(False)
-
-                self.controller.set_photo_times(photo_times)
 
         else:  # no file selected
             return

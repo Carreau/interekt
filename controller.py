@@ -15,12 +15,15 @@ class Controller():
         self.model.hdf5_file = hdf5_file
 
     def load_data_from_hdf5_file(self, hdf5_file):
-        """Load data from a HDF5 file and postprocess them.
+        """Load data from a HDF5 file and postprocess them."""
+        self.model.load_hdf5_file(hdf5_file)
 
-        Returns True if photo datetime extraction succeeded. False otherwise.
-        """
-        photo_times_extracted = self.model.load_hdf5_file(hdf5_file)
-        return photo_times_extracted
+    def has_photo_timestamps(self):
+        """Return True if photo timestamps were extracted. False otherwise."""
+        if self.model.photo_times:
+            return True
+        else:
+            return False
 
     def create_new_organ(self, base):
         """Create and store a new organ given its base."""
