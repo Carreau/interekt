@@ -5133,9 +5133,9 @@ class Interekt:
 
     ########################## LOAD FILES #####################################
     def _open_files(self):
-        """Load a file into the GUI.
+        """Load a file or a list of files into the GUI.
 
-        This file can be hdf5, or a list of images for a new processing.
+        It can be an hdf5 file, or a list of images for a new processing.
         """
         global base_dir_path, data_out, imgs_out, base_tiges
         global base_tiges, btige_plt, btige_text, dtphoto, cidkey
@@ -5145,131 +5145,131 @@ class Interekt:
         files = filedialog.askopenfilenames(parent=root,
                                             title=_("Choose images to process"))
 
-        if files != '' and len(files) > 0:
+        if not files:
+            # If no file has been selected, do nothing
+            return
 
-            base_dir_path = os.path.dirname(files[0]) + '/'
+        base_dir_path = os.path.dirname(files[0]) + '/'
 
-            # Check whether a processing file or images have been loaded
+        # Check whether a processing file or images have been loaded
+        if '.h5' in files[0]:  # regular hdf5 data file
 
-            if '.h5' in files[0]:  # regular hdf5 data file
+            reset_graph_data()
 
-                reset_graph_data()
+            # Reset all glabal variables in Interekt
+            reset_globals_data()
 
-                # Reset all glabal variables in Interekt
-                reset_globals_data()
+            # Save the path to hdf5file
+            hdf5file = files[0]
 
-                # Save the path to hdf5file
-                hdf5file = files[0]
+            # Load the file
+            load_hdf5_file(hdf5file)
 
-                # Load the file
-                load_hdf5_file(hdf5file)
+            # Launch postprocessing, to make sure the right processing method was
+            # applied.
+            Traite_data(save_to_hdf5=True)
 
-                # Launch postprocessing, to make sure the right processing method was
-                # applied.
-                Traite_data(save_to_hdf5=True)
+        elif '.pkl' in files[0]:  # outdated cPickle data file
 
-            elif '.pkl' in files[0]:  # outdated cPickle data file
+                messagebox.showerror(_("""The file can not be open"""),
+                                     _("""In Python 3, Interekt does not read pkl """
+                                       """files. If no corresponding h5 file exists, """
+                                       """use a Python 2 version of Interekt to """
+                                       """convert the pkl file into hdf5."""))
 
-                    messagebox.showerror(_("""The file can not be open"""),
-                                         _("""In Python 3, Interekt does not read pkl """
-                                           """files. If no corresponding h5 file exists, """
-                                           """use a Python 2 version of Interekt to """
-                                           """convert the pkl file into hdf5."""))
+                # Restore focus on the current canvas
+                self.canvas.get_tk_widget().focus_force()
 
-                    # Restore focus on the current canvas
+                return
+
+        else:  # hopefuly, a list of images
+
+            # Efile name
+            hdf5file = base_dir_path + 'interekt_data.h5'
+
+            # Does the h5 file already exist?
+            if os.path.exists(hdf5file):
+                # Does the user want remove the file and go on?
+                resp = messagebox.askokcancel(
+                    _("""A file 'interekt_data.h5' already exists"""),
+                    _("""The file 'interekt_data.h5' already exists. Do you """
+                      """want to replace it?"""))
+                if resp:
+                    # if the 'Ok' button has been clicked, remove the existing
+                    # file and go on
+                    os.unlink(hdf5file)
+                else:
+                    # if the 'Cancel' button has been clicked, abort opening and
+                    # restore focus on the current canvas
                     self.canvas.get_tk_widget().focus_force()
-
                     return
 
-            else:  # hopefuly, a list of images
+            # Start the opening process by resetting graph data
+            reset_graph_data()
+            base_tiges = []
 
-                # Efile name
-                hdf5file = base_dir_path + 'interekt_data.h5'
+            # Load image names
+            files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files]
 
-                # Does the h5 file already exist?
-                if os.path.exists(hdf5file):
-                    # Does the user want remove the file and go on?
-                    resp = messagebox.askokcancel(
-                        _("""A file 'interekt_data.h5' already exists"""),
-                        _("""The file 'interekt_data.h5' already exists. Do you """
-                          """want to replace it?"""))
-                    if resp:
-                        # if the 'Ok' button has been clicked, remove the existing
-                        # file and go on
-                        os.unlink(hdf5file)
-                    else:
-                        # if the 'Cancel' button has been clicked, abort opening and
-                        # restore focus on the current canvas
-                        self.canvas.get_tk_widget().focus_force()
-                        return
+            if self.get_photo_datetime.get():
+                # Try to sort the photos according to their timestamp
+                try:
+                    files_to_process = sorted(files_to_process,
+                                              key=h5store.get_image_datetime)
+                    time_sorted = True
+                except:
+                    time_sorted = False
 
-                # Start the opening process by resetting graph data
-                reset_graph_data()
-                base_tiges = []
+            # Otherwise try to sort the photos according to the number in their name
+            if not self.get_photo_datetime.get() or not time_sorted:
+                try:
+                    files_to_process = sorted(
+                        files_to_process,
+                        key=lambda x: int(
+                        ''.join(finddigits.findall(x.decode().split('/')[-1]))))
+                except:
+                    print("""The images have not been sorted, because no """
+                          """number was found in their names.""")
 
-                # Load image names
-                files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files]
+            # Loop over the photo files for adding them to a new HDF file
+            Nimgs = len(files_to_process)
+            for i, f in enumerate(files_to_process):
+                # On affiche l'état d'avancement
+                msg1 = _("""Creating the file interekt_data.h5\nin the folder""")
+                msg2 = _("""\nConverting images...""")
+                self.display_message(msg1 + " %s"%base_dir_path + msg2
+                                          + " (%i/%i)"%(i, Nimgs))
 
-                if self.get_photo_datetime.get():
-                    # Try to sort the photos according to their timestamp
-                    try:
-                        files_to_process = sorted(files_to_process,
-                                                  key=h5store.get_image_datetime)
-                        time_sorted = True
-                    except:
-                        time_sorted = False
+                # Let's increase the progress bar of the GUI
+                dstep = 1/float(Nimgs) * 100.
+                self.prog_bar.step(dstep)
+                self.prog_bar.update_idletasks()
+                self.master.update()
 
-                # Otherwise try to sort the photos according to the number in their name
-                if not self.get_photo_datetime.get() or not time_sorted:
-                    try:
-                        files_to_process = sorted(
-                            files_to_process,
-                            key=lambda x: int(
-                            ''.join(finddigits.findall(x.decode().split('/')[-1]))))
-                    except:
-                        print("""The images have not been sorted, because no """
-                              """number was found in their names.""")
+                # Save the resolution pyramid only for the last time step
+                store_resolutions = False
+                if i == Nimgs-1:
+                    store_resolutions = True
 
-                # Loop over the photo files for adding them to a new HDF file
-                Nimgs = len(files_to_process)
-                for i, f in enumerate(files_to_process):
-                    # On affiche l'état d'avancement
-                    msg1 = _("""Creating the file interekt_data.h5\nin the folder""")
-                    msg2 = _("""\nConverting images...""")
-                    self.display_message(msg1 + " %s"%base_dir_path + msg2
-                                              + " (%i/%i)"%(i, Nimgs))
+                h5store.image_to_hdf(hdf5file, f, i,
+                                     max_pyramid_layers=2,
+                                     save_resolutions=store_resolutions,
+                                     selected_resolutions=[0,2])
 
-                    # Let's increase the progress bar of the GUI
-                    dstep = 1/float(Nimgs) * 100.
-                    self.prog_bar.step(dstep)
-                    self.prog_bar.update_idletasks()
-                    self.master.update()
+            # Load times from the hdf5 file
+            dtphoto = h5store.get_images_datetimes(hdf5file)
 
-                    # Save the resolution pyramid only for the last time step
-                    store_resolutions = False
-                    if i == Nimgs-1:
-                        store_resolutions = True
+            # Check whether all elements in dtphoto are not None.
+            # Otherwise, reduce dtphoto to an empty list.
+            for t in dtphoto:
+                if t is None:
+                    print("Error: No timestamp for all photos; photo numbers are used instead.")
+                    dtphoto = []
+                    break
 
-                    h5store.image_to_hdf(hdf5file, f, i,
-                                         max_pyramid_layers=2,
-                                         save_resolutions=store_resolutions,
-                                         selected_resolutions=[0,2])
-
-
-                # Load times from the hdf5 file
-                dtphoto = h5store.get_images_datetimes(hdf5file)
-
-                # Check whether all elements in dtphoto are not None.
-                # Otherwise, reduce dtphoto to an empty list.
-                for t in dtphoto:
-                    if t is None:
-                        print("Error: No timestamp for all photos; photo numbers are used instead.")
-                        dtphoto = []
-                        break
-
-                # If dtphoto is empty, set 'get_photo_datetime' to False in the GUI.
-                if not dtphoto:
-                    interekt.get_photo_datetime.set(False)
+            # If dtphoto is empty, set 'get_photo_datetime' to False in the GUI.
+            if not dtphoto:
+                interekt.get_photo_datetime.set(False)
 
         self.change_button_state()
         self.plot_image(0, force_clear=True)
@@ -5385,6 +5385,8 @@ if __name__ == '__main__':
     if len(sys.argv) > 1 and '.h5' in sys.argv[1]:
         hdf5file = sys.argv[1]
         base_dir = os.path.dirname(hdf5file)
+        if not base_dir:
+            base_dir = './'
         os.chdir(base_dir)
 
     def onclose():
