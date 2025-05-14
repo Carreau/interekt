@@ -1008,6 +1008,7 @@ def Traite_data(save_to_hdf5=False):
                     tiges_data, step=detection_step, cutoffs=cutoffs,
                     spline_smoothing=interekt.spline_smoothing.get(),
                     angle_0_360=interekt.angle_0_360.get(),
+                    is_root=interekt.is_root.get(),
                     return_measure_zone=True)
 
     if save_to_hdf5:
@@ -1104,6 +1105,7 @@ def export_one_tige():
         tsmoothx, tsmoothy, ts, tangles, tcurvatures = traite_tige2(
                 tx, ty, tiges_data.diam[cur_tige, cur_image]/2, detection_step,
                 spline_smoothing=interekt.spline_smoothing.get(),
+                is_root=interekt.is_root.get(),
                 angle_0_360=interekt.angle_0_360.get())
         tsmoothx = tsmoothx[:-1]
         tsmoothy = tsmoothy[:-1]
@@ -4071,6 +4073,22 @@ class Interekt:
 
         options_menu.add_checkbutton(label=_("Smooth skeletons with splines"),
                 onvalue=True, offvalue=False, variable=self.spline_smoothing)
+
+        # If the organs are roots
+        self.is_root = Tk.BooleanVar()
+        self.is_root.set(False)
+
+        def on_change_is_root(*args):
+            """Called when 'is_root' is toggled.
+
+            Recompute data based on the new setting.
+            """
+            Traite_data(save_to_hdf5=True)
+
+        self.is_root.trace('w', on_change_is_root)
+
+        options_menu.add_checkbutton(label=_("Root"),
+                onvalue=True, offvalue=False, variable=self.is_root)
 
         # Set the scale
         options_menu.add_command(label=_("Scale"), command=pixel_calibration)
