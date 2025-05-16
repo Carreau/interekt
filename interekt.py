@@ -62,7 +62,7 @@ matplotlib.rcParams['keymap.forward'] = 'v'
 import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 from matplotlib.ticker import MultipleLocator
-from matplotlib.colors import SymLogNorm
+from matplotlib.colors import SymLogNorm, CenteredNorm
 from matplotlib.widgets import RectangleSelector
 from matplotlib.backend_bases import key_press_handler
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
@@ -1539,17 +1539,22 @@ def show_heatmaps():
 
     grid = plt.GridSpec(3, 1)
 
-    cmap = plt.get_cmap('jet')
-
     # Curvature heatmap
     axC = fig_heatmaps.add_subplot(grid[0,:])
+
+    if interekt.is_root.get():
+        cmap_C = plt.get_cmap('PiYG')
+        # y-axis with decreasing values
+        axC.yaxis.set_inverted(True)
+    else:
+        cmap_C = plt.get_cmap('jet')
 
     t_max, s_max = times.max(), s.max()
     axC.set_xlim([-s_max/100, s_max + s_max/100])
     axC.set_ylim([-t_max/50, t_max + t_max/50])
     axC.set_ylabel(time_label)
 
-    if not interekt.spline_smoothing.get():
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
         # The scale of the curvature heatmap is linear around 0, and logarithmic above a
         # threshold value, 'linear_max'. This way, rare extreme values fall in the
         # logarithmic part of the scale, and have therefore little influence.
@@ -1558,9 +1563,10 @@ def show_heatmaps():
         linear_max = nanquantile(abs(C.filled(nan)), 0.99)
         cmeshC = axC.pcolormesh(s[-1], times, C,
                                 norm=SymLogNorm(linthresh=linear_max, linscale=4),
-                                cmap=cmap, rasterized=True)
+                                cmap=cmap_C, rasterized=True)
     else:
-        cmeshC = axC.pcolormesh(s[-1], times, C, cmap=cmap, rasterized=True)
+        cmeshC = axC.pcolormesh(s[-1], times, C, cmap=cmap_C, norm=CenteredNorm(),
+                                rasterized=True)
 
     cbarC = plt.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
     cbarC.ax.tick_params(labelsize=8)
@@ -1588,11 +1594,16 @@ def show_heatmaps():
     # Radius heatmap
     axR = fig_heatmaps.add_subplot(grid[1,:])
 
+    cmap_R = plt.get_cmap('jet')
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axR.yaxis.set_inverted(True)
+
     axR.set_xlim([-s_max/100, s_max + s_max/100])
     axR.set_ylim([-t_max/50, t_max + t_max/50])
     axR.set_ylabel(time_label)
 
-    cmeshR = axR.pcolormesh(s[-1], times, R, cmap=cmap, rasterized=True)
+    cmeshR = axR.pcolormesh(s[-1], times, R, cmap=cmap_R, rasterized=True)
 
     cbarR = plt.colorbar(cmeshR, use_gridspec=True, pad=0.01, extend='both')
     cbarR.ax.tick_params(labelsize=8)
@@ -1602,18 +1613,23 @@ def show_heatmaps():
     # Curvature × Radius heatmap
     axCR = fig_heatmaps.add_subplot(grid[2,:])
 
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axCR.yaxis.set_inverted(True)
+
     axCR.set_xlim([-s_max/100, s_max + s_max/100])
     axCR.set_ylim([-t_max/50, t_max + t_max/50])
     axCR.set_xlabel(strings["s"] + ' (%s)'%length_unit)
     axCR.set_ylabel(time_label)
 
-    if not interekt.spline_smoothing.get():
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
         linear_max = nanquantile(abs(CR.filled(nan)), 0.99)
         cmeshCR = axCR.pcolormesh(s[-1], times, CR,
                                   norm=SymLogNorm(linthresh=linear_max, linscale=4),
-                                  cmap=cmap, rasterized=True)
+                                  cmap=cmap_C, rasterized=True)
     else:
-        cmeshCR = axCR.pcolormesh(s[-1], times, CR, cmap=cmap, rasterized=True)
+        cmeshCR = axCR.pcolormesh(s[-1], times, CR, cmap=cmap_C, norm=CenteredNorm(),
+                                  rasterized=True)
 
     cbarCR = plt.colorbar(cmeshCR, use_gridspec=True, pad=0.01, extend='both')
     cbarCR.ax.tick_params(labelsize=8)
