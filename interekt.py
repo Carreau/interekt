@@ -1491,7 +1491,7 @@ def show_heatmaps():
       - the radius R
       - the product CR
     """
-    # Force la fermeture du menu popup dans tk
+    # Force closing the popup menu in the main GUI
     interekt.floatmenuisopen = False
 
     # Retrieving the tige id from the hdf5 file
@@ -1526,34 +1526,51 @@ def show_heatmaps():
         R = R[mask]
         C = C[mask]
 
+    # position of orrgan as a function of time
+    organ_end = s.max(axis=1)
+
+    # Crop masked arrays to remove useless parts
     imax = flatnonzero(s[-1].mask == False).max() + 1
     s = s[:,:imax]
     C = C[:,:imax]
     R = R[:,:imax]
     CR = C * R
 
-    # Create the figure with the tige name
-    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    start_title = strings["Spatiotemporal heatmaps"] + " " + strings["for organ"]
-    fig_heatmaps = plt.figure(start_title + " %s"%(tige_name), figsize=(12, 10))
+    # Masked arrays cannot be used to index colormeshes.
+    # Masked elements of the arclength s array have to be replaced with floats.
+    # Corresponding curvatures and radii are set to NaN.
+    t_max, s_max = times.max(), s.max()
+    for t in range(len(s)):
+        imax_t = flatnonzero(s[t].mask == False).max() + 1
+        if imax_t < imax:
+            s[t,imax_t-1:] = linspace(s[t,imax_t-1], s_max, imax - imax_t + 1)
+            C[t,imax_t:] = nan
+            R[t,imax_t:] = nan
 
+    # Create the figure with the organ name
+    organ_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title = strings["Spatiotemporal heatmaps"] + " " + strings["for organ"]
+    fig_heatmaps = plt.figure(start_title + " %s"%(organ_name), figsize=(12, 10))
+
+    # Create a plot grid with three plots in one column
     grid = plt.GridSpec(3, 1)
 
-    # Curvature heatmap
+    #####################
+    # Curvature heatmap #
+    #####################
     axC = fig_heatmaps.add_subplot(grid[0,:])
-
-    if interekt.is_root.get():
-        cmap_C = plt.get_cmap('PiYG')
-        # y-axis with decreasing values
-        axC.yaxis.set_inverted(True)
-    else:
-        cmap_C = plt.get_cmap('jet')
-
-    t_max, s_max = times.max(), s.max()
     axC.set_xlim([-s_max/100, s_max + s_max/100])
     axC.set_ylim([-t_max/50, t_max + t_max/50])
     axC.set_ylabel(time_label)
 
+    # which colormap to use for curvatures
+    if interekt.is_root.get():
+        # diverging colormap
+        cmap_C = plt.get_cmap('PiYG')
+    else:
+        cmap_C = plt.get_cmap('jet')
+
+    # plot heatmap as colormesh
     if not interekt.spline_smoothing.get() and not interekt.is_root.get():
         # The scale of the curvature heatmap is linear around 0, and logarithmic above a
         # threshold value, 'linear_max'. This way, rare extreme values fall in the
@@ -1561,18 +1578,20 @@ def show_heatmaps():
         # 'linear_max' is defined such that only the top percentile of curvatures fall in
         # the logarithmic part of the scale.
         linear_max = nanquantile(abs(C.filled(nan)), 0.99)
-        cmeshC = axC.pcolormesh(s[-1], times, C,
+        cmeshC = axC.pcolormesh(s, times, C,
                                 norm=SymLogNorm(linthresh=linear_max, linscale=4),
                                 cmap=cmap_C, rasterized=True)
     else:
-        cmeshC = axC.pcolormesh(s[-1], times, C, cmap=cmap_C, norm=CenteredNorm(),
+        cmeshC = axC.pcolormesh(s, times, C, cmap=cmap_C, norm=CenteredNorm(),
                                 rasterized=True)
 
+    # add a graduated colorbar
     cbarC = plt.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
     cbarC.ax.tick_params(labelsize=8)
     cbarC.ax.get_yaxis().labelpad = 15
     cbarC.ax.set_ylabel(strings["curvature"] + " (%s)"%inv_length_unit, rotation=270)
 
+    # movable horizontal line associated with the current time
     if excluded_image == cur_image:
         # If the steady-state image has to be excluded from time series and is the current
         # image, just create empty Line2D.
@@ -1582,6 +1601,7 @@ def show_heatmaps():
         time_select, = axC.plot(axC.get_xlim(), [cur_time]*2, 'k--', lw=2)
 
     def on_press(event):
+        """Move the horizontal line to a new time and update main view."""
         if event.ydata is not None and axC.contains(event)[0]:
             # image closest to clicked point
             image = ((times - event.ydata)**2).argmin()
