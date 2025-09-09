@@ -1847,9 +1847,10 @@ def show_growth_rate():
 
     t_min, t_max = times.min(), times.max()
 
-    # Creating the figure
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
     start_title = _("Estimation of the growth rate for organ")
-    fig_growth_rate = plt.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
+    fig_growth_rate = plt.figure(start_title + " %s"%str(tige_name), figsize=(12, 10))
 
     grid = plt.GridSpec(3, 3)
 
@@ -1944,7 +1945,7 @@ def show_growth_rate():
                        "RER_unit": RER_unit, "RER_unit_TeX": RER_unit_TeX}
 
         # Saving growth_data in the hdf5 file
-        h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'growth_data': growth_data})
+        h5store.save_tige_dict_to_hdf(hdf5file, tige_hdf_id, {'growth_data': growth_data})
 
         if plot_residuals:
             if i1 == "out":
@@ -1961,7 +1962,7 @@ def show_growth_rate():
 
         return dLdt
 
-    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
     if growth_data is not None:
         t1, t2 = growth_data['t1'], growth_data['t2']
         t1, t2 = max(t1, t_min), min(t2, t_max)
@@ -2121,9 +2122,10 @@ def show_growth_length():
     else:  # if there is a proper time unit
         line_label = "t = %.1f "%time + time_unit
 
-    # Creating the figure
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
     start_title = _("Estimation of the growth length for organ")
-    fig_growth_length = plt.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
+    fig_growth_length = plt.figure(start_title + " %s"%str(tige_name), figsize=(12, 10))
 
     grid = plt.GridSpec(2, 2)
 
@@ -2190,7 +2192,7 @@ def show_growth_length():
     cbar.ax.tick_params(labelsize=8)
 
     # The growth length will be stored in growth_data.
-    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
     if growth_data is None:
         growth_data = {}
 
@@ -2301,7 +2303,7 @@ def show_growth_length():
 
     # Saving growth_data in the hdf5 file
     h5store.save_tige_dict_to_hdf(
-            hdf5file, hdf_tige_id, {'growth_data': growth_data})
+            hdf5file, tige_hdf_id, {'growth_data': growth_data})
 
     text_infos = plt.figtext(
             .5, 0.01,
@@ -2383,7 +2385,7 @@ def show_growth_length():
 
             # Saving growth_data in the hdf5 file
             h5store.save_tige_dict_to_hdf(
-                    hdf5file, hdf_tige_id, {'growth_data': growth_data})
+                    hdf5file, tige_hdf_id, {'growth_data': growth_data})
 
             text_infos.set_text(
                     strings["growth length"] + " (Lgz): %0.2f%s"%(Lgz, length_unit))
@@ -2520,7 +2522,7 @@ def show_beta():
                                 axProfiles.get_ylim()[-1], '')
     text_R2 = axAngle.text(.9, .9, '', ha='right', va='top', transform=axAngle.transAxes)
 
-    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
 
     if model == "AC":
         # The growth length should have been alreedy estimated and stored in growth_data.
@@ -2550,7 +2552,7 @@ def show_beta():
         axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
 
         # The growth rate should have been alreedy estimated and stored in growth_data.
-        growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+        growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
         try:
             dLdt = growth_data["dLdt"]
             dLdt_unit_TeX = growth_data["dLdt_unit_TeX"].astype(str)
@@ -2651,7 +2653,7 @@ def show_beta():
         fig_beta.canvas.draw_idle()
 
         # Sauvegarde des données dans le fichier hdf5
-        h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'beta_data': beta_data})
+        h5store.save_tige_dict_to_hdf(hdf5file, tige_hdf_id, {'beta_data': beta_data})
 
     def init_fit():
         # Retrieving beta_data in the hdfR file
@@ -2661,7 +2663,7 @@ def show_beta():
             t1, t2 = beta_data['t1'], beta_data['t2']
             if "Ainit(rad)" in beta_data:
                 # Data from outdated version, should be deleted.
-                h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'beta_data':None})
+                h5store.save_tige_dict_to_hdf(hdf5file, tige_hdf_id, {'beta_data':None})
         else:
             # Automatic setting of the boundaries for the fit
             i2 = tip_angles.argmax() - 2
@@ -3173,7 +3175,7 @@ def show_B(tige_id=None):
     smooth_angles_deg_gz = smooth_angles_deg[i_gz:]
 
     start_title = _("B for organ")
-    fig_B = plt.figure(start_title + ' %i'%(cur_tige), figsize=(12,10))
+    fig_B = plt.figure(start_title + ' %s'%str(tige_name), figsize=(12,10))
 
     grid = plt.GridSpec(2,2)
 
