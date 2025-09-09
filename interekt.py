@@ -88,6 +88,7 @@ import gettext  # internationalization
 from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
                                moving_average, compute_moving_window_size,
                                integrate_diff_arc_length,
+                               interpolate_on_regularly_spaced_grid,
                                get_tige_curvatures, get_tige_curvatures_for_one_image,
                                plot_sequence, do_intersect)
 
@@ -702,8 +703,8 @@ def export_curvature_heatmaps():
     The values of C(s, t) will be stored in the following format:
 
         s1          s2          s3          ...
-    t1  C(s1, t1)   C(s2, t1)   C(s2, t1)   ...
-    t2  C(s1, t2)   C(s2, t2)   C(s2, t2)   ...
+    t1  C(s1, t1)   C(s2, t1)   C(s3, t1)   ...
+    t2  C(s1, t2)   C(s2, t2)   C(s3, t2)   ...
     .   .           .           .           .
     .   .           .           .           .
     .   .           .           .           .
@@ -747,12 +748,11 @@ def export_curvature_heatmaps():
                 s = s[mask]
                 C = C[mask]
 
-            imax = flatnonzero(s[-1].mask == False).max() + 1
-            s = s[:,:imax]
-            C = C[:,:imax]
+            # Create regularly-spaced grids, not masked
+            s_reg, C_reg = interpolate_on_regularly_spaced_grid(s, C)
 
             # Convertion into Pandas DataFrame
-            df = pd.DataFrame(C, columns=s[-1], index=times)
+            df = pd.DataFrame(C_reg, columns=s_reg, index=times)
 
             # Export to CSV file
             df.to_csv(file_name)
@@ -1484,185 +1484,6 @@ def show_mean_radius_and_curvature():
     fig_radius_curvature.show()
 
 
-def show_heatmaps():
-    """
-    Displays the spatiotemporal variations of geometric variables as heatmaps.
-
-    These variables are:
-      - the curvature C
-      - the radius R
-      - the product CR
-    """
-    # Force closing the popup menu in the main GUI
-    interekt.floatmenuisopen = False
-
-    # Retrieving the tige id from the hdf5 file
-    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
-
-    # Retrieving useful data as spacetime 2D-arrays
-    # 'd' is for dummy
-    d, d, s, d, d, d, C, R, d = load_postprocessed_data(hdf5file, tige_hdf_id)
-
-    if len(s) <= 1:  # if the time series is too short, no heatmap
-        msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
-        messagebox.showerror(_("Not enough images"), msg)
-        return
-
-    # Scaling
-    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
-    scale_cmpix = h5store.get_pixelscale(hdf5file)
-    if scale_cmpix is not None:
-        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
-        s *= scale_cmpix
-        R *= scale_cmpix
-        C /= scale_cmpix
-
-    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
-    cur_time = times[cur_image]
-
-    # If the steady-state image has to be excluded from time series
-    # (for instance because it has been taken a very long time after other images)
-    if excluded_image is not None:
-        times = times[mask]
-        s = s[mask]
-        R = R[mask]
-        C = C[mask]
-
-    # position of orrgan as a function of time
-    organ_end = s.max(axis=1)
-
-    # Crop masked arrays to remove useless parts
-    imax = flatnonzero(s[-1].mask == False).max() + 1
-    s = s[:,:imax]
-    C = C[:,:imax]
-    R = R[:,:imax]
-    CR = C * R
-
-    # Masked arrays cannot be used to index colormeshes.
-    # Masked elements of the arclength s array have to be replaced with floats.
-    # Corresponding curvatures and radii are set to NaN.
-    t_max, s_max = times.max(), s.max()
-    for t in range(len(s)):
-        imax_t = flatnonzero(s[t].mask == False).max() + 1
-        if imax_t < imax:
-            s[t,imax_t-1:] = linspace(s[t,imax_t-1], s_max, imax - imax_t + 1)
-            C[t,imax_t:] = nan
-            R[t,imax_t:] = nan
-
-    # Create the figure with the organ name
-    organ_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    start_title = strings["Spatiotemporal heatmaps"] + " " + strings["for organ"]
-    fig_heatmaps = plt.figure(start_title + " %s"%(organ_name), figsize=(12, 10))
-
-    # Create a plot grid with three plots in one column
-    grid = plt.GridSpec(3, 1)
-
-    #####################
-    # Curvature heatmap #
-    #####################
-    axC = fig_heatmaps.add_subplot(grid[0,:])
-    axC.set_xlim([-s_max/100, s_max + s_max/100])
-    axC.set_ylim([-t_max/50, t_max + t_max/50])
-    axC.set_ylabel(time_label)
-
-    # which colormap to use for curvatures
-    if interekt.is_root.get():
-        # diverging colormap
-        cmap_C = plt.get_cmap('PiYG')
-    else:
-        cmap_C = plt.get_cmap('jet')
-
-    # plot heatmap as colormesh
-    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
-        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
-        # threshold value, 'linear_max'. This way, rare extreme values fall in the
-        # logarithmic part of the scale, and have therefore little influence.
-        # 'linear_max' is defined such that only the top percentile of curvatures fall in
-        # the logarithmic part of the scale.
-        linear_max = nanquantile(abs(C.filled(nan)), 0.99)
-        cmeshC = axC.pcolormesh(s, times, C,
-                                norm=SymLogNorm(linthresh=linear_max, linscale=4),
-                                cmap=cmap_C, rasterized=True)
-    else:
-        cmeshC = axC.pcolormesh(s, times, C, cmap=cmap_C, norm=CenteredNorm(),
-                                rasterized=True)
-
-    # add a graduated colorbar
-    cbarC = plt.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
-    cbarC.ax.tick_params(labelsize=8)
-    cbarC.ax.get_yaxis().labelpad = 15
-    cbarC.ax.set_ylabel(strings["curvature"] + " (%s)"%inv_length_unit, rotation=270)
-
-    # movable horizontal line associated with the current time
-    if excluded_image == cur_image:
-        # If the steady-state image has to be excluded from time series and is the current
-        # image, just create empty Line2D.
-        time_select, = axC.plot(axC.get_xlim(), [None, None], 'k--', lw=2)
-    else:
-        # Otherwise mark the current time as a horizontal dotted line.
-        time_select, = axC.plot(axC.get_xlim(), [cur_time]*2, 'k--', lw=2)
-
-    def on_press(event):
-        """Move the horizontal line to a new time and update main view."""
-        if event.ydata is not None and axC.contains(event)[0]:
-            # image closest to clicked point
-            image = ((times - event.ydata)**2).argmin()
-            time_select.set_ydata([times[image], times[image]])
-            # redraw figure
-            fig_heatmaps.canvas.draw()
-            # Change figure on main frame
-            interekt.plot_image(image, keep_zoom=True)
-
-    # Radius heatmap
-    axR = fig_heatmaps.add_subplot(grid[1,:])
-
-    cmap_R = plt.get_cmap('jet')
-    if interekt.is_root.get():
-        # y-axis with decreasing values
-        axR.yaxis.set_inverted(True)
-
-    axR.set_xlim([-s_max/100, s_max + s_max/100])
-    axR.set_ylim([-t_max/50, t_max + t_max/50])
-    axR.set_ylabel(time_label)
-
-    cmeshR = axR.pcolormesh(s[-1], times, R, cmap=cmap_R, rasterized=True)
-
-    cbarR = plt.colorbar(cmeshR, use_gridspec=True, pad=0.01, extend='both')
-    cbarR.ax.tick_params(labelsize=8)
-    cbarR.ax.get_yaxis().labelpad = 15
-    cbarR.ax.set_ylabel(strings["radius"] + " (%s)"%length_unit, rotation=270)
-
-    # Curvature × Radius heatmap
-    axCR = fig_heatmaps.add_subplot(grid[2,:])
-
-    if interekt.is_root.get():
-        # y-axis with decreasing values
-        axCR.yaxis.set_inverted(True)
-
-    axCR.set_xlim([-s_max/100, s_max + s_max/100])
-    axCR.set_ylim([-t_max/50, t_max + t_max/50])
-    axCR.set_xlabel(strings["s"] + ' (%s)'%length_unit)
-    axCR.set_ylabel(time_label)
-
-    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
-        linear_max = nanquantile(abs(CR.filled(nan)), 0.99)
-        cmeshCR = axCR.pcolormesh(s[-1], times, CR,
-                                  norm=SymLogNorm(linthresh=linear_max, linscale=4),
-                                  cmap=cmap_C, rasterized=True)
-    else:
-        cmeshCR = axCR.pcolormesh(s[-1], times, CR, cmap=cmap_C, norm=CenteredNorm(),
-                                  rasterized=True)
-
-    cbarCR = plt.colorbar(cmeshCR, use_gridspec=True, pad=0.01, extend='both')
-    cbarCR.ax.tick_params(labelsize=8)
-    cbarCR.ax.get_yaxis().labelpad = 15
-    cbarCR.ax.set_ylabel(strings["curvature"] + " × " + strings["radius"], rotation=270)
-
-    fig_heatmaps.canvas.mpl_connect('button_press_event', on_press)
-    grid.tight_layout(fig_heatmaps)
-    fig_heatmaps.show()
-
-
 def show_angle_and_curvature():
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
@@ -1671,7 +1492,7 @@ def show_angle_and_curvature():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data ('d' is for 'dummy')
-    d, d, s, d, angles, d, curvatures, lines = \
+    d, d, s, d, angles, d, curvatures, R, lines = \
             load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Number of points past a mark over which the curvature is average
@@ -1807,6 +1628,368 @@ def show_angle_and_curvature():
 
     grid.tight_layout(fig_curvature)
     fig_curvature.show()
+
+
+def show_heatmaps():
+    """
+    Displays the spatiotemporal variations of geometric variables as heatmaps.
+
+    These variables are:
+      - the curvature C
+      - the radius R
+      - the product CR
+    """
+    # Force closing the popup menu in the main GUI
+    interekt.floatmenuisopen = False
+
+    # Retrieving the tige id from the hdf5 file
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+
+    # Retrieving useful data as spacetime 2D-arrays
+    # 'd' is for dummy
+    d, d, s, d, d, d, C, R, d = load_postprocessed_data(hdf5file, tige_hdf_id)
+
+    if len(s) <= 1:  # if the time series is too short, no heatmap
+        msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
+        messagebox.showerror(_("Not enough images"), msg)
+        return
+
+    # Scaling
+    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+    if scale_cmpix is not None:
+        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
+        s *= scale_cmpix
+        R *= scale_cmpix
+        C /= scale_cmpix
+
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+    cur_time = times[cur_image]
+
+    # If the steady-state image has to be excluded from time series
+    # (for instance because it has been taken a very long time after other images)
+    if excluded_image is not None:
+        times = times[mask]
+        s = s[mask]
+        R = R[mask]
+        C = C[mask]
+
+    # position of organ as a function of time
+    organ_end = s.max(axis=1)
+
+    # Create regularly-spaced grids, not masked
+    s_reg, C_reg, R_reg = interpolate_on_regularly_spaced_grid(s, C, R)
+
+    CR = C_reg * R_reg
+
+    # Max time and arclength
+    t_max, s_max = times.max(), s_reg.max()
+
+    # Create the figure with the organ name
+    organ_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title = strings["Spatiotemporal heatmaps"] + " " + strings["for organ"]
+    fig_heatmaps = plt.figure(start_title + " %s"%(organ_name), figsize=(12, 10))
+
+    # Create a plot grid with three plots in one column
+    grid = plt.GridSpec(3, 1)
+
+    #####################
+    # Curvature heatmap #
+    #####################
+    axC = fig_heatmaps.add_subplot(grid[0,:])
+    axC.set_xlim([-s_max/100, s_max + s_max/100])
+    axC.set_ylim([-t_max/50, t_max + t_max/50])
+    axC.set_ylabel(time_label)
+
+    # which colormap to use for curvatures
+    if interekt.is_root.get():
+        # diverging colormap
+        cmap_C = plt.get_cmap('PiYG')
+    else:
+        cmap_C = plt.get_cmap('jet')
+
+    # Plot heatmap as colormesh
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
+        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+        # threshold value, 'linear_max'. This way, rare extreme values fall in the
+        # logarithmic part of the scale, and have therefore little influence.
+        # 'linear_max' is defined such that only the top percentile of curvatures fall in
+        # the logarithmic part of the scale.
+        linear_max = nanquantile(abs(C_reg), 0.99)
+        cmeshC = axC.pcolormesh(s_reg, times, C_reg,
+                                norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                cmap=cmap_C, rasterized=True)
+    else:
+        cmeshC = axC.pcolormesh(s_reg, times, C_reg, cmap=cmap_C, norm=CenteredNorm(),
+                                rasterized=True)
+
+    # Add a graduated colorbar
+    cbarC = plt.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
+    cbarC.ax.tick_params(labelsize=8)
+    cbarC.ax.get_yaxis().labelpad = 15
+    cbarC.ax.set_ylabel(strings["curvature"] + " (%s)"%inv_length_unit, rotation=270)
+
+    # movable horizontal line associated with the current time
+    if excluded_image == cur_image:
+        # If the steady-state image has to be excluded from time series and is the current
+        # image, just create empty Line2D.
+        time_select, = axC.plot(axC.get_xlim(), [None, None], 'k--', lw=2)
+    else:
+        # Otherwise mark the current time as a horizontal dotted line.
+        time_select, = axC.plot(axC.get_xlim(), [cur_time]*2, 'k--', lw=2)
+
+    def on_press(event):
+        """Move the horizontal line to a new time and update main view."""
+        if event.ydata is not None and axC.contains(event)[0]:
+            # image closest to clicked point
+            image = ((times - event.ydata)**2).argmin()
+            time_select.set_ydata([times[image], times[image]])
+            # redraw figure
+            fig_heatmaps.canvas.draw()
+            # Change figure on main frame
+            interekt.plot_image(image, keep_zoom=True)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axC.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        axC.plot(organ_end, times, 'k-')
+
+    ##################
+    # Radius heatmap #
+    ##################
+    axR = fig_heatmaps.add_subplot(grid[1,:])
+    axR.set_xlim([-s_max/100, s_max + s_max/100])
+    axR.set_ylim([-t_max/50, t_max + t_max/50])
+    axR.set_ylabel(time_label)
+
+    # Plot heatmap as colormesh
+    cmeshR = axR.pcolormesh(s_reg, times, R_reg,
+                            cmap=plt.get_cmap('jet'), rasterized=True)
+
+    # Add a graduated colorbar
+    cbarR = plt.colorbar(cmeshR, use_gridspec=True, pad=0.01, extend='both')
+    cbarR.ax.tick_params(labelsize=8)
+    cbarR.ax.get_yaxis().labelpad = 15
+    cbarR.ax.set_ylabel(strings["radius"] + " (%s)"%length_unit, rotation=270)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axR.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        axR.plot(organ_end, times, 'k-')
+
+    ##############################
+    # Curvature × Radius heatmap #
+    ##############################
+    axCR = fig_heatmaps.add_subplot(grid[2,:])
+    axCR.set_xlim([-s_max/100, s_max + s_max/100])
+    axCR.set_ylim([-t_max/50, t_max + t_max/50])
+    axCR.set_xlabel(strings["s"] + ' (%s)'%length_unit)
+    axCR.set_ylabel(time_label)
+
+    # Plot heatmap as colormesh
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
+        linear_max = nanquantile(abs(CR), 0.99)
+        cmeshCR = axCR.pcolormesh(s_reg, times, CR,
+                                  norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                  cmap=cmap_C, rasterized=True)
+    else:
+        cmeshCR = axCR.pcolormesh(s_reg, times, CR, cmap=cmap_C, norm=CenteredNorm(),
+                                  rasterized=True)
+
+    # Add a graduated colorbar
+    cbarCR = plt.colorbar(cmeshCR, use_gridspec=True, pad=0.01, extend='both')
+    cbarCR.ax.tick_params(labelsize=8)
+    cbarCR.ax.get_yaxis().labelpad = 15
+    cbarCR.ax.set_ylabel(strings["curvature"] + " × " + strings["radius"], rotation=270)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axCR.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        axCR.plot(organ_end, times, 'k-')
+
+    fig_heatmaps.canvas.mpl_connect('button_press_event', on_press)
+    grid.tight_layout(fig_heatmaps)
+    fig_heatmaps.show()
+
+
+def show_curvature_heatmap():
+    """Display curvature and curving rates as parallel heatmaps."""
+    # Force closing the popup menu in the main GUI
+    interekt.floatmenuisopen = False
+
+    # Retrieving the organ id from the hdf5 file
+    organ_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+
+    # Retrieving useful data as spacetime 2D-arrays
+    d, d, s, d, d, d, C, R, d = load_postprocessed_data(hdf5file, organ_hdf_id)
+
+    if len(s) <= 1:  # if the time series is too short, no heatmap
+        msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
+        messagebox.showerror(_("Not enough images"), msg)
+        return
+
+    # Scaling
+    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+    if scale_cmpix is not None:
+        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
+        s *= scale_cmpix
+        C /= scale_cmpix
+
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+    cur_time = times[cur_image]
+
+    # If the steady-state image has to be excluded from time series
+    # (for instance because it has been taken a very long time after other images)
+    if excluded_image is not None:
+        times = times[mask]
+        s = s[mask]
+        C = C[mask]
+
+    # position of organ as a function of time
+    organ_end = s.max(axis=1)
+
+    # Create regularly-spaced grids, not masked
+    s_reg, C_reg = interpolate_on_regularly_spaced_grid(s, C)
+
+    # Max time and arclength
+    t_max, s_max = times.max(), s_reg.max()
+
+    # Smooth curvatures over time, before differentiating
+    smoothed_C = zeros_like(C_reg)
+    for i, C_s in enumerate(C_reg.T):  # loop over positions along the organ
+        smoothed_C[:,i] = moving_average(C_s, window_width=6)
+
+    # differentiate with respect to time to get the curving rates
+    dCdt = gradient(smoothed_C, times, axis=0)
+
+    # Create unit strings
+    time_unit = time_units["time unit"]
+    inv_time_unit_TeX = time_unit + r"$^{-1}$"
+    curving_unit = length_unit + "-1" + "." + time_unit + "-1"
+    curving_unit_TeX = inv_length_unit + "." + inv_time_unit_TeX
+
+    # Create the figure with the organ name
+    organ_name = h5store.get_tiges_names(hdf5file, organ_hdf_id)
+    start_title = strings["Curvature heatmap"] + " " + strings["for organ"]
+    fig_curvature_heatmap = plt.figure(start_title + " %s"%(organ_name), figsize=(14, 8))
+
+    grid = plt.GridSpec(3, 2)
+
+    # which colormap to use for curvatures
+    if interekt.is_root.get():
+        # diverging colormap
+        cmap_C = plt.get_cmap('PiYG')
+    else:
+        cmap_C = plt.get_cmap('jet')
+
+    #####################
+    # Curvature heatmap #
+    #####################
+    axC = fig_curvature_heatmap.add_subplot(grid[:,0])
+
+    axC.set_xlim([-s_max/100, s_max + s_max/100])
+    axC.set_ylim([-t_max/50, t_max + t_max/50])
+    axC.set_ylabel(time_label)
+
+    # Plot heatmap as colormesh
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
+        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+        # threshold value, 'linear_max'. This way, rare extreme values fall in the
+        # logarithmic part of the scale, and have therefore little influence.
+        # 'linear_max' is defined such that only the top percentile of curvatures fall in
+        # the logarithmic part of the scale.
+        linear_max = nanquantile(abs(C_reg), 0.99)
+        cmeshC = axC.pcolormesh(s_reg, times, C_reg,
+                                norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                cmap=cmap_C, rasterized=True)
+    else:
+        cmeshC = axC.pcolormesh(s_reg, times, C_reg, cmap=cmap_C, norm=CenteredNorm(),
+                                rasterized=True)
+
+    # Add a graduated colorbar
+    cbarC = plt.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
+    cbarC.ax.tick_params(labelsize=8)
+    cbarC.ax.get_yaxis().labelpad = 15
+    cbarC.ax.set_ylabel(strings["curvature"] + " (%s)"%inv_length_unit, rotation=270)
+
+    # movable horizontal line associated with the current time
+    if excluded_image == cur_image:
+        # If the steady-state image has to be excluded from time series and is the current
+        # image, just create empty Line2D.
+        time_select_C, = axC.plot(axC.get_xlim(), [None, None], 'k--', lw=2)
+    else:
+        # Otherwise mark the current time as a horizontal dotted line.
+        time_select_C, = axC.plot(axC.get_xlim(), [cur_time]*2, 'k--', lw=2)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axC.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        axC.plot(organ_end, times, 'k-')
+
+    ###################
+    # Curving heatmap #
+    ###################
+    ax_dCdt = fig_curvature_heatmap.add_subplot(grid[:,1])
+
+    ax_dCdt.set_xlim([-s_max/100, s_max + s_max/100])
+    ax_dCdt.set_ylim([-t_max/50, t_max + t_max/50])
+
+    # Plot heatmap as color
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
+        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+        # threshold value, 'linear_max'. This way, rare extreme values fall in the
+        # logarithmic part of the scale, and have therefore little influence.
+        # 'linear_max' is defined such that only the top percentile of curvatures fall in
+        # the logarithmic part of the scale.
+        linear_max = nanquantile(abs(dCdt), 0.99)
+        cmesh_dCdt = ax_dCdt.pcolormesh(s_reg, times, dCdt,
+                                        norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                        cmap=cmap_C, rasterized=True)
+    else:
+        cmesh_dCdt = ax_dCdt.pcolormesh(s_reg, times, dCdt, cmap=cmap_C, norm=CenteredNorm(),
+                                        rasterized=True)
+
+    # Add a graduated colorbar
+    cbar_dCdt = plt.colorbar(cmesh_dCdt, use_gridspec=True, pad=0.01, extend='both')
+    cbar_dCdt.ax.tick_params(labelsize=8)
+    cbar_dCdt.ax.get_yaxis().labelpad = 15
+    cbar_dCdt.ax.set_ylabel(strings["curving"] + r" (%s)"%curving_unit_TeX, rotation=270)
+
+    # movable horizontal line associated with the current time
+    if excluded_image == cur_image:
+        # If the steady-state image has to be excluded from time series and is the current
+        # image, just create empty Line2D.
+        time_select_dCdt, = ax_dCdt.plot(ax_dCdt.get_xlim(), [None, None], 'k--', lw=2)
+    else:
+        # Otherwise mark the current time as a horizontal dotted line.
+        time_select_dCdt, = ax_dCdt.plot(ax_dCdt.get_xlim(), [cur_time]*2, 'k--', lw=2)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        ax_dCdt.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        ax_dCdt.plot(organ_end, times, 'k-')
+
+    def on_press(event):
+        if event.ydata is not None and (
+                    axC.contains(event)[0] or ax_dCdt.contains(event)[0]):
+            # image closest to clicked point
+            image = ((times - event.ydata)**2).argmin()
+            time_select_C.set_ydata([times[image], times[image]])
+            time_select_dCdt.set_ydata([times[image], times[image]])
+            # redraw figure
+            fig_curvature_heatmap.canvas.draw()
+            # Change figure on main frame
+            interekt.plot_image(image, keep_zoom=True)
+
+    fig_curvature_heatmap.canvas.mpl_connect('button_press_event', on_press)
+    grid.tight_layout(fig_curvature_heatmap)
+    fig_curvature_heatmap.show()
 
 
 def show_growth_rate():
@@ -4231,11 +4414,14 @@ class Interekt:
                                           _("Mean radius and curvature"),
                                    command=show_mean_radius_and_curvature)
 
+        self.floatmenu.add_command(label=_("Angles and curvatures"),
+                                   command=show_angle_and_curvature)
+
         self.floatmenu.add_command(label=strings["Spatiotemporal heatmaps"],
                                    command=show_heatmaps)
 
-        self.floatmenu.add_command(label=_("Angles and curvatures"),
-                                   command=show_angle_and_curvature)
+        self.floatmenu.add_command(label=strings["Curvature heatmap"],
+                                   command=show_curvature_heatmap)
 
         self.floatmenu.add_separator()
 
@@ -4301,10 +4487,12 @@ class Interekt:
             self.floatmenu.add_command(label=_("Time series") + " — " +
                                               _("Mean radius and curvature"),
                                        command=show_mean_radius_and_curvature)
-            self.floatmenu.add_command(label=strings["Spatiotemporal heatmaps"],
-                                       command=show_heatmaps)
             self.floatmenu.add_command(label=_("Angles and curvatures"),
                                        command=show_angle_and_curvature)
+            self.floatmenu.add_command(label=strings["Spatiotemporal heatmaps"],
+                                       command=show_heatmaps)
+            self.floatmenu.add_command(label=strings["Curvature heatmap"],
+                                       command=show_curvature_heatmap)
             self.floatmenu.add_separator()
 
             growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
@@ -5359,7 +5547,11 @@ def set_string_variables():
     strings["tip angle"] = _("tip angle")
     strings["degree"] = _("(deg)")
     strings["curvature"] = _("curvature")
+    strings["curving"] = _("curving")
     strings["Spatiotemporal heatmaps"] = _("Spatiotemporal heatmaps")
+    strings["Curvature heatmap"] = _("Curvature heatmap")
+    strings["Curving heatmap"] = _("Curving heatmap")
+    strings["Curvature and curving heatmaps"] = _("Curvature and curving heatmap")
     strings["growth length"] = _("growth length")
     strings["residuals"] = _("residuals")
     strings["initial"] = _("initial")
