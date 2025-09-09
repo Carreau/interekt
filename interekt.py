@@ -500,7 +500,7 @@ def _export_to_csv():
 
             hdfid = hdf_tiges_id[i]
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
+                tige_curvature, d, d = load_postprocessed_data(hdf5file, hdfid)
             tige_R = tiges_data.diam[i] / 2
             tige_name = tiges_names[i]
 
@@ -565,9 +565,8 @@ def _export_time_series_and_skeletons_to_csv():
         for i in range(len(base_tiges)):
 
             hdfid = hdf_organ_ids[i]
-            x, y, s, lengths, angles, tip_angles, curvatures, lines \
+            x, y, s, lengths, angles, tip_angles, curvatures, R, lines \
                     = load_postprocessed_data(hdf5file, hdfid)
-            R = tiges_data.diam[i] / 2
             organ_name = organ_names[i]
 
             data_tmp = pd.DataFrame(
@@ -614,8 +613,7 @@ def _export_mean_to_csv():
 
             hdfid = hdf_tiges_id[i]
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                    tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
+                    tige_curvature, tige_R, d = load_postprocessed_data(hdf5file, hdfid)
             tige_name = tiges_names[i]
 
             data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
@@ -669,8 +667,7 @@ def _export_meandata_for_each_tiges():
 
             hdfid = hdf_tiges_id[i]
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                    tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
+                    tige_curvature, tige_R, dummy = load_postprocessed_data(hdf5file, hdfid)
             tige_name = tiges_names[i]
 
             data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
@@ -1004,7 +1001,7 @@ def Traite_data(save_to_hdf5=False):
     cutoffs = h5store.get_number_of_points_to_remove_from_organ_end(hdf5file)
 
     tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles, tiges_tip_angles, \
-            tiges_curvatures, tiges_lines, tiges_measure_zone = traite_tiges2(
+            tiges_curvatures, tiges_radii, tiges_lines, tiges_measure_zone = traite_tiges2(
                     tiges_data, step=detection_step, cutoffs=cutoffs,
                     spline_smoothing=interekt.spline_smoothing.get(),
                     angle_0_360=interekt.angle_0_360.get(),
@@ -1020,13 +1017,15 @@ def Traite_data(save_to_hdf5=False):
                         "angle": tiges_angles[id_tige],
                         "angle_au_bout": tiges_tip_angles[id_tige],
                         "curvatures": tiges_curvatures[id_tige],
+                        "radii": tiges_radii[id_tige],
                         "angle_zone_de_mesure": tiges_measure_zone[id_tige]}
 
             tigeidhdf = get_hdf5_tigeid(hdf5file, id_tige)
             h5store.save_tige_dict_to_hdf(hdf5file, tigeidhdf, data_tmp)
     else:
         return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
-                tiges_tip_angles, tiges_curvatures, tiges_lines, tiges_measure_zone)
+                tiges_tip_angles, tiges_curvatures, tiges_radii,
+                tiges_lines, tiges_measure_zone)
 
 
 def load_postprocessed_data(hdf5file, hdf_tige_id, return_measure_zone=False):
@@ -1046,6 +1045,7 @@ def load_postprocessed_data(hdf5file, hdf_tige_id, return_measure_zone=False):
     tiges_angles = h5store.get_postprocessing(hdf5file, 'angle', hdf_tige_id)
     tiges_tip_angles = h5store.get_postprocessing(hdf5file, 'angle_au_bout', hdf_tige_id)
     tiges_curvatures = h5store.get_postprocessing(hdf5file, 'curvatures', hdf_tige_id)
+    tiges_radii = h5store.get_postprocessing(hdf5file, 'radii', hdf_tige_id)
     if return_measure_zone:
         tiges_measure_zone = h5store.get_postprocessing(hdf5file, 'angle_zone_de_mesure',
                                                         hdf_tige_id).tolist()
@@ -1062,15 +1062,17 @@ def load_postprocessed_data(hdf5file, hdf_tige_id, return_measure_zone=False):
     tiges_angles = ma.masked_equal(tiges_angles, badval)
     tiges_tip_angles = ma.masked_equal(tiges_tip_angles, badval)
     tiges_curvatures = ma.masked_equal(tiges_curvatures, badval)
+    tiges_radii = ma.masked_equal(tiges_radii, badval)
 
     tiges_lines = ma.dstack((tiges_x, tiges_y))
 
     if return_measure_zone:
         return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
-                tiges_tip_angles, tiges_curvatures, tiges_lines, tiges_measure_zone)
+                tiges_tip_angles, tiges_curvatures, tiges_radii,
+                tiges_lines, tiges_measure_zone)
     else:
         return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
-                tiges_tip_angles, tiges_curvatures, tiges_lines)
+                tiges_tip_angles, tiges_curvatures, tiges_radii, tiges_lines)
 
 ###############################################################################
 
@@ -1102,7 +1104,7 @@ def export_one_tige():
         #Creation du tableau avec pandas
         tx = tiges_data.xc[cur_tige,cur_image]
         ty = tiges_data.yc[cur_tige,cur_image]
-        tsmoothx, tsmoothy, ts, tangles, tcurvatures = traite_tige2(
+        tsmoothx, tsmoothy, ts, tangles, tcurvatures, tradii = traite_tige2(
                 tx, ty, tiges_data.diam[cur_tige, cur_image]/2, detection_step,
                 spline_smoothing=interekt.spline_smoothing.get(),
                 is_root=interekt.is_root.get(),
@@ -1231,7 +1233,7 @@ def show_time_series(tige_id=None):
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as time-indexed arrays
-    x, y, s, lengths, angles, tip_angles, curvatures, lines = \
+    x, y, s, lengths, angles, tip_angles, curvatures, R, lines = \
             load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Scaling
@@ -1355,7 +1357,7 @@ def show_mean_radius_and_curvature():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as time-indexed arrays
-    x, y, s, lengths, angles, tip_angles, curvatures, lines = \
+    x, y, s, lengths, angles, tip_angles, curvatures, R, lines = \
             load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Space-average radii along the organ to have mean radii over time
@@ -1498,8 +1500,8 @@ def show_heatmaps():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as spacetime 2D-arrays
-    R = tiges_data.diam[cur_tige] / 2
-    s, C = load_postprocessed_data(hdf5file, tige_hdf_id)[2::4]
+    # 'd' is for dummy
+    d, d, s, d, d, d, C, R, d = load_postprocessed_data(hdf5file, tige_hdf_id)
 
     if len(s) <= 1:  # if the time series is too short, no heatmap
         msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
@@ -1813,10 +1815,10 @@ def show_growth_rate():
     interekt.floatmenuisopen = False
 
     # Recup l'id de la tige dans le fichier h5
-    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Récuperation des données dont on a besoin
-    x, y, d, lengths, d, d, d, lines = load_postprocessed_data(hdf5file, hdf_tige_id)
+    x, y, d, lengths, d, d, d, d, lines = load_postprocessed_data(hdf5file, tige_hdf_id)
     # 'd' stands for 'dummy'
 
     # Scaling factor (conversion from pixels to cm)
@@ -2068,10 +2070,10 @@ def show_growth_length():
         return
 
     # Get the organ id from the hdf5 file
-    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieve useful data ('d' stands for 'dummy')
-    d, d, s, d, angles, d, curvatures, d = load_postprocessed_data(hdf5file, hdf_tige_id)
+    d, d, s, d, angles, d, curvatures, d, d = load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Scaling factor (conversion from pixels to cm)
     scale_cmpix = h5store.get_pixelscale(hdf5file)
@@ -2413,16 +2415,15 @@ def show_beta():
     interekt.floatmenuisopen = False
 
     # Retrieving the tige id from the hdf5 file
-    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
     # Tige name
-    tige_name = h5store.get_tiges_names(hdf5file, hdf_tige_id)
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
     # Retrieving scaling data from the hdf5 file
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Retrieving useful data
-    radius = tiges_data.diam[cur_tige].mean() / 2.   # tige radius
-    x, y, s, lengths, angles, tip_angles, dummy, lines =\
-            load_postprocessed_data(hdf5file, hdf_tige_id)
+    x, y, s, lengths, angles, tip_angles, dummy, radius, lines =\
+            load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Scaling
     length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
@@ -2747,7 +2748,7 @@ def show_gamma():
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Retrieving useful data
-    x, y, s, lengths, angles, tip_angles, d, lines =\
+    x, y, s, lengths, angles, tip_angles, d, d, lines =\
             load_postprocessed_data(hdf5file, hdf_tige_id)
 
     # Scaling
@@ -3124,7 +3125,7 @@ def show_B(tige_id=None):
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Récuperation des données dont on a besoin
-    d, d, s, d, angles, d, d, d = load_postprocessed_data(hdf5file, hdf_tige_id)
+    d, d, s, d, angles, d, d, d, d = load_postprocessed_data(hdf5file, hdf_tige_id)
     # 'd' is for 'dummy'
 
     # We just need the steady state
@@ -3365,8 +3366,7 @@ def plot_moyenne():
 
             hdfid = hdf_tiges_id[i]
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, curvatures, \
-                    dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
+                    tige_R, dummy = load_postprocessed_data(hdf5file, hdfid)
             tige_name = tiges_names[i]
 
             data_tmp[i] = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
@@ -3674,8 +3674,7 @@ def choose_number_of_knots_for_time_splines():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as spacetime 2D-arrays
-    R = tiges_data.diam[cur_tige] / 2
-    s, angles, C = load_postprocessed_data(hdf5file, tige_hdf_id)[2:7:2]
+    d, d, s, d, angle, d, C, R, d = load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Scaling
     length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
@@ -5072,7 +5071,7 @@ class Interekt:
                     hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
                     hdfid = hdf_tiges_id[tige]
                     # 'd' is for 'dummy'
-                    smoothed_x, smoothed_y, s, d, angles, d, d, d = \
+                    smoothed_x, smoothed_y, s, d, angles, d, d, d, d = \
                             load_postprocessed_data(hdf5file, hdfid)
                     s, angles = s[image], angles[image]
                     # Remove non-valid values

@@ -1281,6 +1281,8 @@ def traite_tige2(xc, yc, R, step,
         Angle along the tige.
     curvatures: 1-D ndarray
         Curvature along the tige.
+    R: 1-D ndarray
+        Radius along the tige.
     """
     # exclude non-valid data
     xc = xc[~xc.mask]
@@ -1320,8 +1322,6 @@ def traite_tige2(xc, yc, R, step,
                                        smoothing_prefactor=5*10**-2)
         smoothed_x = interpolate.splev(s_raw, tck_x, der=0)
         smoothed_y = interpolate.splev(s_raw, tck_y, der=0)
-#         spline_x, spline_y = (UnivariateSpline(s, coord, k=k, s=None) for coord in points)
-#         smoothed_x, smoothed_y = spline_x(s), spline_y(s)
         points_fitted = vstack((smoothed_x, smoothed_y))
 
         # evenly resampled curvilinear abscissa
@@ -1343,16 +1343,14 @@ def traite_tige2(xc, yc, R, step,
         smoothed_x_arclength = interpolate.splev(s_arclength, tck_x_arclength, der=0)
         smoothed_y_arclength = interpolate.splev(s_arclength, tck_y_arclength, der=0)
 
-        # derivatives of splines with respect to the curvilinear abscissa 's'
-#        dx, dy = spline_x.derivative(1)(s), spline_y.derivative(1)(s)
-#        angles = arctan2(-dx, dy)  # maybe should be computed after s has been resampled?
-
         s = s_arclength
 
         angles = compute_angles_from_splines(
                 s, tck_x_arclength, tck_y_arclength, is_root=is_root)
         curvatures = compute_curvatures(s, tck_x_arclength, tck_y_arclength,
                                         rectify=True)
+        #TODO
+        # Reparametrize R so that it is a function of the new s
 
     else:
         W = round(4 * round(2*R.mean() / step))   #  size of the smoothing window
@@ -1382,15 +1380,15 @@ def traite_tige2(xc, yc, R, step,
         # smooth angles with moving average
         angles = moving_average(angles, window_width=int(W))
 
-        if len(angles) > len(s):
-            s = hstack([s, [L]])  # add a point because 'diff' reduces the size by one
-
         curvatures = gradient(angles, s)
+
+    if len(R) > len(s):
+        R = R[:len(s)]
 
     if angle_0_360:
         angles = abs(angles) % 2*pi
 
-    return smoothed_x, smoothed_y, s, angles, curvatures
+    return smoothed_x, smoothed_y, s, angles, curvatures, R
 
 
 def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
@@ -1442,7 +1440,6 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
     measure_zone: list
         Averaging zone for the tip angle computation.
     """
-
     if not itige:
         Ntige = len(tiges.xc)
         itige = range(Ntige)
@@ -1465,6 +1462,7 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
     angles = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     tip_angles = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
     curvatures = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
+    radii = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     measure_zone = []  # List to store indices where we do the mean of values
 
     # boucle sur les tiges
@@ -1476,11 +1474,12 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
             tmp = ma.masked_invalid(tiges.xc[itige[i], t, :])
 
             if len(tmp[~tmp.mask]) > 1:
-                R = tiges.diam[itige[i], t, :] / 2
-                xt, yt, st, angles_t, curvatures_t = \
+                R = tiges.diam / 2
+                xt, yt, st, angles_t, curvatures_t, radii_t = \
                         traite_tige2(tiges.xc[itige[i], t, :],
                                      tiges.yc[itige[i], t, :],
-                                     R, step,
+                                     R[itige[i], t, :],
+                                     step,
                                      cutoff=cutoffs[i],
                                      spline_smoothing=spline_smoothing,
                                      angle_0_360=angle_0_360,
@@ -1498,6 +1497,7 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
                     s[i, t, :len(st)] = st
                     angles[i, t, :len(angles_t)] = angles_t
                     curvatures[i, t, :len(curvatures_t)] = curvatures_t
+                    radii[i, t, :len(radii_t)] = radii_t
 
                     W = round(R.mean() / step)   #  size of the smoothing window
                     di = round(1.5 * W)
