@@ -1263,7 +1263,8 @@ def show_time_series(tige_id=None):
 
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    fig_time = plt.figure(' %s — '%(tige_name) + _("Tip angle and length"), figsize=(14, 7))
+    start_title = _("Tip angle and length") + " " + strings["for organ"]
+    fig_time = plt.figure(start_title + ' %s'%(tige_name), figsize=(14, 7))
 
     grid = plt.GridSpec(4, 3)
 
@@ -1396,8 +1397,8 @@ def show_mean_radius_and_curvature():
 
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    fig_radius_curvature = plt.figure(
-            ' %s — '%(tige_name) + _("Mean radius and curvature"), figsize=(14, 7))
+    start_title = _("Mean radius and curvature") + " " + strings["for organ"]
+    fig_radius_curvature = plt.figure(start_title + ' %s'%(tige_name), figsize=(14, 7))
 
     grid = plt.GridSpec(4, 3)
 
@@ -2032,7 +2033,7 @@ def show_growth_rate():
 
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    start_title = _("Estimation of the growth rate for organ")
+    start_title = _("Estimation of the growth rate") + " " + strings["for organ"]
     fig_growth_rate = plt.figure(start_title + " %s"%str(tige_name), figsize=(12, 10))
 
     grid = plt.GridSpec(3, 3)
@@ -2307,7 +2308,7 @@ def show_growth_length():
 
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    start_title = _("Estimation of the growth length for organ")
+    start_title = _("Estimation of the growth length") + " " + strings["for organ"]
     fig_growth_length = plt.figure(start_title + " %s"%str(tige_name), figsize=(12, 10))
 
     grid = plt.GridSpec(2, 2)
@@ -2601,8 +2602,7 @@ def show_beta():
 
     # Retrieving the tige id from the hdf5 file
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
-    # Tige name
-    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+
     # Retrieving scaling data from the hdf5 file
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
@@ -2655,15 +2655,18 @@ def show_beta():
     # If the selected model is ACĖ, beta tilde will be also estimated
     model = interekt.model.get()
 
+    # Create the figure with the tige name
     if model == "AC":
-        start_title = _("Estimation of beta for organ")
+        start_title = _("Estimation of beta")
         figsize = (10, 6)
         grid = plt.GridSpec(1, 3)
     elif model == "ACE":
-        start_title = _("Estimation of beta tilde for organ")
+        start_title = _("Estimation of beta tilde")
         figsize = (10, 8)
         grid = plt.GridSpec(2, 3)
 
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title +=  " " + strings["for organ"]
     fig_beta = plt.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
 
     # Displaying tige profiles
@@ -2928,8 +2931,7 @@ def show_gamma():
 
     # Retrieving the tige id from the hdf5 file
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
-    # Tige name
-    tige_name = h5store.get_tiges_names(hdf5file, hdf_tige_id)
+
     # Retrieving scaling data from the hdf5 file
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
@@ -2977,15 +2979,18 @@ def show_gamma():
     # If the selected model is ACĖ, gammaa tilde will be also estimated
     model = interekt.model.get()
 
+    # Create the figure with the tige name
     if model == "AC":
-        start_title = _("Estimation of gamma for organ")
+        start_title = _("Estimation of gamma")
         figsize = (10, 6)
         grid = plt.GridSpec(4, 3)
     elif model == "ACE":
-        start_title = _("Estimation of gamma tilde for organ")
+        start_title = _("Estimation of gamma tilde")
         figsize = (10, 8)
         grid = plt.GridSpec(6, 3)
+    start_title +=  " " + strings["for organ"]
 
+    tige_name = h5store.get_tiges_names(hdf5file, hdf_tige_id)
     fig_gamma = plt.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
 
     # Displaying tige profiles
@@ -3291,10 +3296,10 @@ def show_B(tige_id=None):
     interekt.floatmenuisopen = False
 
     # Recup l'id de la tige dans le fichier h5
-    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Data will be stored in B_data
-    B_data = h5store.get_postprocessing(hdf5file, 'B_data', hdf_tige_id)
+    B_data = h5store.get_postprocessing(hdf5file, 'B_data', tige_hdf_id)
 
     ss_image = interekt.steady_state_image
     if ss_image is None:
@@ -3358,7 +3363,9 @@ def show_B(tige_id=None):
     smooth_angles_gz = smooth_angles[i_gz:]
     smooth_angles_deg_gz = smooth_angles_deg[i_gz:]
 
-    start_title = _("B for organ")
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title = "B " + strings["for organ"]
     fig_B = plt.figure(start_title + ' %s'%str(tige_name), figsize=(12,10))
 
     grid = plt.GridSpec(2,2)
