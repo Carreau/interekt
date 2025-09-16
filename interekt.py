@@ -1357,11 +1357,11 @@ def show_mean_radius_and_curvature():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as time-indexed arrays
-    x, y, s, lengths, angles, tip_angles, curvatures, R, lines = \
+    x, y, s, lengths, angles, tip_angles, curvatures, radii, lines = \
             load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Space-average radii along the organ to have mean radii over time
-    R_mean = tiges_data.diam[cur_tige].mean(axis=1) / 2
+    R_mean = radii.mean(axis=1)
 
     # The same for curvatures
     C_mean = curvatures.mean(axis=1)
@@ -2607,14 +2607,15 @@ def show_beta():
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Retrieving useful data
-    x, y, s, lengths, angles, tip_angles, dummy, radius, lines =\
+    x, y, s, lengths, angles, tip_angles, dummy, radii, lines =\
             load_postprocessed_data(hdf5file, tige_hdf_id)
+    mean_radius = radii.mean()
 
     # Scaling
     length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
     if scale_cmpix is not None:
         length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
-        radius *= scale_cmpix
+        mean_radius *= scale_cmpix
         x *= scale_cmpix
         y *= scale_cmpix
         s *= scale_cmpix
@@ -2813,7 +2814,7 @@ def show_beta():
                          'beta_unit':beta_unit, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
                          "dAdt_unit":dAdt_unit}
         elif model == "ACE":
-            beta_tilde = radius / sin(angle_init) * (dAdt / dLdt)
+            beta_tilde = mean_radius / sin(angle_init) * (dAdt / dLdt)
             text_beta.set_text(r"""$\tilde{\beta} = %0.2f$"""
                                """\n"""
                                r"""$R = %0.2f$ %s"""
@@ -2823,11 +2824,11 @@ def show_beta():
                                r"""$\frac{dA}{dt} = %0.2f$ %s"""
                                """\n"""
                                r"""$\frac{dL}{dt} = %0.4f$ %s"""
-                               """\n""" %(beta_tilde, radius, length_unit,
+                               """\n""" %(beta_tilde, mean_radius, length_unit,
                                           angle_init*180/pi, dAdt, dAdt_unit_TeX,
                                           dLdt, dLdt_unit_TeX))
             beta_data = {"t1":t1, "t2":t2, 'i1':i1, 'i2':i2, 'beta_tilde':beta_tilde,
-                         "radius":radius, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
+                         "radius":mean_radius, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
                          "dAdt_unit":dAdt_unit}
 
 
