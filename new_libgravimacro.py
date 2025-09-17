@@ -1511,6 +1511,82 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
         return x, y, s, L, angles, tip_angles, curvatures, radii, lines
 
 
+def interpolate_on_regularly_spaced_grid(s, *value_arrays):
+    """Resample irregularly-spaced data to evenly-spaced grid.
+
+    At each time step, an organ is dicretized according to a specific
+    1-D array [s0, s1, …, sN], which is not evenly-spaced and differs
+    between time steps. This function create a new, regular grid, and
+    interpolate values on it.
+
+    If inputs 's' and '*value_arrays' are masked arrays, they are
+    replaced with non-masked arrays, with NaN instead of masked
+    elements.
+
+    The interpolant uses monotonic cubic splines to find the value of
+    new points.
+
+    Parameters
+    ----------
+    s : 2-D array of floats, shape is (nb_times × nb_points)
+        The space discretization array for each time step.
+    *value_arrays : 2-D arrays of floats, shape is (nb_times × nb_points)
+        The values estimated on the irregular grid s.
+
+    Returns
+    -------
+    s_reg : 1-D array of floats, shape is (nb_points,)
+        A regular space grid, common to all time steps.
+    *value_arrays_reg : 2-D arrays of floats, shape is (nb_times × nb_points)
+        Interpolated values on the regular grid, for all time steps.
+    """
+    value_arrays = list(value_arrays)
+
+    if ma.is_masked(s):
+        # Crop masked array to remove useless parts
+        imax = ma.notmasked_edges(s, axis=1)[1][1].max()
+        s = s[:,:imax+1]
+        # Masked values are replaced with NaN
+        s = s.filled(nan)
+        # Do the some on value arrays
+        for i, value_array in enumerate(value_arrays):
+            value_array = value_array[:,:imax+1]
+            value_array = value_array.filled(nan)
+            value_arrays[i] = value_array
+
+    time_steps = arange(len(s))
+    t_max = time_steps[-1]
+    s_max = nanmax(s)
+    nb_points = s.shape[1]
+    # I-D array of regularly-spaced points
+    s_reg = linspace(0, s_max, nb_points)
+    # Initialize the regularly-spaced value arrays
+    value_arrays_reg = []
+    i = 0
+    for value_array in value_arrays:
+        i += 1
+        value_array_reg = zeros_like(value_array) * nan
+        for ti in time_steps:
+            if isnan(value_array[ti,-1]):
+                # Find index of first NaN element
+                imax = flatnonzero(isnan(value_array[ti])).min()
+            else:
+                # Otherwise, use all points
+                imax = nb_points
+            # Take only the relevant part of the irregularly-spaced array
+            s_ti_max = s[ti,imax-1]
+            # Corresponding max index of the regularly-spaced array
+            s_reg_ti_imax = flatnonzero(s_reg < s_ti_max).max() + 1
+            # 'pchip_interpolate' is used for interpolation.
+            # PCHIP stands for Piecewise Cubic Hermite Interpolating Polynomial.
+            # See https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.PchipInterpolator.html
+            value_array_reg[ti,:s_reg_ti_imax] = interpolate.pchip_interpolate(
+                    s[ti,:imax], value_array[ti,:imax], s_reg[:s_reg_ti_imax])
+        value_arrays_reg.append(value_array_reg)
+
+    return tuple([s_reg] + value_arrays_reg)
+
+
 def get_differential_arc_length_for_one_image(tiges_data, tige, image, cutoff=5, pas=0.3):
     """Return the differential arc length of a tige, for a given image.
 
