@@ -1,17 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Portagee de la detection de tige de Olivier (en matlab) vers python
-
-Regroupe les differentes fonctions pour le traitements des images de la manip
-du gravitron.
-
-Version: 3.1
-Date: 19/04/2018
-
-Modif
------
-13/10/2016 Hugo: Clean the file libgravimacro to only keep one method and usefull functions
-
+Functions for processing images and computing useful data on the organ kinemtics.
 """
 
 try:
@@ -24,18 +13,19 @@ except:
 
 from math import factorial
 import numpy
-from numpy import (array, asarray, uint8, ma, arctan2, sqrt, flatnonzero,
-                   gradient, sign, ctypeslib, ones, vstack, hstack,
-                   arange, sin, cos, diff, linspace, tan, convolve,
-                   cumsum, rad2deg, zeros, zeros_like, pi, log, exp,
-                   deg2rad, arange, concatenate, insert)
+from numpy import (array, asarray, arange, linspace, ones, uint8, ma,
+                   zeros, zeros_like, flatnonzero, concatenate, insert,
+                   diff, convolve, gradient, sign, vstack, hstack,
+                   sin, cos, tan, arctan2, rad2deg, deg2rad, pi,
+                   sqrt, log, exp, std, cumsum, nan, isnan, nanmax)
 from numpy.linalg import pinv
 
 from pylab import where
 from scipy.stats import circmean  # for correct means of angular values
 from scipy import ndimage
 from scipy import signal
-from scipy.interpolate import UnivariateSpline
+from scipy import interpolate
+# from scipy.interpolate import UnivariateSpline
 import matplotlib.pyplot as plt
 
 import glob
@@ -1130,18 +1120,143 @@ def compute_moving_window_size(tiges_data, tige_id, hdf5file, image=None, mask=N
     return W
 
 
-def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False, angle_0_360=False):
+def compute_splines(s, x, y, smoothing_prefactor=5*10**-2, endpoint_overweight=19, k=5):
+    """
+    Compute splines x = f1(s) and y = f2(s) describing a smoothed organ.
+
+    Parameters
+    ----------
+    s : 1D-array
+        The arc length along the organ. It will be the parameter
+        associated to the splines.
+    x : 1D-array
+        x-coordinates of points along the organ.
+    y : 1D-array
+        y-coordinates of points along the organ.
+    smoothing_prefactor : float, default: 5*10**-2
+        The actual smpoothing factor will be
+        smoothing_prefactor * len(s). For motivations, see
+        https://github.com/scipy/scipy/issues/11916
+    endpoint_overweight : float, default: 10
+        Added weight to the endpoints of the organ.
+    k : int, default:5
+        Degree of the splines.
+
+    Returns
+    -------
+    tck_x : tuple
+        A tuple (t,c,k) containing the vector of knots, the B-spline
+        coefficients, and the degree of the spline x = f1(s).
+    tck_y : tuple
+        A tuple (t,c,k) containing the vector of knots, the B-spline
+        coefficients, and the degree of the spline y = f2(s).
+    """
+    # weights for x coordinates
+    w_x = 1/std(x) * ones(len(x))
+    w_x[0] *= endpoint_overweight
+    w_x[-1] *= endpoint_overweight
+    # weight for y coordinates
+    w_y = 1/std(y) * ones(len(y))
+    w_y[0] *= endpoint_overweight
+    w_y[-1] *= endpoint_overweight
+    # smoothing factor
+    smoothing_factor = smoothing_prefactor * len(s)
+    # x-spline and y-spline
+    tck_x = interpolate.splrep(s, x, s=smoothing_factor, w=w_x, k=k)
+    tck_y = interpolate.splrep(s, y, s=smoothing_factor, w=w_y, k=k)
+    return tck_x, tck_y
+
+
+def compute_angles_from_splines(s, tck_x, tck_y, is_root=False):
+    """
+    Compute signed angle along the organ, given x and y splines.
+
+    Parameters
+    ----------
+    s : 1D-array
+        The arc length along the organ. It should the parameter
+        associated to the splines.
+    tck_x : tuple
+        A tuple (t,c,k) containing the vector of knots, the B-spline
+        coefficients, and the degree of the spline x = f(s).
+    tck_y : tuple
+        A tuple (t,c,k) containing the vector of knots, the B-spline
+        coefficients, and the degree of the spline y = f(s).
+    is_root: Bool, default: False
+        If True, signed angles are defined with respect to the
+        downward vector (0, -1), This is convenient for roots,
+        which are growing downward.
+        If False, the reference vector is upward (0, 1).
+
+    Returns
+    -------
+    angles : !D-array, same length as s
+    """
+    dx = interpolate.splev(s, tck_x, der=1)
+    dy = interpolate.splev(s, tck_y, der=1)
+    if is_root:
+        return arctan2(dx, -dy)
+    else:
+        return arctan2(-dx, dy)
+
+
+def compute_curvatures(s, tck_x, tck_y, rectify=True, is_root=False):
+    """
+    Compute signed curvature along the organ, given x and y splines.
+
+    Parameters
+    ----------
+    s : 1D-array
+        The arc length along the organ. It should the parameter
+        associated to the splines.
+    tck_x : tuple
+        A tuple (t,c,k) containing the vector of knots, the B-spline
+        coefficients, and the degree of the spline x = f(s).
+    tck_y : tuple
+        A tuple (t,c,k) containing the vector of knots, the B-spline
+        coefficients, and the degree of the spline y = f(s).
+    rectify: Bool, default: True
+        If true, take into account the fact that the parameter s
+        is not exactly the arc length (non natural parameter).
+    is_root: Bool, default: False
+        If True, signed angles are defined with respect to the
+        downward vector (0, -1), This is convenient for roots,
+        which are growing downward.
+        If False, the reference vector is upward (0, 1).
+
+    Returns
+    -------
+    curvatures : !D-array, same length as s
+    """
+    dx = interpolate.splev(s, tck_x, der=1)
+    ddx = interpolate.splev(s, tck_x, der=2)
+    dy = interpolate.splev(s, tck_y, der=1)
+    ddy = interpolate.splev(s, tck_y, der=2)
+    if is_root:
+        curvatures = -(dx*ddy - ddx*dy)
+    else:
+        curvatures = dx*ddy - ddx*dy
+    if rectify:
+        curvatures /= (dx**2 + dy**2)**(3/2)
+    return curvatures
+
+
+def traite_tige2(xc, yc, R, step,
+                 cutoff=5, spline_smoothing=False, angle_0_360=False,
+                 is_root=False):
     """
     Function for processing a single tige from a given image.
 
     Parameters
     ----------
-    cutoff: int, default 5
+    cutoff: int, default: 5
         Number of points removed at the end of the tige.
-    spline_smoothing: Bool, default False
+    spline_smoothing: Bool, default: False
         If True, apply spline smoothing instead of rolling average.
-    angle_0_360: Bool
+    angle_0_360: Bool, default: False
         If True, angles are kept between 0 and 360 degrees.
+    is_root: Bool, default: False
+        If True, adapt processing to root organs.
 
     Returns
     -------
@@ -1155,6 +1270,8 @@ def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False, angle_0_360=
         Angle along the tige.
     curvatures: 1-D ndarray
         Curvature along the tige.
+    R: 1-D ndarray
+        Radius along the tige.
     """
     # exclude non-valid data
     xc = xc[~xc.mask]
@@ -1186,22 +1303,43 @@ def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False, angle_0_360=
         points = vstack((x, y))
 
         # curvilinear abscissa along unfitted points
-        s = cumsum(sqrt(numpy.sum(diff(points, axis=1)**2, axis=0)))
-        s = insert(s, 0, 0)
+        s_raw = cumsum(sqrt(numpy.sum(diff(points, axis=1)**2, axis=0)))
+        s_raw = insert(s_raw, 0, 0)
 
-        # x-spline and y-spline
-        spline_x, spline_y = (UnivariateSpline(s, coord, k=k, s=None) for coord in points)
-        smoothed_x, smoothed_y = spline_x(s), spline_y(s)
+        # x-spline and y-spline or raw data
+        tck_x, tck_y = compute_splines(s_raw, x, y,
+                                       smoothing_prefactor=5*10**-2)
+        smoothed_x = interpolate.splev(s_raw, tck_x, der=0)
+        smoothed_y = interpolate.splev(s_raw, tck_y, der=0)
         points_fitted = vstack((smoothed_x, smoothed_y))
 
-        # derivatives of splines with respect to the curvilinear abscissa 's'
-        dx, dy = spline_x.derivative(1)(s), spline_y.derivative(1)(s)
+        # evenly resampled curvilinear abscissa
+        s_resampled = linspace(0, s_raw[-1], len(s_raw))
+        smoothed_resampled_x = interpolate.splev(s_resampled, tck_x, der=0)
+        smoothed_resampled_y = interpolate.splev(s_resampled, tck_y, der=0)
+        points_fitted_resampled = vstack((smoothed_resampled_x,
+                                          smoothed_resampled_y))
 
-        angles = arctan2(-dx, dy)  # maybe should be computed after s has been resampled?
+        # curvilinear abscissa which is almost the correct arc length,
+        # based on the fitted resampled points
+        s_arclength = cumsum(sqrt(numpy.sum(diff(points_fitted_resampled, axis=1)**2,
+                                         axis=0)))
+        s_arclength = insert(s_arclength, 0, 0)
 
-        # curvilinear abscissa along fitted points
-        s = cumsum(sqrt(numpy.sum(diff(points_fitted, axis=1)**2, axis=0)))
-        s = insert(s, 0, 0)
+        tck_x_arclength, tck_y_arclength = compute_splines(
+                s_arclength, smoothed_resampled_x, smoothed_resampled_y,
+                smoothing_prefactor=2*10**-6)
+        smoothed_x_arclength = interpolate.splev(s_arclength, tck_x_arclength, der=0)
+        smoothed_y_arclength = interpolate.splev(s_arclength, tck_y_arclength, der=0)
+
+        s = s_arclength
+
+        angles = compute_angles_from_splines(
+                s, tck_x_arclength, tck_y_arclength, is_root=is_root)
+        curvatures = compute_curvatures(s, tck_x_arclength, tck_y_arclength,
+                                        rectify=True)
+        #TODO
+        # Reparametrize R so that it is a function of the new s
 
     else:
         W = round(4 * round(2*R.mean() / step))   #  size of the smoothing window
@@ -1214,40 +1352,37 @@ def traite_tige2(xc, yc, R, step, cutoff=5, spline_smoothing=False, angle_0_360=
         # differentials along x and y
         dx, dy = diff(smoothed_x), diff(smoothed_y)
 
-        angles = arctan2(-dx, dy)  # angle along the organ, not smoothed
-
-        angles = moving_average(angles, window_width=int(W))
-
         # Differential arc length ds
         ds = sqrt(dx**2 + dy**2)
 
         s = cumsum(ds)        # arc length along the tige
         L = s[-1]             # tige length
         s -= s[0]             # arc length 's' should start from 0
-        if len(angles) > len(s):
-            s = hstack([s, [L]])  # add a point because 'diff' reduces the size by one
 
-    # Look for angle discontinuities, when the line pi/-pi is crossed,
-    # and fix them by allowing angles to go beyond the range [-pi, pi]
-    # imposed by the arctan2 function/
-#     discontinuities = where(abs(diff(angles)) > 3*pi/2)[0]
-#     if discontinuities.size > 0:
-#         for i in range(discontinuities[0]+1, len(angles)):
-#             if angles[i] - angles[i-1] > 3*pi/2: # -pi → pi
-#                 angles[i] -= 2*pi
-#             elif angles[i] - angles[i-1] < -3*pi/2: # pi → -pi
-#                 angles[i] += 2*pi
+        if is_root:
+            # defined with respect to downward vector (0, -1)
+            angles = arctan2(dx, -dy)
+        else:
+            # defined with respect to upward vector (0, 1)
+            angles = arctan2(-dx, dy)
+
+        # smooth angles with moving average
+        angles = moving_average(angles, window_width=int(W))
+
+        curvatures = gradient(angles, s)
+
+    if len(R) > len(s):
+        R = R[:len(s)]
 
     if angle_0_360:
         angles = abs(angles) % 2*pi
 
-    curvatures = gradient(angles, s)
-
-    return smoothed_x, smoothed_y, s, angles, curvatures
+    return smoothed_x, smoothed_y, s, angles, curvatures, R
 
 
 def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
-                  spline_smoothing=False, angle_0_360=False, return_measure_zone=False):
+                  spline_smoothing=False, angle_0_360=False, is_root=False,
+                  return_measure_zone=False):
     """
     Process detected organs.
     **return x, y, dx, dy, s, L, angles, tip_angles, curvatures, lines**
@@ -1268,6 +1403,8 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
         If True, apply spline smoothing instead of rolling average.
     angle_0_360: Bool
         If True, angles are kept between 0 and 360 degrees.
+    is_root: Bool, default: False
+        If True, adapt processing to root organs.
     return_measure_zone : Bool
         If True, the averaging zone for the tip angle computation is returned.
 
@@ -1292,7 +1429,6 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
     measure_zone: list
         Averaging zone for the tip angle computation.
     """
-
     if not itige:
         Ntige = len(tiges.xc)
         itige = range(Ntige)
@@ -1315,6 +1451,7 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
     angles = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     tip_angles = ma.masked_equal(zeros((Ntige, Ntime)) + bad_value, bad_value)
     curvatures = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
+    radii = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     measure_zone = []  # List to store indices where we do the mean of values
 
     # boucle sur les tiges
@@ -1326,14 +1463,16 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
             tmp = ma.masked_invalid(tiges.xc[itige[i], t, :])
 
             if len(tmp[~tmp.mask]) > 1:
-                R = tiges.diam[itige[i], t, :] / 2
-                xt, yt, st, angles_t, curvatures_t = \
+                R = tiges.diam / 2
+                xt, yt, st, angles_t, curvatures_t, radii_t = \
                         traite_tige2(tiges.xc[itige[i], t, :],
                                      tiges.yc[itige[i], t, :],
-                                     R, step,
+                                     R[itige[i], t, :],
+                                     step,
                                      cutoff=cutoffs[i],
                                      spline_smoothing=spline_smoothing,
-                                     angle_0_360=angle_0_360)
+                                     angle_0_360=angle_0_360,
+                                     is_root=is_root)
 
                 if xt is None and yt is None:
                     if causette:
@@ -1347,6 +1486,7 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
                     s[i, t, :len(st)] = st
                     angles[i, t, :len(angles_t)] = angles_t
                     curvatures[i, t, :len(curvatures_t)] = curvatures_t
+                    radii[i, t, :len(radii_t)] = radii_t
 
                     W = round(R.mean() / step)   #  size of the smoothing window
                     di = round(1.5 * W)
@@ -1366,9 +1506,9 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
         measure_zone += [measure_zone_t]
 
     if return_measure_zone:
-        return x, y, s, L, angles, tip_angles, curvatures, lines, measure_zone
+        return x, y, s, L, angles, tip_angles, curvatures, radii, lines, measure_zone
     else:
-        return x, y, s, L, angles, tip_angles, curvatures, lines
+        return x, y, s, L, angles, tip_angles, curvatures, radii, lines
 
 
 def get_differential_arc_length_for_one_image(tiges_data, tige, image, cutoff=5, pas=0.3):
