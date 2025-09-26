@@ -3536,8 +3536,11 @@ class View():
             # and all organ data will be recomputed.
             self.controller.set_angle_0_360(self.angle_0_360.get())
 
+        # Tkinter callback for 'angle_0_360'
         self.angle_0_360.trace('w', on_change_angle_0_360)
 
+        # In the GUI, add a clickable toggle button for changing the value of
+        # 'angle_0_360'
         options_menu.add_checkbutton(label=_("Angle modulo 360 (0->360)"),
                 onvalue=True, offvalue=False, variable=self.angle_0_360)
 
@@ -3570,10 +3573,31 @@ class View():
             else:  # if no spline was plotted, plot them
                 self.plot_image(self.cur_image, keep_zoom=True)
 
+        # Tkinter callback for 'spline_smoothing'
         self.spline_smoothing.trace('w', on_change_spline_smoothing)
 
+        # In the GUI, add a clickable toggle button for changing the value of
+        # 'spline_smoothing'
         options_menu.add_checkbutton(label=_("Smooth skeletons with splines"),
                 onvalue=True, offvalue=False, variable=self.spline_smoothing)
+
+        # If the organs are roots
+        self.is_root = Tk.BooleanVar()
+        self.is_root.set(False)
+
+        def on_change_is_root(*args):
+            """Called when 'is_root' is toggled."""
+            # The Controller will set the new value in the Model,
+            # and all organ data will be recomputed.
+            self.controller.set_is_root(self.is_root.get())
+
+        # Tkinter callback for 'is_root'
+        self.is_root.trace('w', on_change_spline_smoothing)
+
+        # In the GUI, add a clickable toggle button for changing the value of
+        # 'is_root'
+        options_menu.add_checkbutton(label=_("Root"),
+                onvalue=True, offvalue=False, variable=self.is_root)
 
         # Set the scale
         options_menu.add_command(label=_("Scale"), command=pixel_calibration)

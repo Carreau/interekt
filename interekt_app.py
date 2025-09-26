@@ -101,6 +101,9 @@ class Interekt:
         # If we want to smooth skeletons with splines
         self.spline_smoothing = False
 
+        # If the organs are roots
+        self.is_root = False
+
         # If we want to select an image as steady state
         self.steady_state_image = None  # number of the image at steady state
         # If that steady-state image should be taken into account when
@@ -169,6 +172,19 @@ class Interekt:
         setting.
         """
         self._spline_smoothing = bool(value)
+        if self.hdf5_file is not None:
+            self.postprocess_data(save=True)
+
+    @property
+    def is_root(self):
+        return self._is_root
+
+    @is_root.setter
+    def is_root(self, value):
+        """
+        Set 'is_root' value and recompute data based on the new setting.
+        """
+        self._is_root = bool(value)
         if self.hdf5_file is not None:
             self.postprocess_data(save=True)
 
@@ -402,6 +418,7 @@ class Interekt:
                         self.organ_data, step=self.detection_step, cutoffs=cutoffs,
                         spline_smoothing=self.spline_smoothing,
                         angle_0_360=self.angle_0_360,
+                        is_root=self.is_root,
                         return_measure_zone=True,
                         causette=causette)
 

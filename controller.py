@@ -83,7 +83,7 @@ class Controller():
         """Called after skeleton extraction is completed.
 
         Join the image-processing thread and reset processing informations
-        in the Model. Then, process annd postprocess data of the extracted
+        in the Model. Then, process and postprocess data of the extracted
         skeletons. Finally, reload organ data in the Model from the result file.
         """
         self.model.processing_thread.join()
@@ -119,6 +119,10 @@ class Controller():
     def set_spline_smoothing(self, value):
         """Set the new spline_smoothing value in the Model."""
         self.model.spline_smoothing = value
+
+    def set_is_root(self, value):
+        """Set the new is_root value in the Model."""
+        self.model.is_root = value
 
     def set_angle_0_360(self, value):
         """Set the new angle_0_360 value in the Model."""
