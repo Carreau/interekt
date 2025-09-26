@@ -389,7 +389,7 @@ class Interekt:
         """Launch postprocessing to compute useful spatiotemporal data.
 
         This method calls 'traite_tiges2' from 'new_libgravimacro' to smooth the extracted
-        skeletons and compute lengths, angles and curvatures.
+        skeletons and compute lengths, angles, curvatures and radii.
         """
         if not self.organ_data:  # if no organ has been processed
             return
@@ -397,7 +397,8 @@ class Interekt:
         cutoffs = self.get_number_of_points_to_remove_from_organ_end()
 
         organs_x, organs_y, organs_s, organs_lengths, organs_angles, organs_tip_angles, \
-                organs_curvatures, organs_lines, organs_measure_zone = traite_tiges2(
+                organs_curvatures, organs_radii, organs_lines, organs_measure_zone \
+                = traite_tiges2(
                         self.organ_data, step=self.detection_step, cutoffs=cutoffs,
                         spline_smoothing=self.spline_smoothing,
                         angle_0_360=self.angle_0_360,
@@ -413,12 +414,13 @@ class Interekt:
                             "angle": organs_angles[organ_index],
                             "angle_au_bout": organs_tip_angles[organ_index],
                             "curvatures": organs_curvatures[organ_index],
+                            "radii": organs_radii[organ_index],
                             "angle_zone_de_mesure": organs_measure_zone[organ_index]}
 
                 self.save_organ_data_dict(data_tmp, organ_index)
         else:
             return (organs_x, organs_y, organs_s, organs_lengths, organs_angles,
-                    organs_tip_angles, organs_curvatures, organs_lines,
+                    organs_tip_angles, organs_curvatures, organs_radii, organs_lines,
                     organs_measure_zone)
 
     ###############################################################################
@@ -512,13 +514,14 @@ class Interekt:
         h5_id = self.get_hdf5_organ_index(organ_index)
 
         # Recuperation des données dont on a besoin
-        organ_x = self.get_postprocessed_dict(h5_file, 'smooth_xc', h5_id)
+        organ_x = h5store.get_postprocessing(h5_file, 'smooth_xc', h5_id)
         organ_y = h5store.get_postprocessing(h5_file, 'smooth_yc', h5_id)
         organ_s = h5store.get_postprocessing(h5_file, 'smooth_s', h5_id)
         organ_lengths = h5store.get_postprocessing(h5_file, 'taille', h5_id)
         organ_angles = h5store.get_postprocessing(h5_file, 'angle', h5_id)
-        organ_tip_angles = self.get_postprocessed_dict(h5_file, 'angle_au_bout', h5_id)
+        organ_tip_angles = h5store.get_postprocessing(h5_file, 'angle_au_bout', h5_id)
         organ_curvatures = h5store.get_postprocessing(h5_file, 'curvatures', h5_id)
+        organ_radii = h5store.get_postprocessing(h5_file, 'radii', h5_id)
         if return_measure_zone:
             organ_measure_zone = h5store.get_postprocessing(
                     h5_file, 'angle_zone_de_mesure', h5_id).tolist()
@@ -532,15 +535,17 @@ class Interekt:
         organ_angles = ma.masked_equal(organ_angles, badval)
         organ_tip_angles = ma.masked_equal(organ_tip_angles, badval)
         organ_curvatures = ma.masked_equal(organ_curvatures, badval)
+        organ_radii = ma.masked_equal(organ_radii, badval)
 
         organ_lines = ma.dstack((organ_x, organ_y))
 
         if return_measure_zone:
             return (organ_x, organ_y, organ_s, organ_lengths, organ_angles,
-                    organ_tip_angles, organ_curvatures, organ_lines, organ_measure_zone)
+                    organ_tip_angles, organ_curvatures, organ_radii, organ_lines,
+                    organ_measure_zone)
         else:
             return (organ_x, organ_y, organ_s, organ_lengths, organ_angles,
-                    organ_tip_angles, organ_curvatures, organ_lines)
+                    organ_tip_angles, organ_curvatures, organ_radii, organ_lines)
 
     def get_number_of_points_to_remove_from_organ_end(self, organ_index=None):
         """
