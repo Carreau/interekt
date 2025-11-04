@@ -207,6 +207,27 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
                              tmp_scalefact.dtype,
                              data=tmp_scalefact)
 
+def store_images_in_hdf(image_path_list, hdf5file):
+    """Store a list of image files into a HDF5 data file.
+
+    Parameters
+    ----------
+    image_path_list : list of strings
+        Paths to the images to be stored.
+    hdf5file : str
+        Path to the HDF5 data file.
+    """
+    # Loop over the image files for adding them to a new HDF file
+    for i, f in enumerate(image_path_list):
+        # Save the resolution pyramid only for the last image
+        store_resolutions = False
+        if i == len(image_path_list)-1:
+            store_resolutions = True
+        h5store.image_to_hdf(hdf5file, f, i,
+                             max_pyramid_layers=2,
+                             save_resolutions=store_resolutions,
+                             selected_resolutions=[0,2])
+
 def get_number_of_images(hdf5file):
     """
     Fonction qui renvoie le nombre d'image
@@ -362,7 +383,7 @@ def delete_tige(hdf5file, tigeid):
     with h5py.File(hdf5file, 'a') as f:
         if 'data/tige%i' % tigeid in f:
             del f['data/tige%i' % tigeid]
-            print('Tige %i supprimée du fichier hdf5' % tigeid)
+            print('Organ %i removed from the hdf5 file' % tigeid)
         else:
             print('Tige %i non présente dans le fichier hdf5' %tigeid)
             present_tiges = get_tiges_indices(hdf5file)
@@ -433,7 +454,7 @@ def get_images_names(hdf5file, img_pos=None):
          Si on veut avoir l'info que pour une seule image, on donne sa position.
     """
 
-    output_names = []
+    output = []
     with h5py.File(hdf5file, 'r') as f:
         if img_pos is None:
             max_img = len(f['/images'].keys())
@@ -444,7 +465,7 @@ def get_images_names(hdf5file, img_pos=None):
                     name = name.decode()
                 except:
                     pass
-                output_names += [name]
+                output += [name]
         else:
             key = 'T%i' % img_pos
             name = f['/images/'+key].attrs['name']
@@ -452,9 +473,9 @@ def get_images_names(hdf5file, img_pos=None):
                 name = name.decode()
             except:
                 pass
-            output_names += [name]
+            output = name
 
-    return output_names
+    return output
 
 
 def get_images_source_path(hdf5file, img_pos=None):
@@ -569,17 +590,83 @@ def save_tige_dict_to_hdf(hdf5file, tige_id, dict_data):
              mode='a', create_dataset_args=hdf5_create_args)
 
 
-def delete_tige_dict_in_hdf(hdf5file, tige_id, dict_name):
-    """
-    Delete an organ-related data dictionnary from an hdf5 file.
+def delete_tige_dict_in_hdf(hdf5file, organ_index, dict_name):
+    """Delete an organ-related data dictionary from an hdf5 file.
 
-    The dictionnary is supposed to be in /data/tige{tige_id}/postprocessing/...
+    The dictionary is supposed to be in /data/tige{tige_id}/postprocessing/...
     """
-    dict_group = '/data/tige%i/postprocessing/%s' % (tige_id, dict_name)
-    # Test whether the group
+    dict_group = '/data/tige%i/postprocessing/%s' % (organ_index, dict_name)
     with h5py.File(hdf5file, 'a') as f:
-        if dict_group in f:
+        if dict_group in f:  # check whether the group exists
             del f[dict_group]
+
+
+def save_value(hdf5file, value, key, organ_index=None, type_converter=None):
+    """Save a value in a HDF5 file.
+
+    If the value is common to all organs, it is stored at the root '/' of the HDF5.
+
+    If the value is specific to organ i, it is stored in '/data/organi'.
+
+    Parameters
+    ----------
+    hdf5file : str
+        Path to the HDF5 file in which the value will be saved.
+    value : str (but can be of another type)
+        Value to store.
+    key : str
+        Name of the key associated with the value in the HDF5 file.
+    organ_index : int, default is None
+        Index of the organ with which the value is associated.
+        If None, the value is considered common to all organs.
+    type_converter : function, default is None
+        Function for converting the value to the desired type.
+    """
+    if value is not None and type_converter is not None:
+        try:
+            value = type_converter(value)
+        except ValueError as e:
+            print(f"""The value of {key_name} can not be converted to the desired """
+                  """type before being saved in the HDF5 file.""")
+            print(e)
+            value = None
+
+    dict_data = {key: value}
+    if organ_index is None:
+        # value common to all organs
+        path = '/'
+    else:
+        # value specific to an organ
+        path = "/data/organ" + str(organ_index)
+    dicttoh5(treedict=dict_data, hdf5file=hdf5file, h5path=path, mode='a')
+
+def get_value(hdf5file, key, organ_index=None):
+    """Return a requested value from a HDF5 file.
+
+    If the value is not found, return None.
+
+    Parameters
+    ----------
+    hdf5file : str
+        Path to the HDF5 file in which the value is saved.
+    key : str
+        Name of the key associated with the value in the HDF5 file.
+    organ_index : int, default is None
+        Index of the organ with which the value is associated.
+        If None, the value is considered common to all organs.
+    """
+    value = None
+    if organ_index is None:
+        path = str(key)
+    else:
+        path = "data/tige" + str(organ_index) + "/" + str(key)
+    with h5py.File(hdf5file, 'r') as f:
+        if path in f:
+            value = h5todict(hdf5file, path=path)
+            if value == {}:
+                value = None
+
+    return value
 
 
 def save_pixelscale(hdf5file, scale_cmpix):
@@ -678,48 +765,46 @@ def get_detection_step(hdf5file):
     return step
 
 
-def get_postprocessing(hdf5file, postprocessing_name, tige_num=None):
-    """
+def get_postprocessing(hdf5file, postprocessing_name, organ_index=None):
+    """Function for retrieving postprocessing data from the HDF5 file.
 
-    Fonction pour récupérer les données de post traitement stockées
-    dans le fichier hdf5, retourne un dictionnaire avec ces données
+    Returns a dictionary.
 
-    Paramètres:
-    -----------
-
+    Parameters
+    ----------
     hdf5file, str:
-        Fichier hdf5 contenant les données.
+        HDF5 file storing the data.
 
     postprocessing_name, str:
-        Nom du dictionnaire contenant les données que l'on veut
-        récupérer ce nom doit correspondre à un group ou une variable
-        dans le groupe "data/tige{tige_num}/postprocessing" fichier
-        hdf5.
+        Name of the dictionary containing the data to retrieve.
+        This name should match a group or a variable in the group
+        "data/tige{tige_num}/postprocessing" of HDF5 file.
 
-    tige_num, None or int:
-       Donne le numéro de la tige pour laquelle on veut récupérer ces
-       infos, si tige_num=None, on renvoi un dictionnaire dont les
-       clefs sont les numéros des tiges et les valeurs le dictionnaire
-       de postprocessing demandé.
+    organ_index, None or int:
+        Organ index (in the HDF5 file) from which we want to retrieve data.
+        If None, returns a dictionary whose keys are organ indexes and values
+        are the required postprocessed dictionary.
     """
 
-    dataout = None
-    if tige_num is None:
-        tiges_ids = get_tiges_indices(hdf5file)
-        dataout = {}
-        for i in tiges_ids:
+    data_out = None
+    if organ_index is None:
+        organ_indices = get_tiges_indices(hdf5file)
+        data_out = {}
+        for i in organ_indices:
             if is_postprocessing(hdf5file, postprocessing_name, i):
-                data_location = '/data/tige%i/postprocessing/%s' % (i, postprocessing_name)
-                dataout[i] = h5todict(hdf5file, path=data_location)
+                data_location = '/data/tige%i/postprocessing/%s'%(i,
+                                                                  postprocessing_name)
+                data_out[i] = h5todict(hdf5file, path=data_location)
             else:
-                dataout[i] = None
+                data_out[i] = None
 
     else:
-        if is_postprocessing(hdf5file, postprocessing_name, tige_num):
-            data_location = '/data/tige%i/postprocessing/%s' % (tige_num, postprocessing_name)
-            dataout = h5todict(hdf5file, path=data_location)
+        if is_postprocessing(hdf5file, postprocessing_name, organ_index):
+            data_location = '/data/tige%i/postprocessing/%s'%(organ_index,
+                                                              postprocessing_name)
+            data_out = h5todict(hdf5file, path=data_location)
 
-    return dataout
+    return data_out
 
 def is_postprocessing(hdf5file, postprocessing_name, tige_num):
     """
@@ -1080,6 +1165,61 @@ def get_image_datetime(image_path):
     else:
         return datetime.datetime(*timestamp_list)
 
+def all_images_have_timestamp(image_path_list):
+    """Return True if all images have a creation timestamp.
+
+    Parameters
+    ----------
+    image_path_list : list of strings
+        Paths to the image files.
+    """
+    # Check every image for creation timestamp
+    for path in image_path_list:
+        # Encode path
+        path = path.encode(sys.getfilesystemencoding())
+        if get_image_datetime(path) is None:
+            return False  # image has no timestamp
+    return True  # all images have a creation timestamp
+
+def sort_list_of_image_files(image_path_list, use_timestamp=True):
+    """
+    Sort a list of paths to image files based either on timestamp or
+    number in file name.
+
+    Parameters
+    ----------
+    image_path_list : list of strings
+        Paths to the image files to be sorted.
+    use_timestamp : Bool, optional, default is True
+        If True, try to use image timestamp.
+        If False, try to use a number in file name.
+
+    Returns
+    -------
+    sorted_paths : list of strings
+        Sorted (if possible) list of image file paths.
+    """
+    # First, encode paths
+    image_path_list = [f.encode(sys.getfilesystemencoding())
+                       for f in image_path_list]
+
+    if use_timestamp and all_images_have_timestamp(image_path_list):
+        # Sort the images according to their timestamp
+        sorted_paths = sorted(image_path_list, key=get_image_datetime)
+    else:
+        # Otherwise try to sort the images based on the number in their name
+        try:
+            sorted_paths = sorted(
+                    image_path_list,
+                    key=lambda x: int(
+                    ''.join(finddigits.findall(x.decode().split('/')[-1]))))
+        except:
+            print("""The images have not been sorted, because no """
+                  """number was found in their names.""")
+            # Image paths are nor sorted
+            sorted_paths = image_path_list
+
+    return sorted_paths
 
 if __name__ == '__main__':
 
@@ -1132,8 +1272,6 @@ if __name__ == '__main__':
         save_tige_dict_to_hdf(hdf5name, tige_id, test_gamma_data)
 
 
-
-
     def test_get_names():
         tmp = get_images_names(hdf5name)
         print(tmp)
@@ -1149,4 +1287,3 @@ if __name__ == '__main__':
     test_get_names()
     test_get_datetime()
     test_get_sourcefiles()
-

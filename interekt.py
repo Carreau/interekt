@@ -45,6 +45,7 @@ Changes:
 """
 
 import sys, os
+import datetime
 import queue
 
 import tkinter as Tk
@@ -276,26 +277,16 @@ def load_hdf5_tiges(hdf5file, display_message=True):
 
 def load_hdf5_file(hdf5file):
     """Load a hdf5 file into Interekt."""
-    global dtphoto
 
-    # Load organ data
-    load_hdf5_tiges(hdf5file)
-
-    interekt.get_photo_datetime.set(True)
-
-    dtphoto = h5store.get_images_datetimes(hdf5file)
-
-    # Check whether all elements in dtphoto are not None.
-    # Otherwise, reduce dtphoto to an empty list.
-    for t in dtphoto:
-        if t is None:
-            print("Error: No timestamp for all photos; photo numbers are used instead.")
-            dtphoto = []
-            break
+    # Set image times
+    interekt.set_image_times()
 
     # If dtphoto is empty, set 'get_photo_datetime' to False in the GUI.
     if not dtphoto:
         interekt.get_photo_datetime.set(False)
+
+    # Load organ data
+    load_hdf5_tiges(hdf5file)
 
     # Retrieve the space step for organ skeleton detection from the hdf5 file
     detection_step = h5store.get_detection_step(hdf5file)
@@ -400,7 +391,7 @@ def get_time_data():
     else:
         excluded_image = None
 
-    if interekt.get_photo_datetime.get() and dtphoto:
+    if dtphoto:
         # photos have timestamps
 
         # time in minutes
@@ -490,7 +481,7 @@ def _export_to_csv():
         pictures_names = h5store.get_images_names(hdf5file)
 
         # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto:
+        if dtphoto:
             tps = dtphoto
         else:
             tps = arange(len(pictures_names))
@@ -557,7 +548,7 @@ def _export_time_series_and_skeletons_to_csv():
         image_names = h5store.get_images_names(hdf5file)
 
         # Retrieving times
-        if interekt.get_photo_datetime.get() and dtphoto:
+        if dtphoto:
             times = dtphoto
         else:
             times = arange(len(image_names))
@@ -604,7 +595,7 @@ def _export_mean_to_csv():
         pictures_names = h5store.get_images_names(hdf5file)
 
         # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto:
+        if dtphoto:
             tps = dtphoto
         else:
             tps = arange(len(pictures_names))
@@ -658,7 +649,7 @@ def _export_meandata_for_each_tiges():
         pictures_names = h5store.get_images_names(hdf5file)
 
         # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto:
+        if dtphoto:
             tps = dtphoto
         else:
             tps = arange(len(pictures_names))
@@ -3548,7 +3539,7 @@ def plot_moyenne():
         scale_cmpix = h5store.get_pixelscale(hdf5file)
 
         # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto != []:
+        if dtphoto:
             tps = dtphoto
         else:
             tps = arange(len(pictures_names))
@@ -4203,6 +4194,108 @@ def _export_tige_id_mapper_to_csv(summary=True):
         print("Saved to %s"%outfileName)
 
 
+class TimeSettingsPopup(Tk.Toplevel):
+    """Popup window to display and change how image times are defined."""
+    def __init__(self, parent, app):
+        Tk.Toplevel.__init__(self, master=parent)
+        self.app = app
+
+        # Inform the view when closed
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        self.title(_("Time settings"))
+
+        tk_frame_settings = Tk.Frame(self)
+
+        # The user can choose whether image creation timestamps should be used
+        # for setting a time to each image.
+
+        self.tk_use_timestamps = Tk.BooleanVar()
+        if self.app.get_photo_datetime.get():
+            self.tk_use_timestamps.set(True)
+        else:
+            self.tk_use_timestamps.set(False)
+
+        def on_change_use_timestamps(*args):
+            """Called when 'tk_use_timestamps' is toggled."""
+            use_timestamps = self.tk_use_timestamps.get()
+            if use_timestamps:
+                if not self.app.all_images_have_timestamp():
+                    # If the user asks to use creation timestamps but not all images
+                    # have a creation timestamp, open a warning popup and uncheck the box.
+                    messagebox.showerror(
+                            _("Timestamps not found"),
+                            _("The creation timestmp can not be extracted for all images."))
+                    self.tk_use_timestamps.set(False)
+                else:
+                    # If image timestamps can be used, clear the 'image_time_interval'
+                    # entry field.
+                    self.entry_image_time_interval.insert(0, '')
+
+        Tk.Checkbutton(
+                tk_frame_settings, width=30,
+                text=_("Use image creation timestamps"),
+                variable=self.tk_use_timestamps,
+                command=on_change_use_timestamps,
+                onvalue=True, offvalue=False).pack(pady=10)
+
+        # If image creation timestamps are not used or do not exist,
+        # the user can enter a fixed time interval between successive images
+        # in a dedicated entry field.
+        label_text = \
+                _("Otherwise, you can enter a fixed time interval between images") \
+                + " (" + _("in minutes") + ")"
+        Tk.Label(tk_frame_settings, text=label_text).pack()
+        self.entry_image_time_interval = Tk.Entry(tk_frame_settings, width=5)
+        self.entry_image_time_interval.pack()
+
+        # If possible, fill the field with the image time interval previously entered.
+        current_image_time_interval = self.app.get_image_time_interval()
+        if current_image_time_interval is not None:
+            self.entry_image_time_interval.insert(0, str(current_image_time_interval))
+
+        tk_frame_settings.pack(fill='x', expand=True)
+
+        # Button for saving the time settings and cloosing the popup window.
+        Tk.Button(tk_frame_settings, text=_("Save and close"),
+                  command=self.save_time_settings).pack(side=Tk.BOTTOM)
+
+    def save_time_settings(self):
+        """Save the new time settings in the Model and close the popup."""
+
+        use_timestamps = self.tk_use_timestamps.get()
+        self.app.get_photo_datetime.set(use_timestamps)
+
+        if use_timestamps:
+            # It image timestamps are used, set image time interval to None.
+            self.app.set_image_time_interval(None)
+        else:
+            # Use the image time interval entered.
+            interval = self.entry_image_time_interval.get()
+            interval = self.app.make_image_time_interval_valid_or_None(interval)
+            # print(f"The time interval is {interval}")
+            if interval is None:  # if the value entered is not an empty string
+                # If the user entered an invalid interval, open a warning popup.
+                messagebox.showerror(
+                        _("Invalid interval"),
+                        _("Please enter a valid number for the image time interval."))
+                return
+            else:
+                try:
+                    # Save new image time interval
+                    self.app.set_image_time_interval(interval)
+                except Exception as e:
+                    print("Failed to update time settings")
+                    print(e)
+
+        self.on_close()
+
+    def on_close(self):
+        """Inform the View that the settings popup has been closed."""
+        self.app.tk_toplevel_time_settings = None
+        self.destroy()
+
+
 ###############################################################################
 
 ############################# Interekt class ##################################
@@ -4260,8 +4353,32 @@ class Interekt:
         # If photo time has to be extracted from EXIFS data
         self.get_photo_datetime = Tk.BooleanVar()
         self.get_photo_datetime.set(True)
-        options_menu.add_checkbutton(label=_("Extract photo time"),
-                onvalue=True, offvalue=False, variable=self.get_photo_datetime)
+#        options_menu.add_checkbutton(label=_("Extract photo time"),
+#                onvalue=True, offvalue=False, variable=self.get_photo_datetime)
+
+        # Tkinter top-level windows
+        self.tk_toplevel_time_settings = None
+
+        # Menu item to open a popup window for time settings
+        options_menu.add_command(label=_("Time settings"),
+                                 command=self.show_time_settings)
+
+        # Set the scale
+        options_menu.add_command(label=_("Scale"), command=pixel_calibration)
+
+        # Set the space step for skeleton detection process
+        self.detection_step = Tk.DoubleVar()
+        self.detection_step.set(0.3)
+        options_menu.add_command(label=_("Stepsize for skeleton detection"),
+                                 command=detection_step_setting)
+
+        # If we want to select an image as steady state
+        self.steady_state_image = None  # number of the image at steady state
+        self.exclude_steady_state_from_time_series = Tk.BooleanVar()
+        self.exclude_steady_state_from_time_series.set(False)
+        options_menu.add_command(
+                label=_("Select steady-state image"),
+                command=select_steady_state_image)
 
         # If we want to keep angles between 0 and 360 degrees
         self.angle_0_360 = Tk.BooleanVar()
@@ -4317,23 +4434,6 @@ class Interekt:
 
         options_menu.add_checkbutton(label=_("Root"),
                 onvalue=True, offvalue=False, variable=self.is_root)
-
-        # Set the scale
-        options_menu.add_command(label=_("Scale"), command=pixel_calibration)
-
-        # Set the space step for skeleton detection process
-        self.detection_step = Tk.DoubleVar()
-        self.detection_step.set(0.3)
-        options_menu.add_command(label=_("Stepsize for skeleton detection"),
-                                 command=detection_step_setting)
-
-        # If we want to select an image as steady state
-        self.steady_state_image = None  # number of the image at steady state
-        self.exclude_steady_state_from_time_series = Tk.BooleanVar()
-        self.exclude_steady_state_from_time_series.set(False)
-        options_menu.add_command(
-                label=_("Select steady-state image"),
-                command=select_steady_state_image)
 
         #TODO: Pour trier ou non les photos
         #sort_photo_num = Tk.BooleanVar()
@@ -4475,6 +4575,25 @@ class Interekt:
         self.canvas.mpl_connect('pick_event', self.onPick)
         self.canvas.mpl_connect("motion_notify_event", self.onmousemove)
 
+    def get_image_time_interval(self):
+        """Return image time interval from the HDF5 file.
+
+        Photo creation datestamps are extracted from EXIF data, if available.
+        Otherwise, it is possible to manually specify a fixed time interval
+        beteen images.
+        """
+        image_time_interval = None
+        if hdf5file is not None:
+            image_time_interval = self.get_value_from_hdf5_file("image_time_interval")
+        return image_time_interval
+
+    def set_image_time_interval(self, value):
+        """Save value in the HDF5 file and reset image times."""
+        if hdf5file is not None:
+            image_time_interval = self.make_image_time_interval_valid_or_None(value)
+            self.save_value_to_hdf5_file(image_time_interval, "image_time_interval")
+            self.set_image_times()
+
     def update_floatmenu(self, tige_hdf_id, line_type):
         """Set the available items in floatmenu depending on the context.
 
@@ -4579,6 +4698,21 @@ class Interekt:
             self.floatmenu.grab_release()
             #pass
 
+    def show_time_settings(self):
+        """
+        Launch a popup window to display and change the time settings.
+        """
+        print(f"Toplevel settings: {self.tk_toplevel_time_settings}")
+        if self.tk_toplevel_time_settings is not None:
+            self.tk_toplevel_time_settings.lift()
+            print("The time settings window is already open.")
+            return
+
+        # Create and open a popup window
+        self.tk_toplevel_time_settings = TimeSettingsPopup(
+                self.master, self)
+        self.tk_toplevel_time_settings.lift()
+
     def on_key_event(self, event):
         global nbclick, add_tige, add_mark
         # print('you pressed %s'%event.key)
@@ -4678,7 +4812,7 @@ class Interekt:
                         mark = {"name": len(marks) + 1,
                                 "image": cur_image,
                                 "start": xy_scaled}
-                        if self.get_photo_datetime.get() and dtphoto != []:
+                        if dtphoto:
                             # Time in minutes
                             t = int((dtphoto[cur_image] - dtphoto[0]).total_seconds()
                                     / 60.)
@@ -5037,6 +5171,75 @@ class Interekt:
             self.update_imgid = self.master.after(350, self.plot_image_fullres)
 
 
+    ###############################################################################
+
+    ########################## HANDLING OF TIMES ##################################
+
+    def make_image_time_interval_valid_or_None(self, image_time_interval):
+        """
+        Try to convert the input into a valid image time interval.
+        If this is not possible, return None
+        """
+        if image_time_interval is None:
+            return None
+        else:
+            if isinstance(image_time_interval, str):
+                # In case a comma is used as a decimal seperator,
+                # replace it with a period.
+                image_time_interval = image_time_interval.replace(',', '.')
+            try:
+                image_time_interval = float(image_time_interval)
+#                print(f"The time interval is {image_time_interval:.1f}")
+            except ValueError:
+#                print(f"Incorrect time interval given: {image_time_interval}")
+                return None
+            if image_time_interval >= 0:
+                return image_time_interval
+            else:
+                return None
+
+    def set_image_times(self):
+        """
+        Create the sequence of times associated to images and set it as an attribute.
+
+        If a constant time interval between successive images was manually entered,
+        it is used for generating a sequence of time points.
+
+        Otherwise, we try to extract and use image creation timestamps.
+
+        If nothing works, or the image time interval is 0, set an empty list of image
+        times.
+        """
+        global dtphoto
+        nb_images = h5store.get_number_of_images(hdf5file)
+        if nb_images > 0:
+            # Check whether a valid time interval between successive images was given.
+            # If yes, use it to generate a sequence of image times.
+            interval = self.get_image_time_interval()
+            if interval is not None and interval > 0:
+                # Image times are multiples of the time interval
+                # between two successive images.
+                # To do this, we choose an arbitrary initial time t0,
+                # and we add multiples of the time interval delta_t.
+                t0 = datetime.datetime(year=1, month=1, day=1)
+                delta_t = datetime.timedelta(minutes=interval)
+                dtphoto = [t0 + i*delta_t for i in range(nb_images)]
+            elif interval == 0:
+                dtphoto = []
+            else:
+                # If no valid time interval was given, try to use image creation
+                # timestamps to generate a sequence of image times.
+                image_timestamps = h5store.get_images_datetimes(hdf5file)
+                if None in image_timestamps:
+                    # if not all images have a creation timestamp
+                    dtphoto = []
+                else:
+                    dtphoto = image_timestamps
+        else:  # no images
+            dtphoto = []
+
+    ###############################################################################
+
     ############################# ORGAN HANDLING ###############################
 
     def _addtige(self):
@@ -5383,6 +5586,18 @@ class Interekt:
     ###########################################################################
 
     ########################## LOAD FILES #####################################
+
+    def all_images_have_timestamp(self):
+        """
+        Return True if all images in the HDF5 file have a creation timestamp.
+        """
+        image_timestamps = h5store.get_images_datetimes(hdf5file)
+        if None in image_timestamps:
+            # if not all images have a creation timestamp
+            return False
+        else:  # if all images have a creation timestamp
+            return True
+
     def _open_files(self):
         """Load a file or a list of files into the GUI.
 
@@ -5459,28 +5674,8 @@ class Interekt:
             reset_graph_data()
             base_tiges = []
 
-            # Load image names
-            files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files]
-
-            if self.get_photo_datetime.get():
-                # Try to sort the photos according to their timestamp
-                try:
-                    files_to_process = sorted(files_to_process,
-                                              key=h5store.get_image_datetime)
-                    time_sorted = True
-                except:
-                    time_sorted = False
-
-            # Otherwise try to sort the photos according to the number in their name
-            if not self.get_photo_datetime.get() or not time_sorted:
-                try:
-                    files_to_process = sorted(
-                        files_to_process,
-                        key=lambda x: int(
-                        ''.join(finddigits.findall(x.decode().split('/')[-1]))))
-                except:
-                    print("""The images have not been sorted, because no """
-                          """number was found in their names.""")
+            files_to_process = h5store.sort_list_of_image_files(
+                    files, use_timestamp=self.get_photo_datetime.get())
 
             # Loop over the photo files for adding them to a new HDF file
             Nimgs = len(files_to_process)
@@ -5507,20 +5702,11 @@ class Interekt:
                                      save_resolutions=store_resolutions,
                                      selected_resolutions=[0,2])
 
-            # Load times from the hdf5 file
-            dtphoto = h5store.get_images_datetimes(hdf5file)
-
-            # Check whether all elements in dtphoto are not None.
-            # Otherwise, reduce dtphoto to an empty list.
-            for t in dtphoto:
-                if t is None:
-                    print("Error: No timestamp for all photos; photo numbers are used instead.")
-                    dtphoto = []
-                    break
-
-            # If dtphoto is empty, set 'get_photo_datetime' to False in the GUI.
-            if not dtphoto:
-                interekt.get_photo_datetime.set(False)
+            # If a valid image time interval has been set, or if not all
+            # images have a timestamp, do not use image timestamps.
+            if (self.get_image_time_interval() is not None
+                    or not self.all_images_have_timestamp()):
+                self.use_photo_times.set(False)
 
         self.change_button_state()
         self.plot_image(0, force_clear=True)
@@ -5528,6 +5714,50 @@ class Interekt:
         # Restore focus on the current canvas
         self.canvas.get_tk_widget().focus_force()
 
+    ###########################################################################
+
+    ######################## USEFUL METHODS ###################################
+
+    def save_value_to_hdf5_file(self, value, key, organ_index=None, type_converter=None):
+        """Save a value in the HDF5 file.
+
+        If the value is common to all organs, it is stored at the root '/' of the HDF5.
+
+        If the value is specific to organ i, it is stored in '/data/organi'.
+
+        Parameters
+        ----------
+        value : str (but can be of another type)
+            Value to store.
+        key : str
+            Name of the key associated with the value in the HDF5 file.
+        organ_index : int, default is None
+            Index of the organ with which the value is associated.
+            If None, the value is considered common to all organs.
+        type_converter : function, default is None
+            Function for converting the value to the desired type.
+        """
+        if hdf5file is not None:
+            h5store.save_value(hdf5file, value, key,
+                               organ_index=organ_index, type_converter=type_converter)
+
+    def get_value_from_hdf5_file(self, key, organ_index=None):
+        """Return a requested value from the HDF5 file.
+
+        If the value is not found, return None.
+
+        Parameters
+        ----------
+        key : str
+            Name of the key associated with the value in the HDF5 file.
+        organ_index : int, default is None
+            Index of the organ with which the value is associated.
+            If None, the value is considered common to all organs.
+        """
+        if hdf5file is not None:
+            return h5store.get_value(hdf5file, key, organ_index=organ_index)
+        else:
+            return None
 
 ###############################################################################
 
