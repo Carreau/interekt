@@ -1297,7 +1297,7 @@ def traite_tige2(xc, yc, R, step,
     xc, yc, R = xc[:stop], yc[:stop], R[:stop]
 
     if len(xc) < 2:
-        return None, None, None, None, None
+        return None, None, None, None, None, None
 
     # coordinates are set to zero at the base of the organ
     x = xc - xc[0]
@@ -1312,7 +1312,7 @@ def traite_tige2(xc, yc, R, step,
     if spline_smoothing:
         k = 3  # spline degree
         if len(x) <= k:
-            return None, None, None, None, None
+            return None, None, None, None, None, None
 
         points = vstack((x, y))
 
@@ -1438,6 +1438,8 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
         Angle at the tip of the tige for all tiges and for all images.
     curvatures: 3-D ndarray
         Curvature along the tige for all tiges and for all images.
+    radii: 1-D ndarray
+        Radius along the tige for all tiges and for all images.
     lines: list
         Line segments describing the tige for all tiges and for all images.
     measure_zone: list
