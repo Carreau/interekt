@@ -1358,7 +1358,7 @@ def traite_tige2(xc, yc, R, step,
     else:
         W = round(4 * round(2*R.mean() / step))   #  size of the smoothing window
         if len(x) <= W:
-            return None, None, None, None, None
+            return None, None, None, None, None, None
 
         smoothed_x = moving_average(x, W)
         smoothed_y = moving_average(y, W)
