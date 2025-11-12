@@ -64,6 +64,7 @@ from new_libgravimacro import (ProcessImages, traite_tiges2,
                                moving_average, compute_moving_window_size,
                                integrate_diff_arc_length,
                                get_tige_curvatures, get_tige_curvatures_for_one_image,
+                               interpolate_on_regularly_spaced_grid,
                                plot_sequence, do_intersect)
 
 import interekt_hdf5_store as h5store
@@ -746,73 +747,55 @@ class Interekt:
 
     ################################ EXPORT METHODS ###############################
 
-    def export_curvature_heatmaps(self, file_name, time_unit=None):
+    def export_curvature_heatmap(self, organ_index, file_name, time_unit=None):
         """
         For each organ, export the curvature heatmap C(s, t) into a CSV separate file.
 
         The values of C(s, t) will be stored in the following format:
 
             s1          s2          s3          ...
-        t1  C(s1, t1)   C(s2, t1)   C(s2, t1)   ...
-        t2  C(s1, t2)   C(s2, t2)   C(s2, t2)   ...
+        t1  C(s1, t1)   C(s2, t1)   C(s3, t1)   ...
+        t2  C(s1, t2)   C(s2, t2)   C(s3, t2)   ...
         .   .           .           .           .
         .   .           .           .           .
         .   .           .           .           .
 
+        Parameters
+        ----------
+        organ_index, int:
+            Index of the organ from which the curvature heatmap is exported.
+        file_name, str:
+            Name of the CSV file in which the curvature heatmap will be exported.
+        time_unit, str, default is None:
+            'time_unit' can be 'minute', 'hours', or 'days'.
+            If 'time_unit' is not given, the time unit is chosen based on the total
+            duration of the experiment.
         """
         times, time_units, time_label, graduation, excluded_image, mask \
                 = self.get_time_data(unit=time_unit)
 
-        if len(times) <= 1:  # if the time series is too short, no heatmap
-            print(_("Spatiotemporal heatmaps cannot be created from a series of less then two images."))
-            return
+        s, C = self.get_postprocessed_data(organ_id)[2::4]
 
-        name, ext = os.path.splitext(file_name)
-        if ext == '.csv':
-            file_name = name
+        # Scaling
+        if self.scale_cmpix is not None:
+            s *= self.scale_cmpix
+            C /= self.scale_cmpix
 
-        for i in range(self.nb_organs):
+        # If the steady-state image has to be excluded from time series
+        # (for instance because it has been taken a very long time after other images)
+        if excluded_image is not None:
+            times = times[mask]
+            s = s[mask]
+            C = C[mask]
 
-            # Retrieving the organ id from the hdf5 file
-            organ_id = self.get_hdf5_organ_index(i)
-            organ_name = h5store.get_tiges_names(self.hdf5_file, organ_id)
+        # Create regularly-spaced grids, not masked
+        s_reg, C_reg = interpolate_on_regularly_spaced_grid(s, C)
 
-            if self.nb_organs > 1:
-                file_name_i = file_name + '_' + organ_name + '.csv'
-            else:
-                file_name_i = file_name + '.csv'
+        # Convertion into Pandas DataFrame
+        df = pd.DataFrame(C_reg, columns=s_reg, index=times)
 
-            # Retrieving useful data as spacetime 2D-arrays
-            s, C = self.get_postprocessed_data(organ_id)[2::4]
-
-            # Scaling
-            if self.scale_cmpix is not None:
-                s *= self.scale_cmpix
-                C /= self.scale_cmpix
-
-            # If the steady-state image has to be excluded from time series
-            # (for instance because it has been taken a very long time after other images)
-            if excluded_image is not None:
-                times = times[mask]
-                s = s[mask]
-                C = C[mask]
-
-            last_row = -1
-            while isinstance(s[last_row].max(), ma.core.MaskedConstant)\
-                    and last_row >= -len(s):
-                last_row -= 1
-            last_row += len(s)
-            s = s[:last_row + 1]
-            C = C[:last_row + 1]
-            imax = flatnonzero(s[last_row].mask == False).max() + 1
-            s = s[:,:imax]
-            C = C[:,:imax]
-
-            # Convertion into Pandas DataFrame
-            df = pd.DataFrame(C, columns=s[last_row], index=times[:last_row+1])
-
-            # Export to CSV file
-            df.to_csv(file_name_i)
+        # Export to CSV file
+        df.to_csv(file_name)
 
 
 ########################### Language selection ################################
