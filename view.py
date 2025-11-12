@@ -5041,7 +5041,7 @@ class View():
                     if resp:
                         # if the 'Ok' button has been clicked, remove the existing
                         # file and go on
-                        os.unlink(hdf5_file)
+                        os.remove(hdf5_file)
                     else:
                         # if the 'Cancel' button has been clicked, abort opening and
                         # restore focus on the current canvas
