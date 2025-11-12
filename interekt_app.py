@@ -45,7 +45,7 @@ Changes:
 20/05/2015: [Hugo] Première version
 """
 
-__version__ = '2023-08-03'
+__version__ = '2025-11-12'
 
 import sys, os
 import datetime
@@ -224,8 +224,7 @@ class Interekt:
     @angle_0_360.setter
     def angle_0_360(self, value):
         """
-        Set 'angle_0_360' value and recompute data based on the new
-        setting.
+        Set 'angle_0_360' value and recompute data based on the new setting.
         """
         self._angle_0_360 = bool(value)
         if self.hdf5_file is not None:
