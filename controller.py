@@ -194,3 +194,7 @@ class Controller():
         """
         return self.model.get_number_of_points_to_remove_from_organ_end(
                 organ_index=organ_index)
+
+    def export_curvature_heatmap(self, organ_index, file_name, time_unit=None):
+        """Export the curvature heatmap C(s, t) of the organ into a CSV file."""
+        self.model.export_curvature_heatmap(organ_index, file_name, time_unit=None)

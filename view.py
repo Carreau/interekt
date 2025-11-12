@@ -4813,11 +4813,39 @@ class View():
 
     ########################## EXPORT METHODS #################################
 
-    def export_curvature_heatmaps(self):
+    def export_curvature_heatmaps(self, organ_index):
         """
+        For each organ, export the curvature heatmap C(s, t) into a CSV separate file.
+
+        The values of C(s, t) will be stored in the following format:
+
+            s1          s2          s3          ...
+        t1  C(s1, t1)   C(s2, t1)   C(s3, t1)   ...
+        t2  C(s1, t2)   C(s2, t2)   C(s3, t2)   ...
+        .   .           .           .           .
+        .   .           .           .           .
+        .   .           .           .           .
+
         """
-        #TODO
-        pass
+        if self.controller.get_number_of_images() <= 1:
+            # if the time series is too short, no heatmap
+            msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
+            messagebox.showerror(_("Not enough images"), msg)
+            return
+
+        for organ_index, organ_name in enumerate(self.controller.get_organ_names):
+
+            # interactively select a file name for the organ heatmap
+            proposed_file_name = "curvature_heatmap_for_organ_" + organ_name + ".csv"
+            file_name = filedialog.asksaveasfilename(
+                    parent=self.parent,
+                    filetypes=[("Comma Separated Value, csv","*.csv")],
+                    title=_("Export curvature heatmap"),
+                    initialfile=proposed_file_name,
+                    initialdir=base_dir_path)
+
+            if file_name:
+                self.controller.export_curvature_heatmap(organ_index, file_name)
 
     ###########################################################################
 
