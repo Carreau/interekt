@@ -3,13 +3,16 @@
 Functions for processing images and computing useful data on the organ kinemtics.
 """
 
-try:
+#try:
     # for speeding up image loading
-    import cv2
-    _iscv2 = True
-except:
+#    import cv2
+#    _iscv2 = True
+#except:
     # print('OpenCv is not installed, image loading will be slower')
-    _iscv2 = False
+#    _iscv2 = False
+
+# It looks like our OpenCV code does not work anylonger
+_iscv2 = False
 
 from math import factorial
 import numpy
