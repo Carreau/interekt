@@ -18,12 +18,19 @@ class Controller():
         """Load data from a HDF5 file and postprocess them."""
         self.model.load_hdf5_file(hdf5_file)
 
-    def has_photo_timestamps(self):
-        """Return True if photo timestamps were extracted. False otherwise."""
-        if self.model.photo_times:
-            return True
-        else:
-            return False
+    def get_value_from_hdf5_file(self, key):
+        """Get value from the HDF5 file associated with the model.
+
+        Normally called by the View. Return None if value not found.
+        """
+        self.model.get_value(key)
+
+    def get_value_from_hdf5_file(self, key):
+        """Get value from the HDF5 file associated with the model.
+
+        Normally called by the View. Return None if value not found.
+        """
+        self.model.get_value(key)
 
     def create_new_organ(self, base):
         """Create and store a new organ given its base."""
@@ -112,9 +119,37 @@ class Controller():
         """Save a dictionary of data for a given organ."""
         self.model.save_organ_data_dict(dictionary, organ_index)
 
-    def set_photo_times(self, photo_times):
-        """Set the photo creation times in the Model."""
-        self.model.photo_times = photo_times
+    def get_image_time_interval(self):
+        """Get the time interval between two images from the Model."""
+        return self.model.get_image_time_interval()
+
+    def set_image_time_interval(self, image_time_interval):
+        """Set the time interval between two images in the Model."""
+        self.model.set_image_time_interval(image_time_interval)
+
+    def all_images_have_timestamp(self):
+        """
+        Return True if all images in the HDF5 file have a creation timestamp.
+        """
+        return self.model.all_images_have_timestamp()
+
+    def make_image_time_interval_valid_or_None(self, image_time_interval):
+        """
+        Try to convert the input into a valid image time interval.
+        If this is not possible, return None
+        """
+        return self.model.make_image_time_interval_valid_or_None(image_time_interval)
+
+#    def has_photo_timestamps(self):
+#        """Return True if photo timestamps were extracted. False otherwise."""
+#        if self.model.photo_times:
+#            return True
+#        else:
+#            return False
+#
+#    def set_photo_times(self, photo_times):
+#        """Set the photo creation times in the Model."""
+#        self.model.photo_times = photo_times
 
     def set_spline_smoothing(self, value):
         """Set the new spline_smoothing value in the Model."""
