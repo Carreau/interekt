@@ -48,6 +48,7 @@ Changes:
 __version__ = '2023-08-03'
 
 import sys, os
+import datetime
 import gettext  # internationalization
 from collections import OrderedDict
 
@@ -84,7 +85,9 @@ class Interekt:
         # Number of images which have been loaded as a sequence
         self.nb_images = 0
 
-        # Photo creation datetimes extracted from EXIF data, if available
+        # Photo creation datestamps are extracted from EXIF data, if available.
+        # Otherwise, it is possible to manually specify a fixed time interval
+        # beteen images.
         self.photo_times = None
 
         # Processed organs
@@ -123,6 +126,31 @@ class Interekt:
         # Data on the image-processing thread
         self.data_out = None
         self.processing_info = None
+
+    def get_image_time_interval(self):
+        """Return the time interval between successive images.
+
+        Photo creation datestamps are extracted from EXIF data, if available.
+        Otherwise, it is possible to manually specify a fixed time interval
+        between images.
+
+        This interval is stored in the HDF5 file.
+        """
+        return self.get_value_from_hdf5_file("image_time_interval")
+
+    def set_image_time_interval(self, value):
+        """Return the time interval between successive images.
+
+        Photo creation datestamps are extracted from EXIF data, if available.
+        Otherwise, it is possible to manually specify a fixed time interval
+        between images.
+
+        This interval is stored in the HDF5 file. When a new interval is set,
+        image times are reset.
+        """
+        image_time_interval = self.make_image_time_interval_valid_or_None(value)
+        self.save_value_to_hdf5_file(image_time_interval, "image_time_interval")
+        self.set_image_times()
 
     @property
     def detection_step(self):
@@ -230,20 +258,8 @@ class Interekt:
         # Set the number of images
         self.nb_images = h5store.get_number_of_images(self.hdf5_file)
 
-        # Load organ data
-        self.load_organ_data()
-
-        photo_times = h5store.get_images_datetimes(self.hdf5_file)
-
-        # Check whether all elements in photo_times are not None.
-        # Otherwise, reduce photo_times to an empty list.
-        for t in photo_times:
-            if t is None:
-                print("Error: No timestamp for all photos; photo numbers are used instead.")
-                photo_times = []
-                break
-
-        self.photo_times = photo_times
+        # Set image times
+        self.set_image_times()
 
         # Retrieve the space step for organ skeleton detection from the hdf5 file
         self.detection_step = h5store.get_detection_step(self.hdf5_file)
@@ -252,6 +268,9 @@ class Interekt:
         steady_state, exclude_steady_state = h5store.get_steady_state(self.hdf5_file)
         self.steady_state_image = steady_state
         self.exclude_steady_state_from_time_series = exclude_steady_state
+
+        # Load organ data
+        self.load_organ_data()
 
     ###############################################################################
 
@@ -445,6 +464,48 @@ class Interekt:
 
     ############################ DATA HANDLING ####################################
 
+    def save_value_to_hdf5_file(self, value, key, organ_index=None, type_converter=None):
+        """Save a value in the HDF5 file.
+
+        If the value is common to all organs, it is stored at the root '/' of the HDF5.
+
+        If the value is specific to organ i, it is stored in '/data/organi'.
+
+        Parameters
+        ----------
+        value : str (but can be of another type)
+            Value to store.
+        key : str
+            Name of the key associated with the value in the HDF5 file.
+        organ_index : int, default is None
+            Index of the organ with which the value is associated.
+            If None, the value is considered common to all organs.
+        type_converter : function, default is None
+            Function for converting the value to the desired type.
+        """
+        if self.hdf5_file is not None:
+            h5store.save_value(self.hdf5_file, value, key,
+                               organ_index=organ_index, type_converter=type_converter)
+
+    def get_value_from_hdf5_file(self, key, organ_index=None):
+        """Return a requested value from the HDF5 file.
+
+        If the value is not found, return None.
+
+        Parameters
+        ----------
+        key : str
+            Name of the key associated with the value in the HDF5 file.
+        organ_index : int, default is None
+            Index of the organ with which the value is associated.
+            If None, the value is considered common to all organs.
+        """
+        if self.hdf5_file is not None:
+            return h5store.get_value(self.hdf5_file, key, organ_index=organ_index)
+        else:
+            return None
+
+
     def get_hdf5_organ_indices(self):
         """
         Return the list of indices under which the organs are saved
@@ -623,14 +684,86 @@ class Interekt:
         """Return the scale factors of the images for a given resolution."""
         return h5store.get_image_scale(self.hdf5_file, resolution)
 
+    def all_images_have_timestamp(self):
+        """
+        Return True if all images in the HDF5 file have a creation timestamp.
+        """
+        image_timestamps = h5store.get_images_datetimes(self.hdf5_file)
+        if None in image_timestamps:
+            # if not all images have a creation timestamp
+            return False
+        else:  # if all images have a creation timestamp
+            return True
+
     ###############################################################################
 
     ########################## HANDLING OF TIMES ##################################
 
+    def make_image_time_interval_valid_or_None(self, image_time_interval):
+        """
+        Try to convert the input into a valid image time interval.
+        If this is not possible, return None
+        """
+        if image_time_interval is None:
+            return None
+        else:
+            if isinstance(image_time_interval, str):
+                # In case a comma is used as a decimal seperator,
+                # replace it with a period.
+                image_time_interval = image_time_interval.replace(',', '.')
+            try:
+                image_time_interval = float(image_time_interval)
+#                print(f"The time interval is {image_time_interval:.1f}")
+            except ValueError:
+#                print(f"Incorrect time interval given: {image_time_interval}")
+                return None
+            if image_time_interval >= 0:
+                return image_time_interval
+            else:
+                return None
+
+    def set_image_times(self):
+        """
+        Create the sequence of times associated to images and set it as an attribute.
+
+        If a constant time interval between successive images was manually entered,
+        it is used for generating a sequence of time points.
+
+        Otherwise, we try to extract and use image creation timestamps.
+
+        If nothing works, or the image time interval is 0, set an empty list of image
+        times.
+        """
+        if self.nb_images > 0:
+            # Check whether a valid time interval between successive images was given.
+            # If yes, use it to generate a sequence of image times.
+            interval = self.get_image_time_interval()
+            if interval is not None and interval > 0:
+                # Image times are multiples of the time interval
+                # between two successive images.
+                # To do this, we choose an arbitrary initial time t0,
+                # and we add multiples of the time interval delta_t.
+                t0 = datetime.datetime(year=1, month=1, day=1)
+                delta_t = datetime.timedelta(minutes=interval)
+                self.photo_times = [t0 + i*delta_t for i in range(self.nb_images)]
+            elif interval == 0:
+                self.photo_times = []
+            else:
+                # If no valid time interval was given, try to use image creation
+                # timestamps to generate a sequence of image times.
+                image_timestamps = h5store.get_images_datetimes(self.hdf5_file)
+                if None in image_timestamps:
+                    # if not all images have a creation timestamp
+                    self.photo_times = []
+                else:
+                    self.photo_times = image_timestamps
+        else:  # no images
+            self.photo_times = []
+
     def get_time_data(self, unit=None):
         """Return useful variables for plotting time series.
 
-        'unit' can 'minute', 'hour', our 'day'. If 'unit' is not given,
+        'unit' can be 'minute', 'hours', or 'days'. If 'unit' is not given,
         the time unit is chosen based on the total duration of the experiment.
 
         Returns:
@@ -655,9 +788,7 @@ class Interekt:
         else:
             excluded_image = None
 
-        if self.photo_times:
-            # photos have timestamps
-
+        if self.photo_times:  # image times were generated
             # time in minutes
             times = array([(t - self.photo_times[0]).total_seconds()
                            for t in self.photo_times]) / 60
@@ -859,6 +990,9 @@ class LanguageSelector:
         # If a data file has been given in command line, load it now
         if hdf5_file is not None:
             interekt.load_hdf5_file(hdf5_file)
+            if (controller.get_image_time_interval() is not None
+                    or not controller.all_images_have_timestamp()):
+                view.use_photo_times.set(False)
             interekt.postprocess_data(save=True)
             view.set_plot_objects()
             view.plot_image(0, force_clear=True)
