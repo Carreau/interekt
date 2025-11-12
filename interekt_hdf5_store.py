@@ -207,6 +207,27 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
                              tmp_scalefact.dtype,
                              data=tmp_scalefact)
 
+def store_images_in_hdf(image_path_list, hdf5file):
+    """Store a list of image files into a HDF5 data file.
+
+    Parameters
+    ----------
+    image_path_list : list of strings
+        Paths to the images to be stored.
+    hdf5file : str
+        Path to the HDF5 data file.
+    """
+    # Loop over the image files for adding them to a new HDF file
+    for i, f in enumerate(image_path_list):
+        # Save the resolution pyramid only for the last image
+        store_resolutions = False
+        if i == len(image_path_list)-1:
+            store_resolutions = True
+        h5store.image_to_hdf(hdf5file, f, i,
+                             max_pyramid_layers=2,
+                             save_resolutions=store_resolutions,
+                             selected_resolutions=[0,2])
+
 def get_number_of_images(hdf5file):
     """
     Fonction qui renvoie le nombre d'image
@@ -578,6 +599,74 @@ def delete_tige_dict_in_hdf(hdf5file, organ_index, dict_name):
     with h5py.File(hdf5file, 'a') as f:
         if dict_group in f:  # check whether the group exists
             del f[dict_group]
+
+
+def save_value(hdf5file, value, key, organ_index=None, type_converter=None):
+    """Save a value in a HDF5 file.
+
+    If the value is common to all organs, it is stored at the root '/' of the HDF5.
+
+    If the value is specific to organ i, it is stored in '/data/organi'.
+
+    Parameters
+    ----------
+    hdf5file : str
+        Path to the HDF5 file in which the value will be saved.
+    value : str (but can be of another type)
+        Value to store.
+    key : str
+        Name of the key associated with the value in the HDF5 file.
+    organ_index : int, default is None
+        Index of the organ with which the value is associated.
+        If None, the value is considered common to all organs.
+    type_converter : function, default is None
+        Function for converting the value to the desired type.
+    """
+    if value is not None and type_converter is not None:
+        try:
+            value = type_converter(value)
+        except ValueError as e:
+            print(f"""The value of {key_name} can not be converted to the desired """
+                  """type before being saved in the HDF5 file.""")
+            print(e)
+            value = None
+
+    dict_data = {key: value}
+    if organ_index is None:
+        # value common to all organs
+        path = '/'
+    else:
+        # value specific to an organ
+        path = "/data/organ" + str(organ_index)
+    dicttoh5(treedict=dict_data, hdf5file=hdf5file, h5path=path, mode='a')
+
+def get_value(hdf5file, key, organ_index=None):
+    """Return a requested value from a HDF5 file.
+
+    If the value is not found, return None.
+
+    Parameters
+    ----------
+    hdf5file : str
+        Path to the HDF5 file in which the value is saved.
+    key : str
+        Name of the key associated with the value in the HDF5 file.
+    organ_index : int, default is None
+        Index of the organ with which the value is associated.
+        If None, the value is considered common to all organs.
+    """
+    value = None
+    if organ_index is None:
+        path = str(key)
+    else:
+        path = "data/tige" + str(organ_index) + "/" + str(key)
+    with h5py.File(hdf5file, 'r') as f:
+        if path in f:
+            value = h5todict(hdf5file, path=path)
+            if value == {}:
+                value = None
+
+    return value
 
 
 def save_pixelscale(hdf5file, scale_cmpix):
@@ -1076,6 +1165,61 @@ def get_image_datetime(image_path):
     else:
         return datetime.datetime(*timestamp_list)
 
+def all_images_have_timestamp(image_path_list):
+    """Return True if all images have a creation timestamp.
+
+    Parameters
+    ----------
+    image_path_list : list of strings
+        Paths to the image files.
+    """
+    # Check every image for creation timestamp
+    for path in image_path_list:
+        # Encode path
+        path = path.encode(sys.getfilesystemencoding())
+        if get_image_datetime(path) is None:
+            return False  # image has no timestamp
+    return True  # all images have a creation timestamp
+
+def sort_list_of_image_files(image_path_list, use_timestamp=True):
+    """
+    Sort a list of paths to image files based either on timestamp or
+    number in file name.
+
+    Parameters
+    ----------
+    image_path_list : list of strings
+        Paths to the image files to be sorted.
+    use_timestamp : Bool, optional, default is True
+        If True, try to use image timestamp.
+        If False, try to use a number in file name.
+
+    Returns
+    -------
+    sorted_paths : list of strings
+        Sorted (if possible) list of image file paths.
+    """
+    # First, encode paths
+    image_path_list = [f.encode(sys.getfilesystemencoding())
+                       for f in image_path_list]
+
+    if use_timestamp and all_images_have_timestamp(image_path_list):
+        # Sort the images according to their timestamp
+        sorted_paths = sorted(image_path_list, key=get_image_datetime)
+    else:
+        # Otherwise try to sort the images based on the number in their name
+        try:
+            sorted_paths = sorted(
+                    image_path_list,
+                    key=lambda x: int(
+                    ''.join(finddigits.findall(x.decode().split('/')[-1]))))
+        except:
+            print("""The images have not been sorted, because no """
+                  """number was found in their names.""")
+            # Image paths are nor sorted
+            sorted_paths = image_path_list
+
+    return sorted_paths
 
 if __name__ == '__main__':
 
