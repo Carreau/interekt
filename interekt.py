@@ -97,7 +97,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2024-10-25'
+__version__ = '2026-01-21'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -5615,10 +5615,20 @@ class Interekt:
             # If no file has been selected, do nothing
             return
 
-        base_dir_path = os.path.dirname(files[0]) + '/'
+        first_file = files[0]
+        base_dir_path = os.path.dirname(first_file) + '/'
 
-        # Check whether a processing file or images have been loaded
-        if '.h5' in files[0]:  # regular hdf5 data file
+        # Check whether a data file or images have been loaded
+        if '.h5' in first_file:  # regular hdf5 data file
+
+            # Check whether the hdf5 file contains images
+            if h5store.get_number_of_images(first_file) == 0:
+                msg = _("The data file") + " " + first_file + " " \
+                        + _("contains no image") + "."
+                messagebox.showerror(_("No image"), msg)
+                # Restore focus on the current canvas
+                self.canvas.get_tk_widget().focus_force()
+                return
 
             reset_graph_data()
 
@@ -5626,7 +5636,7 @@ class Interekt:
             reset_globals_data()
 
             # Save the path to hdf5file
-            hdf5file = files[0]
+            hdf5file = first_file
 
             # Load the file
             load_hdf5_file(hdf5file)
@@ -5635,7 +5645,7 @@ class Interekt:
             # applied.
             Traite_data(save_to_hdf5=True)
 
-        elif '.pkl' in files[0]:  # outdated cPickle data file
+        elif '.pkl' in first_file:  # outdated cPickle data file
 
                 messagebox.showerror(_("""The file can not be open"""),
                                      _("""In Python 3, Interekt does not read pkl """
