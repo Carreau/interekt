@@ -3516,6 +3516,142 @@ class TimeSettingsPopup(Tk.Toplevel):
         self.destroy()
 
 
+class ScaleSettingsPopup(Tk.Toplevel):
+    """Popup window to display and change how the space scale is defined."""
+    def __init__(self, parent, controller):
+        Tk.Toplevel.__init__(self, master=parent)
+        self.controller = controller
+
+        # Inform the view when closed
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        self.title(_("Scale settings"))
+
+        tk_frame_settings = Tk.Frame(self)
+
+        # Retrieve current data
+        organ_name = self.controller.get_organ_name(self.organ_index)
+        offset = self.controller.get_postprocessed_dict('Tiges_seuil_offset',
+                                                        self.organ_index)
+        percent_diam = self.controller.get_postprocessed_dict('Tiges_percent_diam',
+                                                              self.organ_index)
+
+    #Case pour changer nom de la tige
+    calframe = Frame(topcal)
+    pixel_distance = Entry(calframe, width=10)
+
+    #Récupère l'échelle dans le fichier h5
+    scale_cmpix = h5store.get_pixelscale(hdf5_file)
+
+    if scale_cmpix is not None:
+        pixel_distance.insert(0, str('1.0'))
+
+    cm_distance = Entry(calframe, width=10)
+    if scale_cmpix is not None:
+        cm_distance.insert(0, str('%0.4f'%scale_cmpix))
+
+    Label(calframe, text=_("pixels") + ':').pack()
+    pixel_distance.pack()
+    Label(calframe, text='cm:').pack()
+    cm_distance.pack()
+    calframe.pack()
+
+    calbutton_calibration = Button(master=topcal, text=_("Measure distance"),
+                                   command=measure_pixels)
+    calbutton_calibration.pack(fill=Tk.X)
+
+    calbutton_updatecalibration = Button(master=topcal, text=_("Update scale"),
+                                         command=update_scale_pxcm)
+    calbutton_updatecalibration.pack(fill=Tk.X)
+
+        # The user can choose whether image creation timestamps should be used
+        # for setting a time to each image.
+
+        self.tk_use_timestamps = Tk.BooleanVar()
+        if self.controller.view.use_photo_times.get():
+            self.tk_use_timestamps.set(True)
+        else:
+            self.tk_use_timestamps.set(False)
+
+        def on_change_use_timestamps(*args):
+            """Called when 'tk_use_timestamps' is toggled."""
+            use_timestamps = self.tk_use_timestamps.get()
+            if use_timestamps:
+                if not self.controller.all_images_have_timestamp():
+                    # If the user asks to use creation timestamps but not all images
+                    # have a creation timestamp, open a warning popup and uncheck the box.
+                    messagebox.showerror(
+                            _("Timestamps not found"),
+                            _("The creation timestmp can not be extracted for all images."))
+                    self.tk_use_timestamps.set(False)
+                else:
+                    # If image timestamps can be used, clear the 'image_time_interval'
+                    # entry field.
+                    self.entry_image_time_interval.insert(0, '')
+
+        Tk.Checkbutton(
+                tk_frame_settings, width=30,
+                text=_("Use image creation timestamps"),
+                variable=self.tk_use_timestamps,
+                command=on_change_use_timestamps,
+                onvalue=True, offvalue=False).pack(pady=10)
+
+        # If image creation timestamps are not used or do not exist,
+        # the user can enter a fixed time interval between successive images
+        # in a dedicated entry field.
+        label_text = \
+                _("Otherwise, you can enter a fixed time interval between images") \
+                + " (" + _("in minutes") + ")"
+        Tk.Label(tk_frame_settings, text=label_text).pack()
+        self.entry_image_time_interval = Tk.Entry(tk_frame_settings, width=5)
+        self.entry_image_time_interval.pack()
+
+        # If possible, fill the field with the image time interval previously entered.
+        current_image_time_interval = self.controller.get_image_time_interval()
+        if current_image_time_interval is not None:
+            self.entry_image_time_interval.insert(0, str(current_image_time_interval))
+
+        tk_frame_settings.pack(fill='x', expand=True)
+
+        # Button for saving the time settings and cloosing the popup window.
+        Tk.Button(tk_frame_settings, text=_("Save and close"),
+                  command=self.save_time_settings).pack(side=Tk.BOTTOM)
+
+    def save_time_settings(self):
+        """Save the new time settings in the Model and close the popup."""
+
+        use_timestamps = self.tk_use_timestamps.get()
+        self.controller.view.use_photo_times.set(use_timestamps)
+
+        if use_timestamps:
+            # It image timestamps are used, set image time interval to None.
+            self.controller.set_image_time_interval(None)
+        else:
+            # Use the image time interval entered.
+            interval = self.entry_image_time_interval.get()
+#            print(f"The time interval is {interval}")
+            interval = self.controller.make_image_time_interval_valid_or_None(interval)
+            if interval is None:  # if the value entered is not an empty string
+                # If the user entered an invalid interval, open a warning popup.
+                messagebox.showerror(
+                        _("Invalid interval"),
+                        _("Please enter a valid number for the image time interval."))
+                return
+            else:
+                try:
+                    # Save new image time interval
+                    self.controller.set_image_time_interval(interval)
+                except Exception as e:
+                    print("Failed to update time settings")
+                    print(e)
+
+        self.on_close()
+
+    def on_close(self):
+        """Inform the View that the settings popup has been closed."""
+        self.controller.view.tk_toplevel_time_settings = None
+        self.destroy()
+
 ################################# View class ##################################
 
 class View():
@@ -3617,6 +3753,7 @@ class View():
 
         # Tkinter top-level windows
         self.tk_toplevel_time_settings = None
+        self.tk_toplevel_scale_settings = None
         self.tk_toplevel_organ_settings = None
 
         # Menu item to open a popup window for time settings
@@ -3707,7 +3844,7 @@ class View():
                 onvalue=True, offvalue=False, variable=self.is_root)
 
         # Set the scale
-        options_menu.add_command(label=_("Scale"), command=pixel_calibration)
+        options_menu.add_command(label=_("Scale"), command=self.show_scale_settings)
 
         # Set the space step for skeleton detection process
         self.detection_step = Tk.DoubleVar()
@@ -4297,6 +4434,21 @@ class View():
         self.tk_toplevel_time_settings = TimeSettingsPopup(
                 self.parent, self.controller)
         self.tk_toplevel_time_settings.lift()
+
+    def show_scale_settings(self):
+        """
+        Launch a popup window to display and change the scale settings.
+        """
+        print(f"Toplevel settings: {self.tk_toplevel_scale_settings}")
+        if self.tk_toplevel_scale_settings is not None:
+            self.tk_toplevel_scale_settings.lift()
+            print("The scale settings window is already open.")
+            return
+
+        # Create and open a popup window
+        self.tk_toplevel_scale_settings = ScaleSettingsPopup(
+                self.parent, self.controller)
+        self.tk_toplevel_scale_settings.lift()
 
     ###########################################################################
 
