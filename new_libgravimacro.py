@@ -16,11 +16,12 @@ _iscv2 = False
 
 from math import factorial
 import numpy
-from numpy import (array, asarray, arange, linspace, ones, uint8, ma,
-                   zeros, zeros_like, flatnonzero, concatenate, insert,
-                   diff, convolve, gradient, sign, vstack, hstack,
+from numpy import (array, asarray, arange, linspace, uint8, ma,
+                   zeros, zeros_like, ones, ones_like, flatnonzero,
+                   concatenate, insert, vstack, hstack,
+                   diff, convolve, cumsum, gradient, sign,
                    sin, cos, tan, arctan2, rad2deg, deg2rad, pi,
-                   sqrt, log, exp, std, cumsum, nan, isnan, nanmax)
+                   sqrt, log, exp, std, nan, isnan, nanmax)
 from numpy.linalg import pinv
 
 from pylab import where
@@ -28,7 +29,7 @@ from scipy.stats import circmean  # for correct means of angular values
 from scipy import ndimage
 from scipy import signal
 from scipy import interpolate
-# from scipy.interpolate import UnivariateSpline
+from scipy.interpolate import UnivariateSpline, make_smoothing_spline
 import matplotlib.pyplot as plt
 
 import glob
@@ -1138,7 +1139,8 @@ def compute_splines(s, x, y, smoothing_prefactor=5*10**-2, endpoint_overweight=1
         y-coordinates of points along the organ.
     smoothing_prefactor : float, default: 5*10**-2
         The actual smpoothing factor will be
-        smoothing_prefactor * len(s). For motivations, see
+        smoothing_prefactor * len(s).
+        For motivations, see
         https://github.com/scipy/scipy/issues/11916
     endpoint_overweight : float, default: 10
         Added weight to the endpoints of the organ.
@@ -1155,19 +1157,19 @@ def compute_splines(s, x, y, smoothing_prefactor=5*10**-2, endpoint_overweight=1
         coefficients, and the degree of the spline y = f2(s).
     """
     # weights for x coordinates
-    w_x = 1/std(x) * ones(len(x))
+    w_x = ones_like(x)
     w_x[0] *= endpoint_overweight
     w_x[-1] *= endpoint_overweight
     # weight for y coordinates
-    w_y = 1/std(y) * ones(len(y))
+    w_y = ones_like(y)
     w_y[0] *= endpoint_overweight
     w_y[-1] *= endpoint_overweight
     # smoothing factor
     smoothing_factor = smoothing_prefactor * len(s)
     # x-spline and y-spline
-    tck_x = interpolate.splrep(s, x, s=smoothing_factor, w=w_x, k=k)
-    tck_y = interpolate.splrep(s, y, s=smoothing_factor, w=w_y, k=k)
-    return tck_x, tck_y
+    bspline_x = make_smoothing_spline(s, x, w_x, lam=smoothing_prefactor)
+    bspline_y = make_smoothing_spline(s, y, w_y, lam=smoothing_prefactor)
+    return bspline_x.tck, bspline_y.tck
 
 
 def compute_angles_from_splines(s, tck_x, tck_y, is_root=False):
@@ -1245,7 +1247,8 @@ def compute_curvatures(s, tck_x, tck_y, rectify=True, is_root=False):
 
 
 def traite_tige2(xc, yc, R, step,
-                 cutoff=5, spline_smoothing=False, angle_0_360=False,
+                 cutoff=5, spline_smoothing=False, smoothness_tuning_factor=1,
+                 angle_0_360=False,
                  is_root=False):
     """
     Function for processing a single tige from a given image.
@@ -1256,6 +1259,9 @@ def traite_tige2(xc, yc, R, step,
         Number of points removed at the end of the tige.
     spline_smoothing: Bool, default: False
         If True, apply spline smoothing instead of rolling average.
+    smoothness_tuning_factor: float, default is 1
+        Multiplicative factor for tuning the smoothness parameter of the
+        splines.
     angle_0_360: Bool, default: False
         If True, angles are kept between 0 and 360 degrees.
     is_root: Bool, default: False
@@ -1299,7 +1305,7 @@ def traite_tige2(xc, yc, R, step,
     L = sqrt(x[-1]**2 + y[-1]**2)
 
     if spline_smoothing:
-        k = 3  # spline degree
+        k = 5  # spline degree
         if len(x) <= k:
             return None, None, None, None, None, None
 
@@ -1309,9 +1315,16 @@ def traite_tige2(xc, yc, R, step,
         s_raw = cumsum(sqrt(numpy.sum(diff(points, axis=1)**2, axis=0)))
         s_raw = insert(s_raw, 0, 0)
 
+        # The smoothing prefactor uses '5*10**-2' as its base value
+        # and is adjusted using the 'smoothness_tuning_factor'.
+        # See 'https://github.com/scipy/scipy/issues/11916'
+        # for the choice of the base value.
+        smoothing_prefactor = 5*10**-2 * smoothness_tuning_factor
+#         print(f"Smoothing prefactor = {smoothing_prefactor}")
+
         # x-spline and y-spline or raw data
         tck_x, tck_y = compute_splines(s_raw, x, y,
-                                       smoothing_prefactor=5*10**-2)
+                                       smoothing_prefactor=smoothness_tuning_factor)
         smoothed_x = interpolate.splev(s_raw, tck_x, der=0)
         smoothed_y = interpolate.splev(s_raw, tck_y, der=0)
         points_fitted = vstack((smoothed_x, smoothed_y))
@@ -1331,7 +1344,7 @@ def traite_tige2(xc, yc, R, step,
 
         tck_x_arclength, tck_y_arclength = compute_splines(
                 s_arclength, smoothed_resampled_x, smoothed_resampled_y,
-                smoothing_prefactor=2*10**-6)
+                smoothing_prefactor=smoothness_tuning_factor)
         smoothed_x_arclength = interpolate.splev(s_arclength, tck_x_arclength, der=0)
         smoothed_y_arclength = interpolate.splev(s_arclength, tck_y_arclength, der=0)
 
@@ -1339,8 +1352,9 @@ def traite_tige2(xc, yc, R, step,
 
         angles = compute_angles_from_splines(
                 s, tck_x_arclength, tck_y_arclength, is_root=is_root)
-        curvatures = compute_curvatures(s, tck_x_arclength, tck_y_arclength,
-                                        rectify=True)
+        curvatures = compute_curvatures(
+                s, tck_x_arclength, tck_y_arclength, is_root=is_root, rectify=True)
+
         #TODO
         # Reparametrize R so that it is a function of the new s
 
@@ -1384,7 +1398,8 @@ def traite_tige2(xc, yc, R, step,
 
 
 def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
-                  spline_smoothing=False, angle_0_360=False, is_root=False,
+                  spline_smoothing=False, smoothness_tuning_factor=1,
+                  angle_0_360=False, is_root=False,
                   return_measure_zone=False):
     """
     Process detected organs.
@@ -1404,6 +1419,9 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
         each organ skeleton. If None, no points are removed.
     spline_smoothing: Bool, default False
         If True, apply spline smoothing instead of rolling average.
+    smoothness_tuning_factor: float, default is 1
+        Multiplicative factor for tuning the smoothness parameter of the
+        splines.
     angle_0_360: Bool
         If True, angles are kept between 0 and 360 degrees.
     is_root: Bool, default: False
@@ -1476,6 +1494,7 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
                                      step,
                                      cutoff=cutoffs[i],
                                      spline_smoothing=spline_smoothing,
+                                     smoothness_tuning_factor=smoothness_tuning_factor,
                                      angle_0_360=angle_0_360,
                                      is_root=is_root)
 

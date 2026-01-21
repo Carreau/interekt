@@ -104,6 +104,7 @@ class Interekt:
 
         # If we want to smooth skeletons with splines
         self.spline_smoothing = False
+        self.smoothness_tuning_factor = 1  # for tuning the level of smoothing
 
         # If the organs are roots
         self.is_root = False
@@ -189,6 +190,7 @@ class Interekt:
     def scale_cmpix(self, value):
         """Set the value of the pixel to centimeter conversion."""
         self._scale_cmpix = value
+        #TODO save the new value in the HDF5 file
 
     @property
     def spline_smoothing(self):
@@ -202,6 +204,21 @@ class Interekt:
         """
         self._spline_smoothing = bool(value)
         if self.hdf5_file is not None:
+            self.postprocess_data(save=True)
+
+    @property
+    def smoothness_tuning_factor(self):
+        return self._smoothness_tuning_factor
+
+    @smoothness_tuning_factor.setter
+    def smoothness_tuning_factor(self, value):
+        """
+        Set 'smoothness_tuning_factor' value and, if 'spline_smoothing' is
+        True, recompute data based on the new setting.
+        """
+        if value is not None:
+            self._smoothness_tuning_factor = float(value)
+        if self.spline_smoothing and self.hdf5_file is not None:
             self.postprocess_data(save=True)
 
     @property
@@ -436,6 +453,7 @@ class Interekt:
                 = traite_tiges2(
                         self.organ_data, step=self.detection_step, cutoffs=cutoffs,
                         spline_smoothing=self.spline_smoothing,
+                        smoothness_tuning_factor=self.smoothness_tuning_factor,
                         angle_0_360=self.angle_0_360,
                         is_root=self.is_root,
                         return_measure_zone=True,
