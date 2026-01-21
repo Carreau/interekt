@@ -148,6 +148,7 @@ def _export_to_csv():
                 title=_("Export time series"),
                 #title=_("Export séries temporelles"),
                 initialfile=proposed_filename,
+                #TODO: 'base_dir_path' should be given by the controller
                 initialdir=base_dir_path)
 
     if len(outfileName) > 0:
@@ -4013,6 +4014,7 @@ class View():
         self.strings["Organ"] = _("Organ")
         self.strings["for organ"] = _("for organ")
         self.strings["image"] = _("image")
+        self.strings["The image"] = _("The image")
         self.strings["image number"] = _("image number")
         self.strings["photo"] = _("photo")
         self.strings["photo number"] = _("photo number")
@@ -5134,117 +5136,130 @@ class View():
         files = filedialog.askopenfilenames(parent=self.parent,
                                             title=_("Select images or result (.h5) file"))
 
-        if files:
+        if not files:
+            # If no file has been selected,
+            # restore focus on the current canvas.
+            self.restore_focus()
+            return
 
-            file_0 = files[0]
+        first_file = files[0]
+        base_dir_path = os.path.dirname(first_file) + '/'
 
-            # Check whether a data file or images have been loaded
+        # Check whether a data file or images have been loaded
+        if first_file.endswith('.h5'):  # regular hdf5 data file
 
-            if file_0.endswith('.h5'):  # regular hdf5 data file
-
-                reset_graph_data()
-
-                # Reset all glabal variables in Interekt
-                reset_globals_data()
-
-                # Load data from the file
-                self.controller.load_data_from_hdf5_file(file_0)
-
-#                print(f"Image time interval: {self.controller.get_image_time_interval()}")
-#                print(f"All images have timestamp: {self.controller.all_images_have_timestamp()}")
-
-                # If a valid image time interval has been set, or if not all
-                # images have a timestamp, do not use image timestamps.
-                if (self.controller.get_image_time_interval() is not None
-                        or not self.controller.all_images_have_timestamp()):
-#                    print("Set use_photo_times to False")
-                    self.use_photo_times.set(False)
-
-                # Postprocess the data
-                self.controller.postprocess_data()
-
-            elif file_0.endswith('.pkl'):  # outdated cPickle data file
-
-                messagebox.showerror(_("""The file can not be open"""),
-                        _("""In Python 3, Interekt does not read pkl """
-                            """files. If no corresponding h5 file exists, """
-                            """use a Python 2 version of Interekt to """
-                            """convert the pkl file into hdf5."""))
-
+            # Check whether the hdf5 file contains images
+            if h5store.get_number_of_images(first_file) == 0:
+                msg = _("The data file") + " " + first_file + " " \
+                        + _("contains no image") + "."
+                messagebox.showerror(_("No image"), msg)
                 # Restore focus on the current canvas
                 self.restore_focus()
-
                 return
 
-            else:  # hopefuly, a list of images
+            reset_graph_data()
 
-                base_dir_path = os.path.dirname(file_0) + '/'
+            # Reset all glabal variables in Interekt
+            reset_globals_data()
 
-                # An hdf5 file will be creatged
-                hdf5_file = base_dir_path + 'interekt_data.h5'
+            # Load data from the file
+            self.controller.load_data_from_hdf5_file(first_file)
 
-                # Does the h5 file already exist?
-                if os.path.exists(hdf5_file):
-                    # Does the user want remove the file and go on?
-                    resp = messagebox.askokcancel(
-                        _("""A file 'interekt_data.h5' already exists"""),
-                        _("""The file 'interekt_data.h5' already exists. Do you """
-                          """want to replace it?"""))
-                    if resp:
-                        # if the 'Ok' button has been clicked, remove the existing
-                        # file and go on
-                        os.remove(hdf5_file)
-                    else:
-                        # if the 'Cancel' button has been clicked, abort opening and
-                        # restore focus on the current canvas
-                        self.restore_focus()
-                        return
+            # If a valid image time interval has been set, or if not all
+            # images have a timestamp, do not use image timestamps.
+            if (self.controller.get_image_time_interval() is not None
+                    or not self.controller.all_images_have_timestamp()):
+                self.use_photo_times.set(False)
 
-                # Start the opening process by resetting graph data
-                reset_graph_data()
+            # Postprocess the data
+            self.controller.postprocess_data()
 
-                # Sort image files before processing them
-                files_to_process = h5store.sort_list_of_image_files(
-                        files, use_timestamp=self.use_photo_times.get())
+        elif first_file.endswith('.pkl'):  # outdated cPickle data file
 
-                # Loop over the photo files for adding them to a new HDF file
-                nb_images = len(files_to_process)
-                for i, f in enumerate(files_to_process):
-                    # On affiche l'état d'avancement
-                    msg1 = _("""Creating the file interekt_data.h5\nin the folder""")
-                    msg2 = _("""\nConverting images...""")
-                    self.display_message(msg1 + " %s"%base_dir_path + msg2
-                                              + " (%i/%i)"%(i, nb_images))
+            messagebox.showerror(_("""The file can not be open"""),
+                    _("""In Python 3, Interekt does not read pkl """
+                        """files. If no corresponding h5 file exists, """
+                        """use a Python 2 version of Interekt to """
+                        """convert the pkl file into hdf5."""))
 
-                    # Let's increase the progress bar of the GUI
-                    dstep = 1/nb_images * 100
-                    self.progress_bar.step(dstep)
-                    self.progress_bar.update_idletasks()
-                    self.parent.update()
+            # Restore focus on the current canvas
+            self.restore_focus()
 
-                    # Save the resolution pyramid only for the last time step
-                    store_resolutions = False
-                    if i == nb_images-1:
-                        store_resolutions = True
+            return
 
+        else:  # hopefuly, a list of images
+
+            # An hdf5 file will be creatged
+            hdf5_file = base_dir_path + 'interekt_data.h5'
+
+            # Does the h5 file already exist?
+            if os.path.exists(hdf5_file):
+                # Does the user want remove the file and go on?
+                resp = messagebox.askokcancel(
+                    _("""A file 'interekt_data.h5' already exists"""),
+                    _("""The file 'interekt_data.h5' already exists. Do you """
+                      """want to replace it?"""))
+                if resp:
+                    # if the 'Ok' button has been clicked, remove the existing
+                    # file and go on
+                    os.remove(hdf5_file)
+                else:
+                    # if the 'Cancel' button has been clicked, abort opening and
+                    # restore focus on the current canvas
+                    self.restore_focus()
+                    return
+
+            # Start the opening process by resetting graph data
+            reset_graph_data()
+
+            # Sort image files before processing them
+            files_to_process = h5store.sort_list_of_image_files(
+                    files, use_timestamp=self.use_photo_times.get())
+
+            # Loop over the photo files for adding them to a new HDF file
+            nb_images = len(files_to_process)
+            for i, f in enumerate(files_to_process):
+                # On affiche l'état d'avancement
+                msg1 = _("""Creating the file interekt_data.h5\nin the folder""")
+                msg2 = _("""\nConverting images...""")
+                self.display_message(msg1 + " %s"%base_dir_path + msg2
+                                          + " (%i/%i)"%(i, nb_images))
+
+                # Let's increase the progress bar of the GUI
+                dstep = 1/nb_images * 100
+                self.progress_bar.step(dstep)
+                self.progress_bar.update_idletasks()
+                self.parent.update()
+
+                # Save the resolution pyramid only for the last time step
+                store_resolutions = False
+                if i == nb_images-1:
+                    store_resolutions = True
+
+                try:
                     h5store.image_to_hdf(hdf5_file, f, i,
                                          max_pyramid_layers=2,
                                          save_resolutions=store_resolutions,
                                          selected_resolutions=[0,2])
+                except Exception as e:
+                    messagebox.showerror(_("""Image can not be saved"""),
+                            self.strings["The image"] + f" {f} " +
+                                _("can not be saved in the h5 file") + ". ")
+                    # Restore focus on the current canvas
+                    self.restore_focus()
+                    self.display_message(_("Load images or result file"))
+                    return
 
-                self.controller.set_hdf5_file(hdf5_file)
+            self.controller.set_hdf5_file(hdf5_file)
 
-                # Load data from the file
-                self.controller.load_data_from_hdf5_file(hdf5_file)
+            # Load data from the file
+            self.controller.load_data_from_hdf5_file(hdf5_file)
 
-                # If a valid image time interval has been set, or if not all
-                # images have a timestamp, do not use image timestamps.
-                if (self.controller.get_image_time_interval is not None
-                        or not self.controller.all_images_have_timestamp()):
-                    self.use_photo_times.set(False)
-
-        else:  # no file selected
-            return
+            # If a valid image time interval has been set, or if not all
+            # images have a timestamp, do not use image timestamps.
+            if (self.controller.get_image_time_interval is not None
+                    or not self.controller.all_images_have_timestamp()):
+                self.use_photo_times.set(False)
 
         self.update_button_states()
 

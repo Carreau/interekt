@@ -158,7 +158,7 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
             with io.BytesIO() as fimg:
                 imgr.save(fimg, format='jpeg')
                 fimg.seek(0)
-                imgdata = np.fromstring(fimg.read(), dtype='uint8')
+                imgdata = np.frombuffer(fimg.read(), dtype='uint8')
 
             res = "RES%i"%(cpt_res)
             # On enregistre l'image
@@ -1175,8 +1175,6 @@ def all_images_have_timestamp(image_path_list):
     """
     # Check every image for creation timestamp
     for path in image_path_list:
-        # Encode path
-        path = path.encode(sys.getfilesystemencoding())
         if get_image_datetime(path) is None:
             return False  # image has no timestamp
     return True  # all images have a creation timestamp
@@ -1199,10 +1197,6 @@ def sort_list_of_image_files(image_path_list, use_timestamp=True):
     sorted_paths : list of strings
         Sorted (if possible) list of image file paths.
     """
-    # First, encode paths
-    image_path_list = [f.encode(sys.getfilesystemencoding())
-                       for f in image_path_list]
-
     if use_timestamp and all_images_have_timestamp(image_path_list):
         # Sort the images according to their timestamp
         sorted_paths = sorted(image_path_list, key=get_image_datetime)
