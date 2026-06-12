@@ -464,66 +464,68 @@ def _export_to_csv():
     """
 
     if len(base_tiges) > 0:
-        proposed_filename = "time_series_tipangle_length.csv"
-        outfileName = filedialog.asksaveasfilename(
+        proposed_filename = "time_series.csv"
+        output_filename = filedialog.asksaveasfilename(
                 parent=root,
                 filetypes=[("Comma Separated Value, csv","*.csv")],
                 title=_("Export time series"),
-                #title=_("Export séries temporelles"),
                 initialfile=proposed_filename,
                 initialdir=base_dir_path)
 
-    if len(outfileName) > 0:
+    if len(output_filename) > 0:
 
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
-        tiges_names = h5store.get_tiges_names(hdf5file)
-        pictures_names = h5store.get_images_names(hdf5file)
+        # Retrieve i=organ indices in the hdf5 file
+        organ_hdf_indices = h5store.get_tiges_indices(hdf5file)
+        organ_names = h5store.get_tiges_names(hdf5file)
+        image_names = h5store.get_images_names(hdf5file)
 
-        # Récupère le temps
+        # Retrieve image times (usually as timestamps)
         if dtphoto:
-            tps = dtphoto
+            image_times = dtphoto
         else:
-            tps = arange(len(pictures_names))
+            image_times = arange(len(image_names))
+
+        # Compute times with a unit
+        times, time_units = get_time_data()[:2]
+        time_unit = time_units["time unit"]
 
         output = []
         # Loop over organs
         for i in range(len(base_tiges)):
 
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                tige_curvature, d, d = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
-            tige_name = tiges_names[i]
+            hdfid = organ_hdf_indices[i]
+            organ_x, organ_y, organ_s, organ_length, d, organ_tip_angle, \
+                organ_curvature, organ_radius, d = load_postprocessed_data(hdf5file, hdfid)
+            organ_radius_mean = organ_radius.mean(1)
+            organ_curvature_mean = organ_curvature.mean(1)
+            organ_name = organ_names[i]
 
-            data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
-                                     'angle': tige_tip_angle, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1)})
+            # Scaling
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            scale_cmpix = h5store.get_pixelscale(hdf5file)
+            if scale_cmpix is not None:
+                length_unit, inv_length_unit = "cm", "cm-1"
+                organ_length *= scale_cmpix
+                organ_radius_mean *= scale_cmpix
+                organ_curvature_mean /= scale_cmpix
+
+            data_tmp = pd.DataFrame(
+                    {'organ': organ_name,
+                     'image name': image_names,
+                     'time': image_times,
+                     f'delta t ({time_unit})': times,
+                     'tip_angle': organ_tip_angle,
+                     f"length ({length_unit})": organ_length,
+                     f"mean radius ({length_unit})": organ_radius_mean,
+                     f"mean curvature ({inv_length_unit})": organ_curvature_mean})
+
             output.append(data_tmp)
 
         data_out = pd.concat(output)
 
-        # Add some usefull data
-        output = []
-        for tige, datatige in data_out.groupby('tige'):
-            # print(dataout.tige)
+        print("Saved in %s" % output_filename)
+        data_out.to_csv(output_filename, index=False)
 
-            #Compute dt (min)
-            if interekt.get_photo_datetime.get():
-                dtps = (datatige['temps']-datatige['temps'].min())/timedelta64(1,'m')
-                datatige.loc[:,'dt (min)'] = dtps
-
-            datatige.loc[:,'pictures name'] = pictures_names
-
-            # Trouve la position de la tige dans les données du GUI
-            itige = tiges_names.index(tige)
-
-            datatige.loc[:,'x base (pix)'] = [tiges_data.xc[itige,:,0].mean()]*len(datatige.index)
-            output += [datatige]
-
-        dataout = pd.concat(output, ignore_index=True)
-        print("Saved in %s" % outfileName)
-        dataout.to_csv(outfileName, index=False)
 
 def _export_time_series_and_skeletons_to_csv():
     """
@@ -533,102 +535,71 @@ def _export_time_series_and_skeletons_to_csv():
 
     if len(base_tiges) > 0:
         proposed_filename = "time_series_and_skeletons.csv"
-        outfileName = filedialog.asksaveasfilename(
+        output_filename = filedialog.asksaveasfilename(
                 parent=root,
                 filetypes=[("Comma Separated Value, csv","*.csv")],
                 title=_("Export time series and skeletons"),
                 initialfile=proposed_filename,
                 initialdir=base_dir_path)
 
-    if len(outfileName) > 0:
+    if len(output_filename) > 0:
 
-        # Retrieving organ ids from the h5 file
-        hdf_organ_ids = h5store.get_tiges_indices(hdf5file)
+        # Retrieve i=organ indices in the hdf5 file
+        organ_hdf_indices = h5store.get_tiges_indices(hdf5file)
         organ_names = h5store.get_tiges_names(hdf5file)
         image_names = h5store.get_images_names(hdf5file)
 
-        # Retrieving times
+        # Retrieve image times (usually as timestamps)
         if dtphoto:
-            times = dtphoto
+            image_times = dtphoto
         else:
-            times = arange(len(image_names))
+            image_times = arange(len(image_names))
+
+        # Compute times with a unit
+        times, time_units = get_time_data()[:2]
+        time_unit = time_units["time unit"]
 
         output = []
+        # Loop over organs
         for i in range(len(base_tiges)):
 
-            hdfid = hdf_organ_ids[i]
-            x, y, s, lengths, angles, tip_angles, curvatures, R, lines \
-                    = load_postprocessed_data(hdf5file, hdfid)
+            hdfid = organ_hdf_indices[i]
+            organ_x, organ_y, organ_s, organ_length, d, organ_tip_angle, \
+                organ_curvature, organ_radius, d = load_postprocessed_data(hdf5file, hdfid)
+            organ_radius_mean = organ_radius.mean(1)
+            organ_curvature_mean = organ_curvature.mean(1)
             organ_name = organ_names[i]
 
+            # Scaling
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            scale_cmpix = h5store.get_pixelscale(hdf5file)
+            if scale_cmpix is not None:
+                length_unit, inv_length_unit = "cm", "cm-1"
+                organ_x *= scale_cmpix
+                organ_x *= scale_cmpix
+                organ_length *= scale_cmpix
+                organ_radius_mean *= scale_cmpix
+                organ_curvature_mean /= scale_cmpix
+
             data_tmp = pd.DataFrame(
-                    {'organ': organ_name,  'image name': image_names,'time': times,
-                     'tip angle': tip_angles, 'length': lengths,
-                     'mean radius': R.mean(1), 'mean curvature': curvatures.mean(1),
-                     'x': x.tolist(), 'y': y.tolist()})
+                    {'organ': organ_name,
+                     'image name': image_names,
+                     'time': image_times,
+                     f'delta t ({time_unit})': times,
+                     'tip_angle': organ_tip_angle,
+                     f"length ({length_unit})": organ_length,
+                     f"mean radius ({length_unit})": organ_radius_mean,
+                     f"mean curvature ({inv_length_unit})": organ_curvature_mean,
+                     f"x ({length_unit})": organ_x.tolist(),
+                     f"y ({length_unit})": organ_y.tolist()})
+
             output.append(data_tmp)
 
-        data_out = pd.concat(output, ignore_index=True)
-        print("Saved in %s" % outfileName)
-        data_out.to_csv(outfileName, index=False)
+        data_out = pd.concat(output)
 
-def _export_mean_to_csv():
-    """
-    Fonction qui exporte la courbe moyennée pour toutes les tiges de
-    l'angle et taille en fonction du temps
-    """
+        print("Saved in %s" % output_filename)
+        data_out.to_csv(output_filename, index=False)
 
-    if len(base_tiges) > 0:
-        proposed_filename = "Serie_tempotelle_moyenne.csv"
-        outfileName = filedialog.asksaveasfilename(
-                parent=root,
-                filetypes=[("Comma Separated Value, csv","*.csv")],
-                title="Export serie temporelle",
-                initialfile=proposed_filename,
-                initialdir=base_dir_path)
-
-    if len(outfileName) > 0:
-
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
-        tiges_names = h5store.get_tiges_names(hdf5file)
-        pictures_names = h5store.get_images_names(hdf5file)
-
-        # Récupère le temps
-        if dtphoto:
-            tps = dtphoto
-        else:
-            tps = arange(len(pictures_names))
-
-        output = []
-        for i in range(len(base_tiges)):
-
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                    tige_curvature, tige_R, d = load_postprocessed_data(hdf5file, hdfid)
-            tige_name = tiges_names[i]
-
-            data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
-                                     'angle': tige_tip_angle, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1)})
-            output.append(data_tmp)
-
-        data_out = pd.concat(output, ignore_index=True)
-
-        #Creation de la moyenne
-        datamoy = data_out.groupby('temps').mean()
-        datamoy['temps'] = data_out.temps.unique()
-        datamoy['tige'] = ['%s->%s'%(str(data_out['tige'].min()),
-                                     str(data_out['tige'].max()))]*len(datamoy['temps'])
-
-        #Convert to timedelta in minute
-        if interekt.get_photo_datetime.get():
-            dtps = (datamoy['temps']-datamoy['temps'][0])/timedelta64(1,'m')
-            datamoy['dt (min)'] = dtps
-
-        datamoy['pictures name'] = pictures_names
-        print("Saved to %s"%outfileName)
-        datamoy.to_csv(outfileName, index=False)
 
 def _export_meandata_for_each_tiges():
     """
@@ -639,52 +610,64 @@ def _export_meandata_for_each_tiges():
 
     # Ask for a directory where to save all files
     outdir = filedialog.askdirectory(
-            title="Choisir un répertoire pour sauvegarder les tiges")
+            title=_("Choose a directory for saving organ data"))
 
     if len(outdir) > 0:
 
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
-        tiges_names = h5store.get_tiges_names(hdf5file)
-        pictures_names = h5store.get_images_names(hdf5file)
+        # Retrieve i=organ indices in the hdf5 file
+        organ_hdf_indices = h5store.get_tiges_indices(hdf5file)
+        organ_names = h5store.get_tiges_names(hdf5file)
+        image_names = h5store.get_images_names(hdf5file)
 
-        # Récupère le temps
+        # Retrieve image times (usually as timestamps)
         if dtphoto:
-            tps = dtphoto
+            image_times = dtphoto
         else:
-            tps = arange(len(pictures_names))
+            image_times = arange(len(image_names))
+
+        # Compute times with a unit
+        times, time_units = get_time_data()[:2]
+        time_unit = time_units["time unit"]
 
         output = []
+        # Loop over organs
         for i in range(len(base_tiges)):
 
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                    tige_curvature, tige_R, dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_name = tiges_names[i]
+            hdfid = organ_hdf_indices[i]
+            organ_x, organ_y, organ_s, organ_length, d, organ_tip_angle, \
+                organ_curvature, organ_radius, d = load_postprocessed_data(hdf5file, hdfid)
+            organ_radius_mean = organ_radius.mean(1)
+            organ_curvature_mean = organ_curvature.mean(1)
+            organ_name = organ_names[i]
 
-            data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
-                                     'angle': tige_tip_angle, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1)})
+            # Scaling
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            scale_cmpix = h5store.get_pixelscale(hdf5file)
+            if scale_cmpix is not None:
+                length_unit, inv_length_unit = "cm", "cm-1"
+                organ_length *= scale_cmpix
+                organ_radius_mean *= scale_cmpix
+                organ_curvature_mean /= scale_cmpix
+
+            data_tmp = pd.DataFrame(
+                    {'organ': organ_name,
+                     'image name': image_names,
+                     'time': image_times,
+                     f'delta t ({time_unit})': times,
+                     'tip_angle': organ_tip_angle,
+                     f"length ({length_unit})": organ_length,
+                     f"mean radius ({length_unit})": organ_radius_mean,
+                     f"mean curvature ({inv_length_unit})": organ_curvature_mean})
+
             output.append(data_tmp)
 
         data_out = pd.concat(output, ignore_index=True)
 
-        #Loop over tiges
-        for tige, datatige in data_out.groupby('tige'):
-            #Compute dt (min)
-            if interekt.get_photo_datetime.get():
-                dtps = (datatige['temps']-datatige['temps'][datatige.index[0]])/timedelta64(1,'m')
-                datatige['dt (min)'] = dtps
-
-            datatige['pictures name'] = pictures_names
-            # Trouve la position de la tige dans les données du GUI
-            itige = tiges_names.index(tige)
-            datatige['x base (pix)'] = [tiges_data.xc[itige,:,0].mean()]*len(datatige.index)
-
-            #print datatige.head()
-            outfileName = outdir+'/data_mean_for_tige_%s.csv'%str(tige)
-            print("Sauvegardé dans %s"%outfileName)
-            datatige.to_csv(outfileName, index=False)
+        # Loop over organs
+        for organ, organ_data in data_out.groupby('organ'):
+            output_filename = outdir + '/data_mean_for_organ_%s.csv'%str(organ)
+            print("Saved in %s"%output_filename)
+            organ_data.to_csv(output_filename, index=False)
 
 
 def export_curvature_heatmaps():
@@ -728,7 +711,10 @@ def export_curvature_heatmaps():
             s, C = load_postprocessed_data(hdf5file, organ_id)[2::4]
 
             # Scaling
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            scale_cmpix = h5store.get_pixelscale(hdf5file)
             if scale_cmpix is not None:
+                length_unit, inv_length_unit = "cm", "cm-1"
                 s *= scale_cmpix
                 C /= scale_cmpix
 
@@ -4315,10 +4301,6 @@ class Interekt:
 
         # Export menu
         exportmenu = Tk.Menu(menubar, tearoff=0)
-
-        exportmenu.add_command(
-                label=_("Average time series"),
-                command=_export_mean_to_csv)
 
         exportmenu.add_command(
                 label=_("Time series for each organ"),
