@@ -97,7 +97,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2026-01-21'
+__version__ = '2026-06-21'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -2779,9 +2779,19 @@ def show_beta():
         dAdt, intercept = fit_tip_angles[0], fit_tip_angles[1]
         plfit_angles.set_data(times[fit_zone], dAdt * times[fit_zone] + intercept)
 
-        S_res = res[0]
-        S_tot = ma.sum((tip_angles[fit_zone] - mean(tip_angles[fit_zone]))**2)
-        R2 = 1 - S_res / S_tot
+        try:
+            S_res = res[0]
+        except IndexError:
+            # It happens that the residuals cannot be computed
+            S_res = None
+
+        # If the residuals have been computed, compute R².
+        # Otherwise, set R² to -1
+        if S_res is not None:
+            S_tot = ma.sum((tip_angles[fit_zone] - mean(tip_angles[fit_zone]))**2)
+            R2 = 1 - S_res / S_tot
+        else:
+            R2 = -1
 
         dAdt = abs(deg2rad(dAdt))
         # If photo timestamps are given, the Relative Elongation Rate (RER) is in h¯¹.
