@@ -44,14 +44,14 @@ Changes:
 20/05/2015: [Hugo] Première version
 """
 
-import sys, os
+import sys, os, ast
 import datetime
 import queue
 
 import tkinter as Tk
 from tkinter import filedialog, messagebox
-from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, Entry, Scale,
-                         Checkbutton)
+from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, LabelFrame, Entry,
+                         Scale, Checkbutton, Radiobutton, Combobox)
 
 import matplotlib
 matplotlib.use('TkAgg')
@@ -69,7 +69,7 @@ from matplotlib.backend_bases import key_press_handler
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 
 from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, nan, isnan,
-                   hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
+                   hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean, nanmean,
                    timedelta64, argmin, argsort, nonzero, flatnonzero, diff, gradient,
                    rad2deg, deg2rad, quantile, nanquantile, sign,
                    )
@@ -91,13 +91,13 @@ from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
                                integrate_diff_arc_length,
                                interpolate_on_regularly_spaced_grid,
                                get_tige_curvatures, get_tige_curvatures_for_one_image,
-                               plot_sequence, do_intersect)
+                               plot_sequence, do_intersect, nearest_index)
 
 import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2026-06-21'
+__version__ = '2026-09-30'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -3379,7 +3379,7 @@ def show_B(tige_id=None):
     ss_photo_cropped = ss_photo[imgymi:imgyma, imgxmi:imgxma]
     axProfiles.imshow(ss_photo_cropped, 'gray')
 
-    # Plot the skeleton of the tige, from i_gz (i.e. only the growing zone)
+    # Plot the skeleton of the tige, from i_gz (i.e. only the growth zone)
     axProfiles.plot(tiges_data.xc[cur_tige, ss_image, i_gz:] - imgxmi,
                     tiges_data.yc[cur_tige, ss_image, i_gz:] - imgymi, 'r-', lw=2)
 
@@ -4221,7 +4221,7 @@ class TimeSettingsPopup(Tk.Toplevel):
                     # have a creation timestamp, open a warning popup and uncheck the box.
                     messagebox.showerror(
                             _("Timestamps not found"),
-                            _("The creation timestmp can not be extracted for all images."))
+                            _("The creation timestamp can not be extracted for all images."))
                     self.tk_use_timestamps.set(False)
                 else:
                     # If image timestamps can be used, clear the 'image_time_interval'
@@ -4292,6 +4292,249 @@ class TimeSettingsPopup(Tk.Toplevel):
         self.destroy()
 
 
+class AverageCurvatureExportPopup(Tk.Toplevel):
+    """
+    Popup window to choose how to export the average curvature if an
+    organ, over time and over a given zone.
+    """
+    def __init__(self, parent, app):
+        Tk.Toplevel.__init__(self, master=parent)
+        self.app = app
+
+        # Inform the view when closed
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        self.title(_("Export average curvature"))
+        self.resizable(False, False)
+
+        # ==============================================================
+        # 1. Choosing the organ
+        # ==============================================================
+
+        organ_frame = LabelFrame(
+            self,
+            text=strings["Organ"],
+            padding=10
+        )
+        organ_frame.pack(padx=15, pady=(15, 10), fill="x")
+
+        # List of organ names, plus the "all organs" option
+        self.organ_list = tiges_names + [_("all organs")]
+
+        self.organ_var = Tk.StringVar()
+        self.organ_var.set(self.organ_list[0])
+
+        organ_combobox = Combobox(
+            organ_frame,
+            textvariable=self.organ_var,
+            values=self.organ_list,
+            state="readonly",
+            width=30
+        )
+        organ_combobox.pack(fill="x")
+
+        # ==============================================================
+        # 2. Choosing the domain over which the curvature is averaged
+        # ==============================================================
+
+        options_frame = LabelFrame(
+            self,
+            text=_("Averaging zone"),
+            padding=10
+        )
+        options_frame.pack(padx=15, pady=10, fill="x")
+
+        self.averaging_option = Tk.StringVar(value="whole_organ")
+        # If possible, set the option previously selected.
+        current_option = self.app.get_curvature_averaging_zone_option()
+        if current_option is not None:
+            self.averaging_option.set(current_option)
+
+        Radiobutton(
+            options_frame,
+            text=_("Whole organ"),
+            variable=self.averaging_option,
+            value="whole_organ"
+        ).pack(anchor="w", pady=3)
+
+        Radiobutton(
+            options_frame,
+            text=_("Growth zone"),
+            variable=self.averaging_option,
+            value="growth_zone"
+        ).pack(anchor="w", pady=3)
+
+        Radiobutton(
+            options_frame,
+            text=_("Manually defined"),
+            variable=self.averaging_option,
+            value="manually_defined"
+        ).pack(anchor="w", pady=3)
+
+        # ==============================================================
+        # 3. Limits of the manually-defined averaging zone
+        # ==============================================================
+
+        values_frame = Frame(options_frame)
+        values_frame.pack(fill="x", padx=20, pady=(8, 0))
+
+        Label(
+            values_frame,
+            text=_("Start (distance from tip):")
+        ).grid(row=0, column=0, sticky="w", padx=(0, 5), pady=3)
+
+        self.start, self.end = Tk.StringVar(), Tk.StringVar()
+
+        # If possible, set the bounds previously entered.
+        current_start, current_end = self.app.get_curvature_averaging_zone_bounds()
+        if current_start is not None and current_end is not None:
+            self.start.set(current_start)
+            self.end.set(current_end)
+
+        start_entry = Entry(
+            values_frame,
+            textvariable=self.start,
+            width=12,
+            state="disabled"
+        )
+        start_entry.grid(row=0, column=1, pady=3)
+
+        Label(
+            values_frame,
+            text=_("End (distance from tip):")
+        ).grid(row=1, column=0, sticky="w", padx=(0, 5), pady=3)
+
+        end_entry = Entry(
+            values_frame,
+            textvariable=self.end,
+            width=12,
+            state="disabled"
+        )
+        end_entry.grid(row=1, column=1, pady=3)
+
+        # ==============================================================
+        # 4. Activation/deactivation of numerical entries
+        # ==============================================================
+
+        def update_entries(*args):
+            option = self.averaging_option.get()
+            try:
+                option = ast.literal_eval(option).decode("utf-8")
+            except ValueError:
+                print("ValueError when decoding option.")
+                pass
+            if option == "manually_defined":
+                start_entry.config(state="normal")
+                end_entry.config(state="normal")
+            else:
+                start_entry.config(state="disabled")
+                end_entry.config(state="disabled")
+
+        self.averaging_option.trace_add("write", update_entries)
+
+        # Initialize the entry state
+        update_entries()
+
+        # ==============================================================
+        # 5. Buttons
+        # ==============================================================
+
+        buttons_frame = Frame(self)
+        buttons_frame.pack(
+            padx=15,
+            pady=(5, 15),
+            fill="x"
+        )
+
+        Button(
+            buttons_frame,
+            text=_("Export"),
+            command=self.export
+        ).pack(side="right")
+
+        Button(
+            buttons_frame,
+            text=_("Close"),
+            command=self.on_close
+        ).pack(side="right", padx=(0, 8))
+
+    # ==============================================================
+    # Export method
+    # ==============================================================
+
+    def export(self):
+        """
+        Call the Model's 'export_average_curvature' method with the
+        adequate arguments.
+        """
+        #print("'export' called")
+        organ_name = self.organ_var.get()
+        if organ_name == self.organ_list[-1]:
+            # If the user chose "all organs"
+            organ_names = tiges_names
+        else:
+            # If a specific organ was selected
+            organ_names = [organ_name]
+
+        option = self.averaging_option.get()
+
+        try:
+            option = ast.literal_eval(option).decode("utf-8")
+        except ValueError:
+            print("ValueError in export")
+            pass
+
+        # Save option
+        self.app.set_curvature_averaging_zone_option(option)
+
+        # print(f"Option is {option}")
+        if option == "whole_organ":
+            #print("In whole_organ")
+            self.app.export_average_curvature(
+                organ_names=organ_names,
+                option=option
+            )
+
+        elif option == "growth_zone":
+            self.app.export_average_curvature(
+                organ_names=organ_names,
+                option=option
+            )
+
+        elif option == "manually_defined":
+            try:
+                start = float(self.start.get().replace(',', '.'))
+                end = float(self.end.get().replace(',', '.'))
+            except ValueError:
+                messagebox.showerror(
+                    _("Error"),
+                    _("Please enter numerical values.")
+                )
+                return
+
+            if start >= end:
+                messagebox.showerror(
+                    _("Error"),
+                    _("The start value has to be greater than the end value.")
+                )
+                return
+
+            # Save bounds
+            self.app.set_curvature_averaging_zone_bounds(start, end)
+
+            self.app.export_average_curvature(
+                organ_names=organ_names,
+                option=option,
+                start=start,
+                end=end
+            )
+
+    def on_close(self):
+        """Inform the View that the export popup has been closed."""
+        self.app.tk_toplevel_export_average_curvature = None
+        self.destroy()
+
+
 ###############################################################################
 
 ############################# Interekt class ##################################
@@ -4309,7 +4552,10 @@ class Interekt:
         #TOP MENU BAR
         menubar = Tk.Menu(self.master)
 
-        # Export menu
+        #############################################################
+        ####################### Export menu #########################
+        #############################################################
+
         exportmenu = Tk.Menu(menubar, tearoff=0)
 
         exportmenu.add_command(
@@ -4323,6 +4569,13 @@ class Interekt:
         exportmenu.add_command(
                 label=_("Global time series + skeletons"),
                 command=_export_time_series_and_skeletons_to_csv)
+
+        exportmenu.add_command(
+                label=_("Average curvature"),
+                command=self.show_export_average_curvature)
+
+        # Tkinter top-level windows for exporting average curvature
+        self.tk_toplevel_export_average_curvature = None
 
         exportmenu.add_command(
                 label=_("Curvature heatmaps"),
@@ -4704,6 +4957,20 @@ class Interekt:
         self.tk_toplevel_time_settings = TimeSettingsPopup(
                 self.master, self)
         self.tk_toplevel_time_settings.lift()
+
+    def show_export_average_curvature(self):
+        """
+        Launch a popup window for choosing how to export average curvature.
+        """
+        if self.tk_toplevel_export_average_curvature is not None:
+            self.tk_toplevel_export_average_curvature.lift()
+            print("The curvature export window is already open.")
+            return
+
+        # Create and open a popup window
+        self.tk_toplevel_export_average_curvature = AverageCurvatureExportPopup(
+                self.master, self)
+        self.tk_toplevel_export_average_curvature.lift()
 
     def on_key_event(self, event):
         global nbclick, add_tige, add_mark
@@ -5715,6 +5982,193 @@ class Interekt:
 
         # Restore focus on the current canvas
         self.canvas.get_tk_widget().focus_force()
+
+    ###########################################################################
+
+    ######################## EXPORT METHODS ###################################
+
+    def get_curvature_averaging_zone_option(self):
+        """
+        Return the previously chosen option for the curvature averaging zone.
+
+        There are three valid options:
+            * 'whole_organ'
+            * 'growth_zone'
+            * 'manually_defined'
+        """
+        option = None
+
+        if hdf5file is not None:
+            option = self.get_value_from_hdf5_file("curvature_averaging_zone_option")
+
+        return option
+
+    def set_curvature_averaging_zone_option(self, value):
+        """
+        Save in the HDF5 file the option chosen for averaging the curvature.
+        """
+        if hdf5file is not None:
+            self.save_value_to_hdf5_file(value, "curvature_averaging_zone_option")
+
+    def get_curvature_averaging_zone_bounds(self):
+        """
+        Return the previously chosen bounds the curvature averaging zone.
+        """
+        start, end = None, None
+
+        if hdf5file is not None:
+            start = self.get_value_from_hdf5_file("curvature_averaging_zone_start")
+            end = self.get_value_from_hdf5_file("curvature_averaging_zone_end")
+
+        return start, end
+
+    def set_curvature_averaging_zone_bounds(self, start, end):
+        """
+        Save in the HDF5 file the bounds of the curvature averaging zone.
+        """
+        if hdf5file is not None:
+            self.save_value_to_hdf5_file(start, "curvature_averaging_zone_start")
+            self.save_value_to_hdf5_file(end, "curvature_averaging_zone_end")
+
+    def export_average_curvature(
+            self,
+            organ_names,
+            option,
+            start=None,
+            end=None):
+        """
+        Export the average curvature of organs over time into a csv file.
+
+        Parameters
+        ----------
+        organ_names : list of str
+            Names of the organs, as they appear in the graphical interface.
+        option : str
+            Option chosen for the averaging zone.
+            There are three valid options:
+                * 'whole_organ'
+                * 'growth_zone'
+                * 'manually_defined'
+        start and end : float, default is None
+            Distances (in cm) of the start and end of the averaging zone,
+            measured from the tip.
+        """
+
+        # print(f"Organ : {organ_name}")
+        # print(f"Option : {option}")
+
+        if isinstance(organ_names, str):
+            # If a single name was given instead of a list of names,
+            # make it a list.
+            organ_names = [organ_names]
+
+        proposed_file_name = "average_curvature_for_organ"
+        for organ_name in organ_names:
+            proposed_file_name += "_" + organ_name
+        proposed_file_name += ".csv"
+
+        file_name = filedialog.asksaveasfilename(
+                parent=root,
+                filetypes=[("Comma Separated Value, csv","*.csv")],
+                title=_("Export average curvature"),
+                initialfile=proposed_file_name,
+                initialdir=base_dir_path)
+
+        if not file_name:
+            return
+
+        # Time and space scales
+        times, time_units, time_label, d, excluded_image, mask = get_time_data()
+        scale_cmpix = h5store.get_pixelscale(hdf5file)
+        if scale_cmpix is not None:
+            length_unit, inv_length_unit = "cm", "cm-1"
+            space_scaling = scale_cmpix
+        else:
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            space_scaling = 1
+
+        # We will create and populate a dictionary 'average_curvature_dict',
+        # with the following structure:
+        # {"time": times,
+        #  organ_1_name: average curvature array for organ 1,
+        #  organ_2_name: average curvature array for organ 2,
+        #  …,
+        # }
+        average_curvature_dict = {}  # list of curvature average arrays ({organ name: array})
+        time_index_name = f"{strings['time']} ({time_units['time unit']})"
+        average_curvature_dict[time_index_name] = times
+
+        for organ_name in organ_names:
+
+            organ_hdf5_index = h5store.get_organ_index_from_name(hdf5file, organ_name)
+
+            # Retrieving useful data as spacetime 2D-arrays ('d' is for 'dummy')
+            d, d, s, L, d, d, C = load_postprocessed_data(hdf5file, organ_hdf5_index)[:7]
+
+            # Scaling
+            s *= space_scaling
+            L *= space_scaling
+            C /= space_scaling
+
+            # If the steady-state image has to be excluded from time series
+            # (for instance because it has been taken a very long time after other images)
+            if excluded_image is not None:
+                times = times[mask]
+                s = s[mask]
+                L = L[mask]
+                C = C[mask]
+
+            # Create regularly-spaced grids, not masked
+            s_reg, C_reg = interpolate_on_regularly_spaced_grid(s, C)
+
+            # curvature column name for the output csv file
+            curvature_column_name = f"{organ_name} average curvature ({inv_length_unit})"
+
+            if option ==  "whole_organ":
+                # print("In whole organ")
+                C_average = nanmean(C_reg, axis=1)
+                # complements curvature column name
+                curvature_column_name += " for the whole organ"
+
+            elif option == "growth_zone":
+                # print("In growth zone")
+                # complements curvature column name
+                curvature_column_name += " in the growth zone"
+                growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', organ_hdf5_index)
+                if growth_data is not None and 'Lgz' in growth_data:
+                    Lgz = growth_data['Lgz']
+                else:
+                    messagebox.showerror(
+                        _("Error"),
+                        _("The growth length has not been estimated.")
+                    )
+                    return
+                C_average = zeros_like(times)
+                for t_i, L_i in enumerate(L):
+                    i_gz = nearest_index(s_reg, L_i-Lgz)
+                    C_average[t_i] = nanmean(C_reg[t_i,i_gz:])
+
+            elif option == "manually_defined":
+                # print(
+                #     f"Export des données entre "
+                #     f"{start} et {maximum}"
+                # )
+                # complements curvature column name
+                curvature_column_name += f" between {start} {length_unit} and {end} {length_unit} from the tip"
+                C_average = zeros_like(times)
+                for t_i, L_i in enumerate(L):
+                    i_start = nearest_index(s_reg, L_i-end)
+                    i_end = nearest_index(s_reg, L_i-start)
+                    C_average[t_i] = nanmean(C_reg[t_i,i_start:i_end+1])
+
+            average_curvature_dict[curvature_column_name] = C_average
+
+        # Create a Pandas DataFrame from average_curvature_dict
+        df_average_curvature = pd.DataFrame(average_curvature_dict)
+        df_average_curvature.set_index(time_index_name, inplace=True)
+
+        # Export to CSV file
+        df_average_curvature.to_csv(file_name)
 
     ###########################################################################
 

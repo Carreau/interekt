@@ -31,7 +31,8 @@ from numpy import (array, asarray, arange, linspace, ones, uint8, ma,
                    zeros, zeros_like, flatnonzero, concatenate, insert,
                    diff, convolve, gradient, sign, vstack, hstack,
                    sin, cos, tan, arctan2, rad2deg, deg2rad, pi,
-                   sqrt, log, exp, std, cumsum, nan, isnan, nanmax)
+                   sqrt, log, exp, std, cumsum, nan, isnan, nanmax,
+                   searchsorted)
 from numpy.linalg import pinv
 
 from pylab import where
@@ -1041,6 +1042,30 @@ def auto_seuil(image, xi, yi):
 
     return seuil
 
+
+def nearest_index(arr, target):
+    """
+    Return the index of the element closest to `target`.
+
+    `arr` must be a 1‑D NumPy array sorted in ascending order.
+    """
+    if arr.size == 0:
+        raise ValueError("arr must contain at least one element")
+
+    # Position where target would be inserted
+    pos = searchsorted(arr, target, side='left')
+
+    # Handle edges
+    if pos == 0:
+        return 0
+    if pos == arr.size:
+        return arr.size - 1
+
+    # Compare the two neighbours
+    left  = arr[pos - 1]
+    right = arr[pos]
+
+    return pos - 1 if abs(target - left) <= abs(right - target) else pos
 
 ###############################################################################
 #                     TRAITEMENT DES TIGES EXTRAITES                          #
