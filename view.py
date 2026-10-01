@@ -4,6 +4,9 @@
 """
 """
 
+#TODO A lot of code has changed in the master branch, and has to be retrieved from this
+# branch
+
 import sys, os
 
 import tkinter as Tk
@@ -2330,7 +2333,7 @@ def show_B(tige_id=None):
     ss_photo_cropped = ss_photo[imgymi:imgyma, imgxmi:imgxma]
     axProfiles.imshow(ss_photo_cropped, 'gray')
 
-    # Plot the skeleton of the tige, from i_gz (i.e. only the growing zone)
+    # Plot the skeleton of the tige, from i_gz (i.e. only the growth zone)
     axProfiles.plot(tiges_data.xc[cur_tige, ss_image, i_gz:] - imgxmi,
                     tiges_data.yc[cur_tige, ss_image, i_gz:] - imgymi, 'r-', lw=2)
 
@@ -3446,7 +3449,7 @@ class TimeSettingsPopup(Tk.Toplevel):
                     # have a creation timestamp, open a warning popup and uncheck the box.
                     messagebox.showerror(
                             _("Timestamps not found"),
-                            _("The creation timestmp can not be extracted for all images."))
+                            _("The creation timestamp can not be extracted for all images."))
                     self.tk_use_timestamps.set(False)
                 else:
                     # If image timestamps can be used, clear the 'image_time_interval'
