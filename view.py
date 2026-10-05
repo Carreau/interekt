@@ -4,14 +4,11 @@
 """
 """
 
-#TODO A lot of code has changed in the master branch, and has to be retrieved from this
-# branch
-
 import sys, os
 
 import tkinter as Tk
 from tkinter import filedialog, messagebox
-from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, Entry, Scale,
+from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, LabelFrame, Entry, Scale,
                          Checkbutton)
 
 import matplotlib
@@ -66,10 +63,6 @@ dtphoto = []
 thread_process = None  # To store the thread that run image processing
 infos_traitement = None
 old_step = 0
-add_dist_draw = False
-dist_measure_pts = []
-pixel_distance = None
-cm_distance = None
 interekt = None # contains the main window
 tk_list_images = None # Tk listbox object which contain the list of images
 tk_toplevel_listimages = None # Tk window which displays the list of images
@@ -101,7 +94,7 @@ def reset_globals_data():
     global nbclick, base_tiges
     global marks
     global dtphoto, local_photo_path, thread_process, infos_traitement
-    global old_step, add_dist_draw, dist_measure_pts, pixel_distance, cm_distance
+    global old_step
     global tk_list_images, tk_toplevel_listimages
     global tk_tige_offset, tk_tige_percent_diam
 
@@ -118,10 +111,6 @@ def reset_globals_data():
     thread_process = None  # To store the thread that run image processing
     infos_traitement = None
     old_step = 0
-    add_dist_draw = False
-    dist_measure_pts = []
-    pixel_distance = None
-    cm_distance = None
     tk_list_images = None
     tk_tige_offset = None
     tk_tige_percent_diam = None
@@ -2333,7 +2322,7 @@ def show_B(tige_id=None):
     ss_photo_cropped = ss_photo[imgymi:imgyma, imgxmi:imgxma]
     axProfiles.imshow(ss_photo_cropped, 'gray')
 
-    # Plot the skeleton of the tige, from i_gz (i.e. only the growth zone)
+    # Plot the skeleton of the tige, from i_gz (i.e. only the growing zone)
     axProfiles.plot(tiges_data.xc[cur_tige, ss_image, i_gz:] - imgxmi,
                     tiges_data.yc[cur_tige, ss_image, i_gz:] - imgymi, 'r-', lw=2)
 
@@ -2725,90 +2714,6 @@ def plot_moyenne():
 
     else:
         print("Pas de serie temporelle, une seule photo traitée")
-
-
-def measure_pixels():
-    global add_dist_draw, dist_measure_pts, plt_measure
-    #Function to measure the pixel by drawing two points
-    if not add_dist_draw:
-        add_dist_draw = True
-        dist_measure_pts = [] #empty points list to store them
-        try:
-            plt_measure.set_data([],[])
-            interekt.canvas.draw()
-        except:
-            pass
-
-
-def update_scale_pxcm():
-    global pixel_distance, cm_distance
-
-    done = False
-    try:
-        px = float(pixel_distance.get())
-        cm = float(cm_distance.get())
-        print("scale %0.4f cm/pix"%(cm/px))
-        scale_cmpix = cm/px
-        done = True
-    except:
-        print('Error in scale')
-        scale_cmpix = None #reset scale to none
-
-    if done:
-        pixel_distance.delete(0, Tk.END)
-        cm_distance.delete(0, Tk.END)
-        pixel_distance.insert(0, '1.0')
-        cm_distance.insert(0, '%0.4f'%scale_cmpix)
-
-        #On sauvegarde dans le fichier h5
-        h5store.save_pixelscale(hdf5_file, scale_cmpix)
-
-        #On efface le trait sur la figure
-        try:
-            plt_measure.set_data([],[])
-            interekt.canvas.draw()
-        except:
-            pass
-
-def pixel_calibration():
-    #Function to calibrate pixel->cm
-    global pixel_distance, cm_distance
-
-    def update_cm_distance(sv):
-        #new_val = sv.get()
-        update_scale_pxcm()
-
-    #Ajout d'une boite tk pour l'export
-    topcal = Tk.Toplevel(master=root)
-    topcal.title(_("Scale"))
-
-    #Case pour changer nom de la tige
-    calframe = Frame(topcal)
-    pixel_distance = Entry(calframe, width=10)
-
-    #Récupère l'échelle dans le fichier h5
-    scale_cmpix = h5store.get_pixelscale(hdf5_file)
-
-    if scale_cmpix is not None:
-        pixel_distance.insert(0, str('1.0'))
-
-    cm_distance = Entry(calframe, width=10)
-    if scale_cmpix is not None:
-        cm_distance.insert(0, str('%0.4f'%scale_cmpix))
-
-    Label(calframe, text=_("pixels") + ':').pack()
-    pixel_distance.pack()
-    Label(calframe, text='cm:').pack()
-    cm_distance.pack()
-    calframe.pack()
-
-    calbutton_calibration = Button(master=topcal, text=_("Measure distance"),
-                                   command=measure_pixels)
-    calbutton_calibration.pack(fill=Tk.X)
-
-    calbutton_updatecalibration = Button(master=topcal, text=_("Update scale"),
-                                         command=update_scale_pxcm)
-    calbutton_updatecalibration.pack(fill=Tk.X)
 
 
 def detection_step_setting():
@@ -3449,143 +3354,6 @@ class TimeSettingsPopup(Tk.Toplevel):
                     # have a creation timestamp, open a warning popup and uncheck the box.
                     messagebox.showerror(
                             _("Timestamps not found"),
-                            _("The creation timestamp can not be extracted for all images."))
-                    self.tk_use_timestamps.set(False)
-                else:
-                    # If image timestamps can be used, clear the 'image_time_interval'
-                    # entry field.
-                    self.entry_image_time_interval.insert(0, '')
-
-        Tk.Checkbutton(
-                tk_frame_settings, width=30,
-                text=_("Use image creation timestamps"),
-                variable=self.tk_use_timestamps,
-                command=on_change_use_timestamps,
-                onvalue=True, offvalue=False).pack(pady=10)
-
-        # If image creation timestamps are not used or do not exist,
-        # the user can enter a fixed time interval between successive images
-        # in a dedicated entry field.
-        label_text = \
-                _("Otherwise, you can enter a fixed time interval between images") \
-                + " (" + _("in minutes") + ")"
-        Tk.Label(tk_frame_settings, text=label_text).pack()
-        self.entry_image_time_interval = Tk.Entry(tk_frame_settings, width=5)
-        self.entry_image_time_interval.pack()
-
-        # If possible, fill the field with the image time interval previously entered.
-        current_image_time_interval = self.controller.get_image_time_interval()
-        if current_image_time_interval is not None:
-            self.entry_image_time_interval.insert(0, str(current_image_time_interval))
-
-        tk_frame_settings.pack(fill='x', expand=True)
-
-        # Button for saving the time settings and cloosing the popup window.
-        Tk.Button(tk_frame_settings, text=_("Save and close"),
-                  command=self.save_time_settings).pack(side=Tk.BOTTOM)
-
-    def save_time_settings(self):
-        """Save the new time settings in the Model and close the popup."""
-
-        use_timestamps = self.tk_use_timestamps.get()
-        self.controller.view.use_photo_times.set(use_timestamps)
-
-        if use_timestamps:
-            # It image timestamps are used, set image time interval to None.
-            self.controller.set_image_time_interval(None)
-        else:
-            # Use the image time interval entered.
-            interval = self.entry_image_time_interval.get()
-#            print(f"The time interval is {interval}")
-            interval = self.controller.make_image_time_interval_valid_or_None(interval)
-            if interval is None:  # if the value entered is not an empty string
-                # If the user entered an invalid interval, open a warning popup.
-                messagebox.showerror(
-                        _("Invalid interval"),
-                        _("Please enter a valid number for the image time interval."))
-                return
-            else:
-                try:
-                    # Save new image time interval
-                    self.controller.set_image_time_interval(interval)
-                except Exception as e:
-                    print("Failed to update time settings")
-                    print(e)
-
-        self.on_close()
-
-    def on_close(self):
-        """Inform the View that the settings popup has been closed."""
-        self.controller.view.tk_toplevel_time_settings = None
-        self.destroy()
-
-
-class ScaleSettingsPopup(Tk.Toplevel):
-    """Popup window to display and change how the space scale is defined."""
-    def __init__(self, parent, controller):
-        Tk.Toplevel.__init__(self, master=parent)
-        self.controller = controller
-
-        # Inform the view when closed
-        self.protocol("WM_DELETE_WINDOW", self.on_close)
-
-        self.title(_("Scale settings"))
-
-        tk_frame_settings = Tk.Frame(self)
-
-        # Retrieve current data
-        organ_name = self.controller.get_organ_name(self.organ_index)
-        offset = self.controller.get_postprocessed_dict('Tiges_seuil_offset',
-                                                        self.organ_index)
-        percent_diam = self.controller.get_postprocessed_dict('Tiges_percent_diam',
-                                                              self.organ_index)
-
-    #Case pour changer nom de la tige
-    calframe = Frame(topcal)
-    pixel_distance = Entry(calframe, width=10)
-
-    #Récupère l'échelle dans le fichier h5
-    scale_cmpix = h5store.get_pixelscale(hdf5_file)
-
-    if scale_cmpix is not None:
-        pixel_distance.insert(0, str('1.0'))
-
-    cm_distance = Entry(calframe, width=10)
-    if scale_cmpix is not None:
-        cm_distance.insert(0, str('%0.4f'%scale_cmpix))
-
-    Label(calframe, text=_("pixels") + ':').pack()
-    pixel_distance.pack()
-    Label(calframe, text='cm:').pack()
-    cm_distance.pack()
-    calframe.pack()
-
-    calbutton_calibration = Button(master=topcal, text=_("Measure distance"),
-                                   command=measure_pixels)
-    calbutton_calibration.pack(fill=Tk.X)
-
-    calbutton_updatecalibration = Button(master=topcal, text=_("Update scale"),
-                                         command=update_scale_pxcm)
-    calbutton_updatecalibration.pack(fill=Tk.X)
-
-        # The user can choose whether image creation timestamps should be used
-        # for setting a time to each image.
-
-        self.tk_use_timestamps = Tk.BooleanVar()
-        if self.controller.view.use_photo_times.get():
-            self.tk_use_timestamps.set(True)
-        else:
-            self.tk_use_timestamps.set(False)
-
-        def on_change_use_timestamps(*args):
-            """Called when 'tk_use_timestamps' is toggled."""
-            use_timestamps = self.tk_use_timestamps.get()
-            if use_timestamps:
-                if not self.controller.all_images_have_timestamp():
-                    # If the user asks to use creation timestamps but not all images
-                    # have a creation timestamp, open a warning popup and uncheck the box.
-                    messagebox.showerror(
-                            _("Timestamps not found"),
                             _("The creation timestmp can not be extracted for all images."))
                     self.tk_use_timestamps.set(False)
                 else:
@@ -3656,6 +3424,7 @@ class ScaleSettingsPopup(Tk.Toplevel):
         self.controller.view.tk_toplevel_time_settings = None
         self.destroy()
 
+
 ################################# View class ##################################
 
 class View():
@@ -3684,6 +3453,15 @@ class View():
 
         self.new_base = None    # organ base which is currently defined
         self.new_mark = None    # organ mark which is currently defined
+
+        ############################################################
+
+        ###### Attributes for setting the scale (pixel-to-cm) ######
+
+        self.pixel_distance = None
+        self.cm_distance = None
+        self.add_dist_draw = False
+        self.plt_measure = None
 
         ############################################################
 
@@ -3848,7 +3626,8 @@ class View():
                 onvalue=True, offvalue=False, variable=self.is_root)
 
         # Set the scale
-        options_menu.add_command(label=_("Scale"), command=self.show_scale_settings)
+        options_menu.add_command(label=_("Scale"),
+                                 command=self.show_interactive_scale_settings)
 
         # Set the space step for skeleton detection process
         self.detection_step = Tk.DoubleVar()
@@ -4215,8 +3994,6 @@ class View():
 
 
     def on_click(self, event):
-        global plt_measure, add_dist_draw, dist_measure_pts, pixel_distance
-
         # Restore focus on the current canvas
         self.restore_focus()
 
@@ -4286,24 +4063,24 @@ class View():
 
                     self.update_button_states()
 
-            if add_dist_draw:
-                if dist_measure_pts == []:
-                    plt_measure, = self.ax.plot(event.xdata,event.ydata, 'yo-',
-                                                label='measure', zorder=10)
-                    dist_measure_pts += [event.xdata, event.ydata]
+            if self.add_dist_draw:
+                if self.dist_measure_pts == []:
+                    self.plt_measure, = self.ax.plot(event.xdata,event.ydata, 'yo-',
+                                                     label='measure', zorder=10)
+                    self.dist_measure_pts += [event.xdata, event.ydata]
                     self.canvas.draw_idle()
                 else:
-                    plt_measure.set_data((dist_measure_pts[0], event.xdata),
-                                         (dist_measure_pts[1], event.ydata))
+                    self.plt_measure.set_data((self.dist_measure_pts[0], event.xdata),
+                                              (self.dist_measure_pts[1], event.ydata))
                     self.canvas.draw_idle()
-                    if pixel_distance != None:
-                        tmpd = sqrt((dist_measure_pts[0] - event.xdata)**2
-                                    + (dist_measure_pts[1] - event.ydata)**2)
-                        pixel_distance.delete(0, Tk.END)
-                        pixel_distance.insert(0, str('%0.2f'%tmpd))
+                    if self.pixel_distance is not None:
+                        tmpd = sqrt((self.dist_measure_pts[0] - event.xdata)**2
+                                    + (self.dist_measure_pts[1] - event.ydata)**2)
+                        self.pixel_distance.delete(0, Tk.END)
+                        self.pixel_distance.insert(0, str('%0.2f'%tmpd))
 
-                    dist_measure_pts = []
-                    add_dist_draw = False
+                    self.dist_measure_pts = []
+                    self.add_dist_draw = False
 
             #Close floatmenu
             if self.floatmenuisopen:
@@ -4440,20 +4217,164 @@ class View():
                 self.parent, self.controller)
         self.tk_toplevel_time_settings.lift()
 
-    def show_scale_settings(self):
+    ###########################################################################
+
+    ##################### INTERACTIVE SCALE SETTTINGS #########################
+
+    def show_interactive_scale_settings(self):
         """
         Launch a popup window to display and change the scale settings.
         """
-        print(f"Toplevel settings: {self.tk_toplevel_scale_settings}")
+        # print(f"Toplevel scale settings: {self.tk_toplevel_scale_settings}")
         if self.tk_toplevel_scale_settings is not None:
+            # If the window already exists but is hidden, lift it on the foreground
             self.tk_toplevel_scale_settings.lift()
             print("The scale settings window is already open.")
             return
 
-        # Create and open a popup window
-        self.tk_toplevel_scale_settings = ScaleSettingsPopup(
-                self.parent, self.controller)
-        self.tk_toplevel_scale_settings.lift()
+        self.tk_toplevel_scale_settings = Tk.Toplevel(master=self.parent)
+        self.tk_toplevel_scale_settings.title(_("Scale settings"))
+        self.tk_toplevel_scale_settings.resizable(False, False)
+
+        # ==============================================================
+        # Unit conversion
+        # ==============================================================
+
+        distance_frame = LabelFrame(
+            self.tk_toplevel_scale_settings,
+            text=_("Pixel-to-centimeter conversion"),
+            padding=10
+        )
+        distance_frame.pack(
+            padx=15,
+            pady=15,
+            fill="x"
+        )
+
+        Label(
+            distance_frame,
+            text=_("Distance") + " " + _("in pixels")
+        ).grid(
+            row=0,
+            column=0,
+            sticky="w",
+            padx=(0, 10),
+            pady=5
+        )
+
+        self.pixel_distance = Entry(
+            distance_frame,
+            width=15
+        )
+        self.pixel_distance.grid(
+            row=0,
+            column=1,
+            pady=5
+        )
+
+        Label(
+            distance_frame,
+            text=_("Distance") + " " + _("in cm")
+        ).grid(
+            row=1,
+            column=0,
+            sticky="w",
+            padx=(0, 10),
+            pady=5
+        )
+
+        self.cm_distance = Entry(
+            distance_frame,
+            width=15
+        )
+        self.cm_distance.grid(
+            row=1,
+            column=1,
+            pady=5
+        )
+
+        scale_cmpix = self.controller.get_scale_cmpix()
+        if scale_cmpix is not None:
+            self.pixel_distance.insert(0, "1.0")
+            self.cm_distance.insert(0, str('%0.4f'%scale_cmpix))
+
+        # ==============================================================
+        # Buttons
+        # ==============================================================
+
+        buttons_frame = Frame(self.tk_toplevel_scale_settings)
+        buttons_frame.pack(
+            padx=15,
+            pady=(0, 15),
+            fill="x"
+        )
+
+        update_scale_button = Button(
+            buttons_frame,
+            text=_("Update scale"),
+            command=self.update_scale_pixel_to_cm
+        ).pack(side="right")
+
+        measure_button = Button(
+            buttons_frame,
+            text=_("Measure distance"),
+            command=self.measure_pixels
+        ).pack(
+            side="right",
+            padx=(0, 8)
+        )
+
+        # Signal for calling the method which safely closes the scale settings window
+        # and safely resets the attributes.
+        self.tk_toplevel_scale_settings.protocol("WM_DELETE_WINDOW",
+                                                 self.destroy_scale_settings_window)
+
+    def destroy_scale_settings_window(self):
+        """Safely close the scale settings window and reset related attributes."""
+        # Let's destroy the window
+        self.tk_toplevel_scale_settings.destroy()
+        # Reset attributes to None
+        self.tk_toplevel_scale_settings = None
+
+    def update_scale_pixel_to_cm(self):
+        """Update the pixel-to-cm image scale from entered values."""
+        done = False
+        try:
+            px = float(self.pixel_distance.get())
+            cm = float(self.cm_distance.get())
+            print("scale %0.4f cm/pix"%(cm/px))
+            scale_cmpix = cm/px
+            done = True
+        except:
+            print('Error in scale')
+            scale_cmpix = None #reset scale to none
+
+        if done:
+            self.pixel_distance.delete(0, Tk.END)
+            self.cm_distance.delete(0, Tk.END)
+            self.pixel_distance.insert(0, '1.0')
+            self.cm_distance.insert(0, '%0.4f'%scale_cmpix)
+
+            # Set the scale in the Model
+            self.controller.set_scale_pixel_to_cm(scale_cmpix)
+
+            # Delete the measuring line segment on the plot
+            try:
+                self.plt_measure.set_data([],[])
+                self.canvas.draw()
+            except:
+                pass
+
+    def measure_pixels(self):
+        """Measure a reference length in pixels by drawing two points."""
+        if not self.add_dist_draw:
+            self.add_dist_draw = True
+            self.dist_measure_pts = [] # empty points list to store them
+            try:
+                self.plt_measure.set_data([],[])
+                self.canvas.draw()
+            except:
+                pass
 
     ###########################################################################
 
@@ -5164,6 +5085,10 @@ class View():
 
             # Reset all glabal variables in Interekt
             reset_globals_data()
+            self.pixel_distance = None
+            self.cm_distance = None
+            self.add_dist_draw = False
+            self.plt_measure = None
 
             # Load data from the file
             self.controller.load_data_from_hdf5_file(first_file)

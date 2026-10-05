@@ -200,6 +200,10 @@ class Controller():
         """Get the image scale (pixel-to-centimeter conversion)."""
         return self.model.scale_cmpix
 
+    def set_scale_pixel_to_cm(self, scale_cmpix):
+        """Set the image scale (pixel-to-centimeter conversion)."""
+        self.model.scale_cmpix = scale_cmpix
+
     def get_number_of_images(self):
         """Return the number of stored images."""
         return self.model.nb_images

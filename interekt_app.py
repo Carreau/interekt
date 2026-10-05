@@ -45,7 +45,7 @@ Changes:
 20/05/2015: [Hugo] Première version
 """
 
-__version__ = '2025-11-12'
+__version__ = '2026-10-05'
 
 import sys, os
 import datetime
@@ -190,7 +190,8 @@ class Interekt:
     def scale_cmpix(self, value):
         """Set the value of the pixel to centimeter conversion."""
         self._scale_cmpix = value
-        #TODO save the new value in the HDF5 file
+        if self.hdf5_file is not None:
+            h5store.save_pixelscale(self.hdf5_file, value)
 
     @property
     def spline_smoothing(self):
