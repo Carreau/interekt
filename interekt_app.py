@@ -45,7 +45,7 @@ Changes:
 20/05/2015: [Hugo] Première version
 """
 
-__version__ = '2026-10-05'
+__version__ = '2026-10-13'
 
 import sys, os
 import datetime
@@ -54,7 +54,7 @@ from collections import OrderedDict
 
 import tkinter as Tk
 
-from numpy import (array, arange, ones, ma, flatnonzero)
+from numpy import (array, arange, ones, zeros_like, ma, flatnonzero, nanmean)
 
 import pandas as pd
 
@@ -66,7 +66,7 @@ from new_libgravimacro import (ProcessImages, traite_tiges2,
                                integrate_diff_arc_length,
                                get_tige_curvatures, get_tige_curvatures_for_one_image,
                                interpolate_on_regularly_spaced_grid,
-                               plot_sequence, do_intersect)
+                               plot_sequence, do_intersect, nearest_index)
 
 import interekt_hdf5_store as h5store
 
@@ -336,7 +336,7 @@ class Interekt:
                 for dict_name in ('growth_data', 'B_data', 'beta_data', 'gamma_data'):
                     self.delete_organ_data_dict(dict_name, organ_index)
 
-                hdf5_organ_index = self.get_hdf5_organ_index(organ_index)
+                hdf5_organ_index = self.get_hdf5_organ_index(organ_index=organ_index)
 
                 if hdf5_organ_index in hdf5_threshold_offsets:
                     # Check whether the saved value of the offset is None.
@@ -430,7 +430,7 @@ class Interekt:
         print("Saving data into the .h5 file")
         for idx in range(self.nb_organs):
             organ_name = self.organ_names[idx]
-            hdf5_idx = self.get_hdf5_organ_index(idx)
+            hdf5_idx = self.get_hdf5_organ_index(organ_index=idx)
             h5store.tige_to_hdf5(self.hdf5_file, hdf5_idx, organ_name,
                                  self.organ_bases[idx],
                                  self.organ_data.xc[idx], self.organ_data.yc[idx],
@@ -482,7 +482,13 @@ class Interekt:
 
     ############################ DATA HANDLING ####################################
 
-    def save_value_to_hdf5_file(self, value, key, organ_index=None, type_converter=None):
+    def save_value_to_hdf5_file(
+            self,
+            value,
+            key,
+            hdf5_organ_index=None,
+            organ_name=None,
+            type_converter=None):
         """Save a value in the HDF5 file.
 
         If the value is common to all organs, it is stored at the root '/' of the HDF5.
@@ -495,17 +501,29 @@ class Interekt:
             Value to store.
         key : str
             Name of the key associated with the value in the HDF5 file.
-        organ_index : int, default is None
-            Index of the organ with which the value is associated.
-            If None, the value is considered common to all organs.
+        hdf5_organ_index : int, default is None
+            Index of the organ with which the value is associated
+            in the HDF5 file.
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the organ index; otherwise the index is used.
+            If both are None, the value is considered common to all organs.
         type_converter : function, default is None
             Function for converting the value to the desired type.
         """
+        if organ_name is not None:
+            if self.organ_names is None:
+                return None
+            try:
+                hdf5_organ_index = self.get_hdf5_organ_index(organ_name=organ_name)
+            except ValueError:
+                return None
         if self.hdf5_file is not None:
             h5store.save_value(self.hdf5_file, value, key,
-                               organ_index=organ_index, type_converter=type_converter)
+                               organ_index=hdf5_organ_index,
+                               type_converter=type_converter)
 
-    def get_value_from_hdf5_file(self, key, organ_index=None):
+    def get_value_from_hdf5_file(self, key, hdf5_organ_index=None, organ_name=None):
         """Return a requested value from the HDF5 file.
 
         If the value is not found, return None.
@@ -514,15 +532,26 @@ class Interekt:
         ----------
         key : str
             Name of the key associated with the value in the HDF5 file.
-        organ_index : int, default is None
-            Index of the organ with which the value is associated.
-            If None, the value is considered common to all organs.
+        hdf5_organ_index : int, default is None
+            Index of the organ with which the value is associated
+            in the HDF5 file.
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the organ index; otherwise the index is used.
+            If both are None, the value is considered common to all organs.
         """
+        if organ_name is not None:
+            if self.organ_names is None:
+                return None
+            try:
+                hdf5_organ_index = self.get_hdf5_organ_index(organ_name=organ_name)
+            except ValueError:
+                return None
         if self.hdf5_file is not None:
-            return h5store.get_value(self.hdf5_file, key, organ_index=organ_index)
+            return h5store.get_value(
+                self.hdf5_file, key, organ_index=hdf5_organ_index)
         else:
             return None
-
 
     def get_hdf5_organ_indices(self):
         """
@@ -531,9 +560,28 @@ class Interekt:
         """
         return h5store.get_tiges_indices(self.hdf5_file)
 
-    def get_hdf5_organ_index(self, organ_index):
-        """Return the index under which the organ is saved in the HDF5 file."""
-        return self.get_hdf5_organ_indices()[organ_index]
+    def get_hdf5_organ_index(self, organ_index=None, organ_name=None):
+        """
+        Return the index under which the organ is saved in the HDF5 file.
+
+        Parameters
+        ----------
+        organ_index : int, optional
+            Organ index from which we want to retrieve data.
+
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the organ index; otherwise the index is used.
+        """
+        if organ_name is not None:
+            if self.organ_names is None:
+                return None
+            else:
+                return h5store.get_organ_index_from_name(self.hdf5_file, organ_name)
+        elif organ_index is not None:
+            return self.get_hdf5_organ_indices()[organ_index]
+        else:
+            return None
 
     def create_new_organ(self, base):
         """Create and store a new organ given its base."""
@@ -559,7 +607,7 @@ class Interekt:
 
     def remove_organ(self, organ_index):
         """Remove a given organ (or only base)."""
-        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+        hdf5_organ_id = self.get_hdf5_organ_index(organ_index=organ_index)
         h5store.delete_tige(self.hdf5_file, hdf5_organ_id)
         # Load organ data from the HDF5 file into the model
         self.load_organ_data()
@@ -574,41 +622,79 @@ class Interekt:
 
     def is_data(self, data_name, organ_index):
         """Return True if the given data exist for the given organ."""
-        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+        hdf5_organ_id = self.get_hdf5_organ_index(organ_index=organ_index)
         return h5store.is_data(self.hdf5_file, data_name, hdf5_organ_id)
 
-    def get_postprocessed_dict(self, dict_name, organ_index=None):
+    def get_postprocessed_dict(
+            self,
+            dict_name,
+            organ_index=None,
+            organ_name=None):
         """Get selected data from postprocessing as a dictionnary.
 
         Parameters
         ----------
-        dict_name, str:
+        dict_name : str
             Name of the dictionary containing the data to retrieve.
             This name should match a group or a variable in the group
             "data/tige{tige_num}/postprocessing" of HDF5 file.
 
-        organ_index, None or int:
+        organ_index : int, optional
             Organ index from which we want to retrieve data.
             If None, return a dictionary whose keys are organ indexes and
             values are the required postprocessed dictionary.
+
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the organ index; otherwise the index is used.
+            If both are None, the value is considered common to all organs.
         """
-        if organ_index is not None:
-            hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
-            return h5store.get_postprocessing(self.hdf5_file, dict_name,
-                                              organ_index=hdf5_organ_id)
+        if organ_name is not None:
+            if self.organ_names is None:
+                return None
+            try:
+                hdf5_organ_index = self.get_hdf5_organ_index(organ_name=organ_name)
+            except ValueError:
+                return None
+        elif organ_index is not None:
+            hdf5_organ_index = self.get_hdf5_organ_index(organ_index=organ_index)
         else:
-            return h5store.get_postprocessing(self.hdf5_file, dict_name)
+            hdf5_organ_index = None
 
-    def get_postprocessed_data(self, organ_index, return_measure_zone=False):
-        """
-        Fonction pour charger les données issue de traite_tiges2 et
-        enregistrées dans le fichier hdf5 pour la tige définit par son
-        identifiant dans le fichier hdf.
+        return h5store.get_postprocessing(self.hdf5_file, dict_name,
+                                          organ_index=hdf5_organ_index)
 
-        Voir la fonction postprocess_data()
+    def get_postprocessed_data(
+            self,
+            organ_index=None,
+            organ_name=None,
+            return_measure_zone=False):
         """
+        Return organ data computed during postprocessing.
+
+        Parameters
+        ----------
+        organ_index : int, optional
+            Organ index from which we want to retrieve data.
+            If None, return a dictionary whose keys are organ indexes and
+            values are the required postprocessed dictionary.
+
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the organ index; otherwise the index is used.
+            If both are None, the value is considered common to all organs.
+        """
+        if organ_name is not None:
+            try:
+                h5_id = self.get_hdf5_organ_index(organ_name=organ_name)
+            except ValueError:
+                h5_id = None
+        elif organ_index is not None:
+            h5_id = self.get_hdf5_organ_index(organ_index=organ_index)
+        else:
+            h5_id = None
+
         h5_file = self.hdf5_file
-        h5_id = self.get_hdf5_organ_index(organ_index)
 
         # Recuperation des données dont on a besoin
         organ_x = h5store.get_postprocessing(h5_file, 'smooth_xc', h5_id)
@@ -653,19 +739,19 @@ class Interekt:
         """
         hdf5_organ_id = None
         if organ_index is not None:
-            hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+            hdf5_organ_id = self.get_hdf5_organ_index(organ_index=organ_index)
         return h5store.get_number_of_points_to_remove_from_organ_end(
                 self.hdf5_file, tige_id=hdf5_organ_id)
 
     def save_organ_name(self, organ_name, organ_index):
         """Save the name of a given organ."""
-        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+        hdf5_organ_id = self.get_hdf5_organ_index(organ_index=organ_index)
         h5store.save_tige_name(self.hdf5_file, hdf5_organ_id, organ_name)
         self.load_organ_data()
 
     def save_organ_data_dict(self, dictionary, organ_index):
         """Save a dictionary of data for a given organ."""
-        hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+        hdf5_organ_id = self.get_hdf5_organ_index(organ_index=organ_index)
         h5store.save_tige_dict_to_hdf(self.hdf5_file, hdf5_organ_id, dictionary)
 
     def delete_organ_data_dict(self, dict_name, organ_index=None):
@@ -674,12 +760,12 @@ class Interekt:
         If 'organ_index' is None, the dictionary is deleted for all organs.
         """
         if organ_index is not None:
-            hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+            hdf5_organ_id = self.get_hdf5_organ_index(organ_index=organ_index)
             h5store.delete_tige_dict_in_hdf(self.hdf5_file, hdf5_organ_id, dict_name)
         else:
             # iterate over all organs
             for organ_index in range(self.nb_organs):
-                hdf5_organ_id = self.get_hdf5_organ_index(organ_index)
+                hdf5_organ_id = self.get_hdf5_organ_index(organ_index=organ_index)
                 h5store.delete_tige_dict_in_hdf(self.hdf5_file, hdf5_organ_id, dict_name)
 
     ###############################################################################
@@ -896,9 +982,14 @@ class Interekt:
 
     ################################ EXPORT METHODS ###############################
 
-    def export_curvature_heatmap(self, organ_index, file_name, time_unit=None):
+    def export_curvature_heatmap(
+            self,
+            file,
+            organ_index=None,
+            organ_name=None,
+            time_unit=None):
         """
-        For each organ, export the curvature heatmap C(s, t) into a CSV separate file.
+        Export the curvature heatmap C(s, t) of a given organ into a CSV file.
 
         The values of C(s, t) will be stored in the following format:
 
@@ -911,19 +1002,26 @@ class Interekt:
 
         Parameters
         ----------
-        organ_index, int:
-            Index of the organ from which the curvature heatmap is exported.
-        file_name, str:
-            Name of the CSV file in which the curvature heatmap will be exported.
+        file : str
+            Full path of the in file in which the heatmap will be exported.
+        organ_index : int, optional
+            Index of the organ (0‑based) as used internally.
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the HDF5 organ index; otherwise the index is used.
         time_unit, str, default is None:
             'time_unit' can be 'minute', 'hours', or 'days'.
             If 'time_unit' is not given, the time unit is chosen based on the total
             duration of the experiment.
         """
+
+        #TODO use the time_unit parameter
+
         times, time_units, time_label, graduation, excluded_image, mask \
                 = self.get_time_data(unit=time_unit)
 
-        s, C = self.get_postprocessed_data(organ_id)[2::4]
+        _, _, s, _, _, _, C, _, _ = self.get_postprocessed_data(
+            organ_index=organ_index, organ_name=organ_name)
 
         # Scaling
         if self.scale_cmpix is not None:
@@ -944,7 +1042,167 @@ class Interekt:
         df = pd.DataFrame(C_reg, columns=s_reg, index=times)
 
         # Export to CSV file
-        df.to_csv(file_name)
+        df.to_csv(file)
+
+    def get_curvature_averaging_zone_option(self):
+        """
+        Return the previously chosen option for the curvature averaging zone.
+
+        There are three valid options:
+            * 'whole_organ'
+            * 'growth_zone'
+            * 'manually_defined'
+        """
+        option = None
+
+        if self.hdf5_file is not None:
+            option = self.get_value_from_hdf5_file("curvature_averaging_zone_option")
+
+        return option
+
+    def set_curvature_averaging_zone_option(self, value):
+        """
+        Save in the HDF5 file the option chosen for averaging the curvature.
+        """
+        if self.hdf5_file is not None:
+            self.save_value_to_hdf5_file(value, "curvature_averaging_zone_option")
+
+    def get_curvature_averaging_zone_bounds(self):
+        """
+        Return the previously chosen bounds the curvature averaging zone.
+        """
+        start, end = None, None
+
+        if self.hdf5_file is not None:
+            start = self.get_value_from_hdf5_file("curvature_averaging_zone_start")
+            end = self.get_value_from_hdf5_file("curvature_averaging_zone_end")
+
+        return start, end
+
+    def set_curvature_averaging_zone_bounds(self, start, end):
+        """
+        Save in the HDF5 file the bounds of the curvature averaging zone.
+        """
+        if self.hdf5_file is not None:
+            self.save_value_to_hdf5_file(start, "curvature_averaging_zone_start")
+            self.save_value_to_hdf5_file(end, "curvature_averaging_zone_end")
+
+    def export_average_curvature(
+            self,
+            file,
+            organ_names,
+            option='whole organ',
+            start=None,
+            end=None):
+        """
+        Export the average curvature of organs over time into a csv file.
+
+        Parameters
+        ----------
+        file : str
+            Full path of the output file.
+        organ_names : list of str
+            Names of the organs, as they appear in the graphical interface.
+        option : str
+            Option chosen for the averaging zone.
+            There are three valid options:
+                * 'whole_organ' (default)
+                * 'growth_zone'
+                * 'manually_defined'
+        start and end : float, default is None
+            Distances (in cm) of the start and end of the averaging zone,
+            measured from the tip.
+        """
+        if not file:
+            return
+
+        # Time and space scales
+        times, time_units, time_label, d, excluded_image, mask = self.get_time_data()
+        if self.scale_cmpix is not None:
+            length_unit, inv_length_unit = "cm", "cm-1"
+            space_scaling = self.scale_cmpix
+        else:
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            space_scaling = 1
+
+        # We will create and populate a dictionary 'average_curvature_dict',
+        # with the following structure:
+        # {"time": times,
+        #  organ_1_name: average curvature array for organ 1,
+        #  organ_2_name: average curvature array for organ 2,
+        #  …,
+        # }
+        average_curvature_dict = {}  # list of curvature average arrays ({organ name: array})
+        time_index_name = f"time ({time_units['time unit']})"
+        average_curvature_dict[time_index_name] = times
+
+        for organ_name in organ_names:
+
+            #TODO improve way to retrieve arrays
+            _, _, s, L, _, _, C, _, _ = self.get_postprocessed_data(organ_name=organ_name)
+
+            # Scaling
+            s *= space_scaling
+            L *= space_scaling
+            C /= space_scaling
+
+            # If the steady-state image has to be excluded from time series
+            # (for instance because it has been taken a very long time after other images)
+            if excluded_image is not None:
+                times = times[mask]
+                s = s[mask]
+                L = L[mask]
+                C = C[mask]
+
+            # Create regularly-spaced grids, not masked
+            s_reg, C_reg = interpolate_on_regularly_spaced_grid(s, C)
+
+            # curvature column name for the output csv file
+            curvature_column_name = f"{organ_name} average curvature ({inv_length_unit})"
+
+            if option ==  "whole_organ":
+                # print("In whole organ")
+                C_average = nanmean(C_reg, axis=1)
+                # complements curvature column name
+                curvature_column_name += " for the whole organ"
+
+            elif option == "growth_zone":
+                # print("In growth zone")
+                # complements curvature column name
+                curvature_column_name += " in the growth zone"
+                growth_data = self.get_postprocessed_dict(
+                    'growth_data', organ_name=organ_name)
+                if growth_data is not None and 'Lgz' in growth_data:
+                    Lgz = growth_data['Lgz']
+                else:
+                    print("Error: can not export average curvature over the growth zone.")
+                    print(f"The growth zone has not been estimated for organ {organ_name}.")
+                    continue
+                C_average = zeros_like(times)
+                for t_i, L_i in enumerate(L):
+                    i_gz = nearest_index(s_reg, L_i-Lgz)
+                    C_average[t_i] = nanmean(C_reg[t_i,i_gz:])
+
+            elif option == "manually_defined":
+                # Complement curvature column name
+                curvature_column_name += f" between {start} {length_unit} and {end} {length_unit} from the tip"
+                C_average = zeros_like(times)
+                for t_i, L_i in enumerate(L):
+                    i_start = nearest_index(s_reg, L_i-end)
+                    i_end = nearest_index(s_reg, L_i-start)
+                    C_average[t_i] = nanmean(C_reg[t_i,i_start:i_end+1])
+
+            average_curvature_dict[curvature_column_name] = C_average
+
+        # Create a Pandas DataFrame from average_curvature_dict
+        df_average_curvature = pd.DataFrame(average_curvature_dict)
+        df_average_curvature.set_index(time_index_name, inplace=True)
+
+        # Export to CSV file
+        df_average_curvature.to_csv(file)
+
+    ###########################################################################
+
 
 
 ########################### Language selection ################################

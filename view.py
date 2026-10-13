@@ -4,12 +4,12 @@
 """
 """
 
-import sys, os
+import os, ast
 
 import tkinter as Tk
 from tkinter import filedialog, messagebox
-from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, LabelFrame, Entry, Scale,
-                         Checkbutton)
+from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, LabelFrame, Entry,
+                         Checkbutton, Radiobutton, Combobox)
 
 import matplotlib
 matplotlib.use('TkAgg')
@@ -140,8 +140,7 @@ def _export_to_csv():
                 title=_("Export time series"),
                 #title=_("Export séries temporelles"),
                 initialfile=proposed_filename,
-                #TODO: 'base_dir_path' should be given by the controller
-                initialdir=base_dir_path)
+                initialdir=default_export_folder)
 
     if len(outfileName) > 0:
 
@@ -3425,6 +3424,280 @@ class TimeSettingsPopup(Tk.Toplevel):
         self.destroy()
 
 
+class AverageCurvatureExportPopup(Tk.Toplevel):
+    """
+    Popup window to choose how to export the average curvature if an
+    organ, over time and over a given zone.
+    """
+    def __init__(self, parent, controller):
+        Tk.Toplevel.__init__(self, master=parent)
+        self.parent = parent
+        self.controller = controller
+
+        # Inform the view when closed
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        self.title(_("Export average curvature"))
+        self.resizable(False, False)
+
+        # ==============================================================
+        # 1. Choosing the organ
+        # ==============================================================
+
+        organ_frame = LabelFrame(
+            self,
+            text=self.controller.view.strings["Organ"],
+            padding=10
+        )
+        organ_frame.pack(padx=15, pady=(15, 10), fill="x")
+
+        organ_names = self.controller.get_organ_names()
+
+        # List of organ names, plus the "all organs" option
+        self.organ_list = organ_names + [_("all organs")]
+
+        self.organ_var = Tk.StringVar()
+        self.organ_var.set(self.organ_list[0])
+
+        organ_combobox = Combobox(
+            organ_frame,
+            textvariable=self.organ_var,
+            values=self.organ_list,
+            state="readonly",
+            width=30
+        )
+        organ_combobox.pack(fill="x")
+
+        # ==============================================================
+        # 2. Choosing the domain over which the curvature is averaged
+        #
+        # There are three valid options:
+        #     * 'whole_organ'
+        #     * 'growth_zone'
+        #     * 'manually_defined'
+        # ==============================================================
+
+        options_frame = LabelFrame(
+            self,
+            text=_("Averaging zone"),
+            padding=10
+        )
+        options_frame.pack(padx=15, pady=10, fill="x")
+
+        self.averaging_option = Tk.StringVar(value="whole_organ")
+        # If possible, set the option previously selected.
+        current_option = self.controller.get_curvature_averaging_zone_option()
+        if current_option is not None:
+            self.averaging_option.set(current_option)
+
+        Radiobutton(
+            options_frame,
+            text=_("Whole organ"),
+            variable=self.averaging_option,
+            value="whole_organ"
+        ).pack(anchor="w", pady=3)
+
+        Radiobutton(
+            options_frame,
+            text=_("Growth zone"),
+            variable=self.averaging_option,
+            value="growth_zone"
+        ).pack(anchor="w", pady=3)
+
+        Radiobutton(
+            options_frame,
+            text=_("Manually defined"),
+            variable=self.averaging_option,
+            value="manually_defined"
+        ).pack(anchor="w", pady=3)
+
+        # ==============================================================
+        # 3. Limits of the manually-defined averaging zone
+        # ==============================================================
+
+        values_frame = Frame(options_frame)
+        values_frame.pack(fill="x", padx=20, pady=(8, 0))
+
+        Label(
+            values_frame,
+            text=_("Start (distance from tip):")
+        ).grid(row=0, column=0, sticky="w", padx=(0, 5), pady=3)
+
+        self.start, self.end = Tk.StringVar(), Tk.StringVar()
+
+        # If possible, set the bounds previously entered.
+        current_start, current_end = self.controller.get_curvature_averaging_zone_bounds()
+        if current_start is not None and current_end is not None:
+            self.start.set(current_start)
+            self.end.set(current_end)
+
+        start_entry = Entry(
+            values_frame,
+            textvariable=self.start,
+            width=12,
+            state="disabled"
+        )
+        start_entry.grid(row=0, column=1, pady=3)
+
+        Label(
+            values_frame,
+            text=_("End (distance from tip):")
+        ).grid(row=1, column=0, sticky="w", padx=(0, 5), pady=3)
+
+        end_entry = Entry(
+            values_frame,
+            textvariable=self.end,
+            width=12,
+            state="disabled"
+        )
+        end_entry.grid(row=1, column=1, pady=3)
+
+        # ==============================================================
+        # 4. Activation/deactivation of numerical entries
+        # ==============================================================
+
+        def update_entries(*args):
+            option = self.averaging_option.get()
+            try:
+                option = ast.literal_eval(option).decode("utf-8")
+            except ValueError:
+                # print("ValueError when decoding option.")
+                pass
+            if option == "manually_defined":
+                start_entry.config(state="normal")
+                end_entry.config(state="normal")
+            else:
+                start_entry.config(state="disabled")
+                end_entry.config(state="disabled")
+
+        self.averaging_option.trace_add("write", update_entries)
+
+        # Initialize the entry state
+        update_entries()
+
+        # ==============================================================
+        # 5. Buttons
+        # ==============================================================
+
+        buttons_frame = Frame(self)
+        buttons_frame.pack(
+            padx=15,
+            pady=(5, 15),
+            fill="x"
+        )
+
+        Button(
+            buttons_frame,
+            text=_("Close"),
+            command=self.on_close
+        ).pack(side="right")
+
+        Button(
+            buttons_frame,
+            text=_("Export"),
+            command=self.export
+        ).pack(side="right", padx=(0, 8))
+
+    # ==============================================================
+    # Export method
+    # ==============================================================
+
+    def export(self):
+        """
+        Call the Model's 'export_average_curvature' method with the
+        adequate arguments.
+        """
+        #print("'export' called")
+        organ_name = self.organ_var.get()
+        if organ_name == self.organ_list[-1]:
+            # If the user chose "all organs"
+            organ_names = self.controller.get_organ_names()
+        else:
+            # If a specific organ was selected
+            organ_names = [organ_name]
+
+        option = self.averaging_option.get()
+
+        try:
+            option = ast.literal_eval(option).decode("utf-8")
+        except ValueError:
+            pass
+
+        # Save option
+        self.controller.set_curvature_averaging_zone_option(option)
+
+        start, end = None, None
+        if option == "growth_zone":
+            # Check whether the length of the growth zone
+            # has been estimated for all organs to export.
+            for organ_name in organ_names:
+                growth_data = self.controller.get_postprocessed_dict(
+                    'growth_data', organ_name=organ_name)
+                try:
+                    Lgz = growth_data["Lgz"]
+                except:
+                    msg = _("The growth length has not been estimated") + " " \
+                        + _("for organ") + f" {organ_name}."
+                    messagebox.showerror(
+                        self.controller.view.strings["Missing data"], msg)
+                    return
+
+        elif option == "manually_defined":
+            try:
+                start = float(self.start.get().replace(',', '.'))
+                end = float(self.end.get().replace(',', '.'))
+            except ValueError:
+                messagebox.showerror(
+                    _("Error"),
+                    _("Please enter numerical values.")
+                )
+                return
+
+            if start >= end:
+                messagebox.showerror(
+                    _("Error"),
+                    _("The start value has to be greater than the end value.")
+                )
+                return
+
+            # Save bounds
+            self.controller.set_curvature_averaging_zone_bounds(start, end)
+
+        proposed_file_name = "average_curvature_for_organ"
+        for organ_name in organ_names:
+            proposed_file_name += "_" + organ_name
+        proposed_file_name += ".csv"
+
+        file_name = filedialog.asksaveasfilename(
+                parent=self.parent,
+                filetypes=[("Comma Separated Value, csv","*.csv")],
+                title=_("Export average curvature"),
+                initialfile=proposed_file_name,
+                initialdir=self.controller.view.default_export_folder)
+
+        self.lift()
+
+        if not file_name:
+            return
+
+        self.controller.view.default_export_folder = os.path.dirname(file_name)
+
+        self.controller.export_average_curvature(
+            file_name=file_name,
+            organ_names=organ_names,
+            option=option,
+            start=start,
+            end=end
+        )
+
+    def on_close(self):
+        """Inform the View that the export popup has been closed."""
+        self.controller.view.tk_toplevel_export_average_curvature = None
+        self.destroy()
+
+
+###############################################################################
+
 ################################# View class ##################################
 
 class View():
@@ -3444,6 +3717,12 @@ class View():
 
         self.cur_image = None  # index of the currently displayed image
         self.cur_organ = None  # index of the currently selected organ
+
+        # Default folder from which data should be loaded
+        self.default_data_folder = None
+
+        # Default folder in which data should be exported
+        self.default_export_folder = None
 
         ####### Attributes for handling click and key events #######
 
@@ -3487,7 +3766,9 @@ class View():
         # and set the image xlims and ylims accordingly.
         self.current_scale_factor = 1
 
-        ############################################################
+        #############################################################
+        ####################### Export menu #########################
+        #############################################################
 
         #TOP MENU BAR
         menubar = Tk.Menu(self.parent)
@@ -3510,6 +3791,13 @@ class View():
         exportmenu.add_command(
                 label=_("Global time series + skeletons"),
                 command=_export_time_series_and_skeletons_to_csv)
+
+        exportmenu.add_command(
+                label=_("Average curvature"),
+                command=self.show_export_average_curvature)
+
+        # Tkinter top-level windows for exporting average curvature
+        self.tk_toplevel_export_average_curvature = None
 
         exportmenu.add_command(
                 label=_("Curvature heatmaps"),
@@ -4610,7 +4898,8 @@ class View():
                             except Exception as e:
                                 print("""Error while loading data for organ %s at"""
                                       """position %i in the GUI."""%(
-                                          self.organ_names[organ_index], organ_index))
+                                          self.controller.get_organ_name(organ_index),
+                                          organ_index))
                                 print(e)
 
                         # If organ line objects already exist, update them
@@ -4621,7 +4910,8 @@ class View():
                             except Exception as e:
                                 print("""Error while updating data for organ %s at"""
                                       """position %i in the GUI."""%(
-                                          self.organ_names[organ_index], organ_index))
+                                          self.controller.get_organ_name(organ_index),
+                                          organ_index))
                                 print(e)
 
                         if self.spline_smoothing.get():
@@ -5013,7 +5303,21 @@ class View():
 
     ########################## EXPORT METHODS #################################
 
-    def export_curvature_heatmaps(self, organ_index):
+    def show_export_average_curvature(self):
+        """
+        Launch a popup window for choosing how to export average curvature.
+        """
+        if self.tk_toplevel_export_average_curvature is not None:
+            self.tk_toplevel_export_average_curvature.lift()
+            print("The curvature export window is already open.")
+            return
+
+        # Create and open a popup window
+        self.tk_toplevel_export_average_curvature = AverageCurvatureExportPopup(
+                self.parent, self.controller)
+        self.tk_toplevel_export_average_curvature.lift()
+
+    def export_curvature_heatmaps(self):
         """
         For each organ, export the curvature heatmap C(s, t) into a CSV separate file.
 
@@ -5033,19 +5337,23 @@ class View():
             messagebox.showerror(_("Not enough images"), msg)
             return
 
-        for organ_index, organ_name in enumerate(self.controller.get_organ_names):
+        for organ_index, organ_name in enumerate(self.controller.get_organ_names()):
 
             # interactively select a file name for the organ heatmap
             proposed_file_name = "curvature_heatmap_for_organ_" + organ_name + ".csv"
+            dialog_title = _("Export curvature heatmap") + " " \
+                + self.strings["for organ"] + " " + organ_name
             file_name = filedialog.asksaveasfilename(
                     parent=self.parent,
                     filetypes=[("Comma Separated Value, csv","*.csv")],
-                    title=_("Export curvature heatmap"),
+                    title=dialog_title,
                     initialfile=proposed_file_name,
-                    initialdir=base_dir_path)
+                    initialdir=self.default_export_folder)
 
             if file_name:
-                self.controller.export_curvature_heatmap(organ_index, file_name)
+                self.controller.export_curvature_heatmap(
+                    file_name, organ_index=organ_index)
+                self.default_export_folder = os.path.dirname(file_name)
 
     ###########################################################################
 
@@ -5058,7 +5366,8 @@ class View():
         """
         #TODO  filetypes=ftypes
         files = filedialog.askopenfilenames(parent=self.parent,
-                                            title=_("Select images or result (.h5) file"))
+                                            title=_("Select images or result (.h5) file"),
+                                            initialdir=self.default_data_folder)
 
         if not files:
             # If no file has been selected,
@@ -5177,6 +5486,8 @@ class View():
                     self.restore_focus()
                     self.display_message(_("Load images or result file"))
                     return
+
+            self.default_data_folder = base_dir_path
 
             self.controller.set_hdf5_file(hdf5_file)
 

@@ -1024,6 +1024,25 @@ def get_tiges_names(hdf5file, tige_num=None):
 
     return tiges_names
 
+def get_organ_index_from_name(hdf5file, organ_name):
+    """
+    Return the index of an organ, given its name.
+    """
+
+    organ_indices = get_tiges_indices(hdf5file)
+
+    organ_index = None
+    if organ_indices:
+        with h5py.File(hdf5file, 'r') as f:
+            for idx in organ_indices:
+                if 'data/tige%i/name' % idx in f:
+                    name = h5todict(hdf5file, path='data/tige%i/name'%idx).decode()
+                    if name == organ_name:
+                        organ_index = idx
+                        break
+
+    return organ_index
+
 def save_tige_name(hdf5file, tige_id, tige_name):
     """
     Sauvegarde du nom d'une tige dans le fichier hdf5

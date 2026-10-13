@@ -18,19 +18,57 @@ class Controller():
         """Load data from a HDF5 file and postprocess them."""
         self.model.load_hdf5_file(hdf5_file)
 
-    def get_value_from_hdf5_file(self, key):
-        """Get value from the HDF5 file associated with the model.
+    def get_value_from_hdf5_file(self, key, hdf5_organ_index=None, organ_name=None):
+        """Get the value associated with the given key.
+
+        The key should be present in the HDF5 file associated with the model.
 
         Normally called by the View. Return None if value not found.
-        """
-        self.model.get_value(key)
 
-    def get_value_from_hdf5_file(self, key):
-        """Get value from the HDF5 file associated with the model.
-
-        Normally called by the View. Return None if value not found.
+        Parameters
+        ----------
+        key : str
+            Name of the key associated with the value in the HDF5 file.
+        hdf5_organ_index : int, default is None
+            Index of the organ with which the value is associated
+            in the HDF5 file.
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the HDF5 organ index; otherwise the index is used.
+            If both are None, the value is considered common to all organs.
         """
-        self.model.get_value(key)
+        return self.model.get_value_from_hdf5_file(
+            key, hdf5_organ_index=hdf5_organ_index, organ_name=organ_name)
+
+    def save_value_to_hdf5_file(
+            self,
+            value,
+            key,
+            hdf5_organ_index=None,
+            organ_name=None,
+            type_converter=None):
+        """Save a value in the HDF5 file.
+
+        Parameters
+        ----------
+        value : str (but can be of another type)
+            Value to store.
+        key : str
+            Name of the key associated with the value in the HDF5 file.
+        hdf5_organ_index : int, default is None
+            Index of the organ with which the value is associated
+            in the HDF5 file.
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the HDF5 organ index; otherwise the index is used.
+            If both are None, the value is considered common to all organs.
+        type_converter : function, default is None
+            Function for converting the value to the desired type.
+        """
+        self.model.save_value_to_hdf5_file(
+            value, key,
+            hdf5_organ_index=hdf5_organ_index, organ_name=organ_name,
+            type_converter=type_converter)
 
     def create_new_organ(self, base):
         """Create and store a new organ given its base."""
@@ -103,9 +141,22 @@ class Controller():
         """Launch postprocessing of extracted data in the Model."""
         self.model.postprocess_data(save=save)
 
-    def get_postprocessed_dict(self, dict_name, organ_index):
-        """Get selected postprocessed data for a given organ as a dictionary."""
-        return self.model.get_postprocessed_dict(dict_name, organ_index)
+    def get_postprocessed_dict(self, dict_name, organ_index=None, organ_name=None):
+        """Get selected postprocessed data for a given organ as a dictionary.
+
+        Parameters
+        ----------
+        dict_name : str
+            Name of the postprocessed dictionary to retrieve.
+        organ_index : int, optional
+            Index of the organ (0‑based) as used internally.
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the HDF5 organ index; otherwise the index is used.
+            If both are None, the value is considered common to all organs.
+        """
+        return self.model.get_postprocessed_dict(
+            dict_name, organ_index=organ_index, organ_name=organ_name)
 
     def get_postprocessed_data(self, organ_index):
         """Get postprocessed data for a given organ from the Model."""
@@ -234,6 +285,82 @@ class Controller():
         return self.model.get_number_of_points_to_remove_from_organ_end(
                 organ_index=organ_index)
 
-    def export_curvature_heatmap(self, organ_index, file_name, time_unit=None):
-        """Export the curvature heatmap C(s, t) of the organ into a CSV file."""
-        self.model.export_curvature_heatmap(organ_index, file_name, time_unit=None)
+    def export_curvature_heatmap(self, file, organ_index=None, organ_name=None):
+        """
+        Export the curvature heatmap C(s, t) of a given organ into a CSV file.
+
+        Parameters
+        ----------
+        file : str
+            Name of the postprocessed dictionary to retrieve.
+        organ_index : int, optional
+            Index of the organ (0‑based) as used internally.
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the HDF5 organ index; otherwise the index is used.
+        organ_name : str, optional
+            Name of the organ (alternative to index). If provided, it will be
+            used to resolve the HDF5 organ index; otherwise the index is used.
+        """
+        self.model.export_curvature_heatmap(
+            file, organ_index=organ_index, organ_name=organ_name)
+
+    def get_curvature_averaging_zone_option(self):
+        """
+        Return the previously chosen option for the curvature averaging zone.
+
+        There are three valid options:
+            * 'whole_organ'
+            * 'growth_zone'
+            * 'manually_defined'
+        """
+        return self.model.get_curvature_averaging_zone_option()
+
+    def set_curvature_averaging_zone_option(self, value):
+        """
+        Save in the HDF5 file the option chosen for averaging the curvature.
+        """
+        self.model.set_curvature_averaging_zone_option(value)
+
+    def get_curvature_averaging_zone_bounds(self):
+        """
+        Return the previously chosen bounds the curvature averaging zone.
+        """
+        return self.model.get_curvature_averaging_zone_bounds()
+
+    def set_curvature_averaging_zone_bounds(self, start, end):
+        """
+        Save in the HDF5 file the bounds of the curvature averaging zone.
+        """
+        self.model.set_curvature_averaging_zone_bounds(start, end)
+
+    def export_average_curvature(
+        self,
+        file_name,
+        organ_names,
+        option,
+        start=None,
+        end=None):
+        """
+        Export the average curvature of organs over time into a csv file.
+
+        Parameters
+        ----------
+        file_name : str
+            Full path of the output file.
+        organ_names : list of str
+            Names of the organs whose average curvature will be exported.
+        option : str
+            Option chosen for the averaging zone.
+            There are three valid options:
+                * 'whole_organ'
+                * 'growth_zone'
+                * 'manually_defined'
+        start and end : float, default is None
+            Distances (in cm) of the start and end of the averaging zone,
+            measured from the tip.
+        """
+        self.model.export_average_curvature(
+            file_name, organ_names, option,
+            start=start, end=end
+        )
