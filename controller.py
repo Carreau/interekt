@@ -67,7 +67,8 @@ class Controller():
         """
         self.model.save_value_to_hdf5_file(
             value, key,
-            hdf5_organ_index=hdf5_organ_index, organ_name=organ_name,
+            hdf5_organ_index=hdf5_organ_index,
+            organ_name=organ_name,
             type_converter=type_converter)
 
     def create_new_organ(self, base):

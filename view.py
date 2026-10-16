@@ -60,16 +60,9 @@ base_tiges = []
 add_mark = False
 marks = []
 dtphoto = []
-thread_process = None  # To store the thread that run image processing
-infos_traitement = None
-old_step = 0
 interekt = None # contains the main window
-tk_list_images = None # Tk listbox object which contain the list of images
-tk_toplevel_listimages = None # Tk window which displays the list of images
 # contains the number of points which have to be removed from the end of organ skeleton
 tk_nb_points_to_remove_from_end = None
-tk_tige_offset = None # contains the offset for tige skeleton detection
-tk_tige_percent_diam = None # contains the diameter multplier for the transverse range of tige skeleton detection
 PERCENT_DIAM_DEFAULT = 1.4    # default value chosen by Hugo
 CURVATURE_AVERAGING_LENGTH = 2  # Length (in cm) of the zone over which the curvature is averaged
 
@@ -93,10 +86,7 @@ def reset_globals_data():
     global cur_tige, toptige, add_tige
     global nbclick, base_tiges
     global marks
-    global dtphoto, local_photo_path, thread_process, infos_traitement
-    global old_step
-    global tk_list_images, tk_toplevel_listimages
-    global tk_tige_offset, tk_tige_percent_diam
+    global dtphoto
 
     # Reset all global variables
     cur_tige = None
@@ -107,20 +97,8 @@ def reset_globals_data():
     add_mark = False
     marks = []
     dtphoto = []
-    local_photo_path = False  # If true the photo path is removed
-    thread_process = None  # To store the thread that run image processing
-    infos_traitement = None
-    old_step = 0
-    tk_list_images = None
-    tk_tige_offset = None
-    tk_tige_percent_diam = None
     tiges_data = None
     tiges_names = []
-
-    # If the image list window is open, close it
-    if tk_toplevel_listimages:
-        tk_toplevel_listimages.destroy()
-        tk_toplevel_listimages = None
 
 ###############################################################################
 
@@ -3824,7 +3802,7 @@ class View():
         # Tkinter top-level windows
         self.tk_toplevel_time_settings = None
         self.tk_toplevel_scale_settings = None
-        self.tk_toplevel_organ_settings = None
+        self.tk_toplevel_organ_settings = None  #TODO  one window per organ
 
         # Menu item to open a popup window for time settings
         options_menu.add_command(label=_("Time settings"),
