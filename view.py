@@ -3851,7 +3851,7 @@ class View():
             self.controller.set_angle_0_360(self.angle_0_360.get())
 
         # Tkinter callback for 'angle_0_360'
-        self.angle_0_360.trace('w', on_change_angle_0_360)
+        self.angle_0_360.trace_add('write', on_change_angle_0_360)
 
         # In the GUI, add a clickable toggle button for changing the value of
         # 'angle_0_360'
@@ -3888,7 +3888,7 @@ class View():
                 self.plot_image(self.cur_image, keep_zoom=True)
 
         # Tkinter callback for 'spline_smoothing'
-        self.spline_smoothing.trace('w', on_change_spline_smoothing)
+        self.spline_smoothing.trace_add('write', on_change_spline_smoothing)
 
         # In the GUI, add a clickable toggle button for changing the value of
         # 'spline_smoothing'
@@ -3906,7 +3906,7 @@ class View():
             self.controller.set_is_root(self.is_root.get())
 
         # Tkinter callback for 'is_root'
-        self.is_root.trace('w', on_change_spline_smoothing)
+        self.is_root.trace_add('write', on_change_spline_smoothing)
 
         # In the GUI, add a clickable toggle button for changing the value of
         # 'is_root'
