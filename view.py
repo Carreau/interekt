@@ -55,10 +55,6 @@ import interekt_hdf5_store as h5store
 cur_tige = None
 toptige = None  # top level window for the settings of an organ
 add_tige = False
-nbclick = 0
-base_tiges = []
-add_mark = False
-marks = []
 dtphoto = []
 interekt = None # contains the main window
 # contains the number of points which have to be removed from the end of organ skeleton
@@ -82,18 +78,12 @@ def reset_globals_data():
     Useful when loading a new file.
     """
     global cur_tige, toptige, add_tige
-    global nbclick, base_tiges
-    global marks
     global dtphoto
 
     # Reset all global variables
     cur_tige = None
     toptige = None
     add_tige = False
-    nbclick = 0
-    base_tiges = []
-    add_mark = False
-    marks = []
     dtphoto = []
     tiges_data = None
     tiges_names = []
@@ -625,7 +615,7 @@ def show_angle_and_curvature():
     axCurvature.set_ylabel(strings["curvature"] + " %s"%inv_unit)
     axCurvature.grid(True)
 
-    for mark in marks:
+    for mark in self.marks:
         image, name = mark["image"], mark["name"]
         mark_index = mark["intersection_index"]
         time = times[image]
@@ -677,7 +667,7 @@ def show_angle_and_curvature():
         averaging_line.set_color(color)
         axProfiles.add_line(averaging_line)
 
-    if cur_image not in [mark["image"] for mark in marks]:
+    if cur_image not in [mark["image"] for mark in self.marks]:
         if time_unit == strings["image"]:
             name = strings["image"] + " %i"%cur_image  # image number
         else:  # if there is a proper time unit
@@ -3033,9 +3023,9 @@ class OrganSettingsPopup(Tk.Toplevel):
         # Retrieve current data
         organ_name = self.controller.get_organ_name(self.organ_index)
         offset = self.controller.get_postprocessed_dict('Tiges_seuil_offset',
-                                                        self.organ_index)
+                                                        organ_index=self.organ_index)
         percent_diam = self.controller.get_postprocessed_dict('Tiges_percent_diam',
-                                                              self.organ_index)
+                                                              organ_index=self.organ_index)
 
         start_title = _("Settings for organ")
         self.title(f"{start_title} {organ_name}")
@@ -3739,6 +3729,7 @@ class View():
 
         self.new_base = None    # organ base which is currently defined
         self.new_mark = None    # organ mark which is currently defined
+        self.marks = []         # list of marks
 
         ############################################################
 
@@ -3920,8 +3911,7 @@ class View():
                                  command=self.show_interactive_scale_settings)
 
         # Set the space step for skeleton detection process
-        self.detection_step = Tk.DoubleVar()
-        self.detection_step.set(0.3)
+        # TODO create the popupo window for setting the detection step
         options_menu.add_command(label=_("Stepsize for skeleton detection"),
                                  command=detection_step_setting)
 
@@ -4095,6 +4085,7 @@ class View():
         self.strings["min"] = _("min")
         self.strings["days"] = _("days")
         self.strings["hours"] = _("hours")
+        self.strings["mark"] = _("mark")
         self.strings["length"] = _("length")
         self.strings["s"] = _("curvilinear abscissa")
         self.strings["radius"] = _("radius")
@@ -4167,7 +4158,7 @@ class View():
             self.floatmenu.add_separator()
 
             growth_data = self.controller.get_postprocessed_dict(
-                    'growth_data', self.cur_organ)
+                    'growth_data', organ_index=self.cur_organ)
 
             model = self.model.get()
 
@@ -4247,7 +4238,7 @@ class View():
 
         if event.key == '+':
             self.add_base = True
-            self.nb_click = 0
+            self.nb_clicks = 0
 
         if event.key == 'right':
             if self.cur_image + 1 < self.controller.get_number_of_images():
@@ -4327,7 +4318,7 @@ class View():
                     # On récupère la résolution de l'image affiché
                     xy_scaled = self.current_scale_factor * array([x, y])
                     if self.nb_clicks == 0:
-                        mark = {"name": len(marks) + 1,
+                        mark = {"name": len(self.marks) + 1,
                                 "image": self.cur_image,
                                 "start": xy_scaled}
                         if self.use_photo_times.get() and dtphoto != []:
@@ -4335,17 +4326,17 @@ class View():
                             t = int((dtphoto[self.cur_image] - dtphoto[0]).total_seconds()
                                     / 60.)
                             mark["time"] = t
-                        marks.append(mark)
+                        self.marks.append(mark)
                         self.nb_clicks += 1
                         self.ax.plot(x, y, 'b+')
                         self.canvas.draw()
                     else:
-                        mark = marks[-1]
+                        mark = self.marks[-1]
                         mark["end"] = xy_scaled
                         self.nb_clicks = 0
-                        add_mark = False
-                        if not self.find_mark_tige_intersection(mark):
-                            marks.pop()
+                        self.add_mark = False
+                        if not self.find_mark_organ_intersection(mark):
+                            self.marks.pop()
                         else:
                             # TODO: Création de la marque dans le fichier hdf5.
                             # Tracé des marques
@@ -4856,8 +4847,7 @@ class View():
 
             # Plot organ bases and Lagrangian marks
             self.plot_bases(ratio=image_scale)
-            #TODO
-            # self.plot_marks(ratio=image_scale)
+            self.plot_marks(ratio=image_scale)
 
             if image_resolution > 0:
                 # The number of points on the organ skeleton is decimated
@@ -5114,21 +5104,18 @@ class View():
     ############## GRAPHICAL HANDLING OF LAGRANGIAN MARKS #####################
 
     def _addmark(self):
-        """Activates the addition of a mark with the GUI.
+        """Activates the interactive addition of a mark.
 
         See below the handling if click events.
         """
-        global add_mark, nbclick
-        add_mark = True
-        nbclick = 0
+        self.add_mark = True
+        self.nb_clicks = 0
         self.update_button_states()
 
 
     def _suppr_all_marks(self):
         """Suppress all marks"""
-        global marks
-        marks = []
-        reset_graph_data()
+        self.marks = []
         #TODO: update the hdf5 file
 #     marks_ids_hdf = h5store.get_marks_indices(hdf5_file)
 
@@ -5136,7 +5123,7 @@ class View():
 #         h5store.delete_mark(hdf5_file, idt)
 
         # Recharge les données depuis le fichier hdf
-        load_hdf5_tiges(hdf5_file)
+        # load_hdf5_tiges(hdf5_file)
 
         # Replot the current image
         self.plot_image(self.cur_image, force_clear=True)
@@ -5144,62 +5131,60 @@ class View():
         self.update_button_states()
 
 
-    def find_mark_tige_intersection(self, mark):
-        """Find whether the mark intersects a tige.
+    def find_mark_organ_intersection(self, mark):
+        """Find whether the mark intersects an organ.
 
         If an intersection is found, returns True, else returns False.
 
-        In case of intersection, the mark dictionary is completed with the intersected tige
-        and the arc length of the closest tige point toward the base,
+        In case of intersection, the mark dictionary is completed
+        with the intersected organ and the arc length of the closest
+        organ point toward the base,
         """
-        if tiges_data is None:  # no tige present
+        if not self.organ_plot_objects or None in self.organ_plot_objects:
+            # If there is no organ, or if not all have been plotted
             return False
-
-        # Retrieve the detection step from the h5 file
-        detection_step = h5store.get_detection_step(hdf5_file)
 
         image = mark['image']
         A, B = mark["start"], mark["end"]
         mark_center = (A + B) / 2
 
-        # Scaling factor (conversion from pixels to cm)
-        scale_cmpix = h5store.get_pixelscale(hdf5_file)
+        # Retrieve usefuu;l data
+        detection_step = self.controller.get_detection_step()
+        scale_cmpix = self.controller.get_scale_cmpix()
+        organ_data = self.controller.get_organ_data()
 
-        # First, the tiges are sorted according to their distance to the midpoint of the mark,
-        # so that tiges more likely to intersect the mark are checked first.
+        # First, the organs are sorted according to their distance to the midpoint of the mark,
+        # so that organs more likely to intersect the mark are checked first.
 
-        tige_midpoints = []
-        for tige in range(len(tiges_data.xc)):
-            xc, yc = tiges_data.xc[tige, image], tiges_data.yc[tige, image]
-            mezo = len(xc) // 2
-            tige_midpoints.append(array([xc[mezo], yc[mezo]]))
+        organ_midpoints = []
+        for organ in range(len(organ_data.xc)):
+            xc, yc = organ_data.xc[organ, image], organ_data.yc[organ, image]
+            middle = len(xc) // 2
+            organ_midpoints.append(array([xc[middle], yc[middle]]))
 
-        distances = [norm(tige_midpoint - mark_center) for tige_midpoint in tige_midpoints]
-        tige_order = argsort(distances)
+        distances = [norm(organ_midpoint - mark_center) for organ_midpoint in organ_midpoints]
+        organ_order = argsort(distances)
 
-        # Second, tige-mark intersection is actually checked for.
+        # Second, organ-mark intersection is actually checked for.
 
-        for tige in tige_order:
-            xc, yc = tiges_data.xc[tige, image], tiges_data.yc[tige, image]
-            tige_points = [array([x, y]) for x, y in zip(xc, yc)]
-            for i, (C, D) in enumerate(zip(tige_points, tige_points[1:])):
+        for organ in organ_order:
+            xc, yc = organ_data.xc[organ, image], organ_data.yc[organ, image]
+            organ_points = [array([x, y]) for x, y in zip(xc, yc)]
+            for i, (C, D) in enumerate(zip(organ_points, organ_points[1:])):
                 if any(isnan(C)) or any(isnan(D)):
                     continue
                 if do_intersect(A, B, C, D):
-                    mark["tige"] = tige
+                    mark["organ"] = organ
                     mark["intersection_index"] = i
-                    # Retrieve tige ids from the h5 file
-                    hdf_tiges_id = h5store.get_tiges_indices(hdf5_file)
-                    hdfid = hdf_tiges_id[tige]
                     # 'd' is for 'dummy'
-                    smoothed_x, smoothed_y, s, d, angles, d, d, d = \
-                            get_postprocessed_data(hdf5_file, hdfid)
-                    s, angles = s[image], angles[image]
+                    smoothed_x, smoothed_y, s, d, angles, d, curvatures, d, d = \
+                            self.controller.get_postprocessed_data(organ_index=organ)
+                    s, angles, curvatures = s[image], angles[image], curvatures[image]
                     # Remove non-valid values
                     imax = flatnonzero(s.mask == False).max() + 1
                     s = s[:imax]
                     angles = angles[:imax]
-                    # mark-tige intersection coordinates
+                    # mark-organ intersection coordinates
                     intersection_point = array([smoothed_x[image, i],
                                                 smoothed_y[image, i]])
                     base_point = array([smoothed_x[image, 0], smoothed_y[image, 0]])
@@ -5211,21 +5196,19 @@ class View():
                                                    / scale_cmpix))
                         intersection_point *= scale_cmpix
                         intersection_point_from_base *= scale_cmpix
+                        curvatures /= scale_cmpix
                     mark["s"] = s[i]
                     mark["intersection_point"] = intersection_point
                     mark["intersection_point_from_base"] = intersection_point_from_base
-                    W = compute_moving_window_size(
-                            tiges_data, tige, hdf5_file, image=image)
-                    curvatures = get_tige_curvatures_for_one_image(
-                            angles, s, angle_smoothing=True, window_width=W)
                     mark["curvature"] = curvatures[i]
                     averaging_points = int(round(averaging_zone / detection_step))
                     if i + averaging_points <= len(curvatures):
                         mean_curvature = mean(curvatures[i:i+averaging_points])
                         mark["mean_curvature"] = mean_curvature
-                    print("""Mark {} intersects tige {} between {} and {}, at """
+                    print("""Mark {} intersects organ {} between {} and {}, at """
                           """arc length {}, curvature {} and mean curvature {}.""".format(
-                              mark["name"], tiges_names[tige], C, D, mark.get("s"),
+                              mark["name"], self.controller.get_organ_name(organ),
+                              C, D, mark.get("s"),
                               mark.get("curvature"), mark.get("mean_curvature")))
                     return True
 
@@ -5233,7 +5216,7 @@ class View():
 
 
     def plot_marks(self, force_redraw=False, ratio=1):
-        """Plots Lagrangian marks on the canvas.
+        """Plot Lagrangian marks on the canvas.
 
         force_redraw: If True, forces Matplotlib to redraw the figure
         ratio: Image ratio used when plotting tiges
@@ -5242,37 +5225,38 @@ class View():
         # Scaling factor (conversion from pixels to cm)
         scale_cmpix = self.controller.get_scale_cmpix()
 
-        times, time_units = get_time_data()[:2]
+        times, time_units = self.controller.get_time_data()[:2]
         time_unit = time_units["time unit"]
 
-        for i, mark in enumerate(marks):
+        for i, mark in enumerate(self.marks):
             name = mark["name"]
-            tige = mark['tige']
-            image = mark['image']
+            tige = mark["organ"]
+            image = mark["image"]
             time = times[image]
             start, end = mark["start"], mark["end"]
 
-            if len(mark_plt) <= i:
-                mark_plt += [None]
-            if len(mark_text) <= i:
-                mark_text += [None]
+            if len(self.mark_plot_objects) <= i:
+                self.mark_plot_objects += [None]
+            if len(self.mark_texts) <= i:
+                self.mark_texts += [None]
 
             color = 'blue'
-            if mark_plt[i] is None:
-                mark_plt[i], = self.ax.plot(
+            if self.mark_plot_objects[i] is None:
+                self.mark_plot_objects[i], = self.ax.plot(
                         [start[0] * ratio, end[0] * ratio],
                         [start[1] * ratio, end[1] * ratio],
-                        color=color, linestyle='-', label='mark_%i'%name, lw=1.1,
+                        color=color, linestyle='-', lw=1.1,
+                        label=self.strings["mark"] + f" {name}",
                         picker=5)
             else:
-                mark_plt[i].set_data([start[0] * ratio, end[0] * ratio],
-                                     [start[1] * ratio, end[1] * ratio])
+                self.mark_plot_objects[i].set_data([start[0] * ratio, end[0] * ratio],
+                                                   [start[1] * ratio, end[1] * ratio])
 
-            text = "%i\n"%(name)
-            if time_unit == self.strings["image"]:
-                text += self.strings["image"] + " %i"%time
+            text = f"{name}\n"
+            if time_unit == "image":
+                text += f"{self.strings["image"]} {time}"
             else:  # if there is a proper time unit
-                text += "%.1f "%time + time_unit
+                text += f"{time:.1f} {self.strings[time_unit]}"
 
             # Arc length of the mark along the tige
             s = mark["s"]
@@ -5282,7 +5266,7 @@ class View():
             mean_curvature = mark.get("mean_curvature")
 
             length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
-            if scale_cmpix is not None:
+            if self.controller.get_scale_cmpix() is not None:
                 length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
 
             text += "\n{:.2f}{}".format(s, length_unit)
@@ -5290,13 +5274,15 @@ class View():
             if mean_curvature is not None:
                 text += "\n{:.2e}{}".format(mean_curvature, inv_length_unit)
 
-            if mark_text[i] is None:
-                mark_text[i] = self.ax.text(start[0] * ratio, start[1] * ratio,
-                                            text, color=color)
+            if self.mark_texts[i] is None:
+                self.mark_texts[i] = self.ax.text(start[0] * ratio,
+                                                  start[1] * ratio,
+                                                  text,
+                                                  color=color)
             else:
-                mark_text[i].set_text(text)
-                mark_text[i].set_x(start[0] * ratio)
-                mark_text[i].set_y(start[1] * ratio)
+                self.mark_texts[i].set_text(text)
+                self.mark_texts[i].set_x(start[0] * ratio)
+                self.mark_texts[i].set_y(start[1] * ratio)
 
         if force_redraw:
             self.canvas.draw()

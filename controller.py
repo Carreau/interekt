@@ -71,6 +71,14 @@ class Controller():
             organ_name=organ_name,
             type_converter=type_converter)
 
+    def get_detection_step(self):
+        """Return the space step for organ skeleton detection."""
+        return self.model.detection_step
+
+    def set_detection_step(self, detection_step):
+        """Set the space step for organ skeleton detection."""
+        self.model.detection_step = detection_step
+
     def create_new_organ(self, base):
         """Create and store a new organ given its base."""
         self.model.create_new_organ(base)
@@ -202,6 +210,25 @@ class Controller():
 #    def set_photo_times(self, photo_times):
 #        """Set the photo creation times in the Model."""
 #        self.model.photo_times = photo_times
+
+    def get_time_data(self, unit=None):
+        """Return useful time-related variables.
+
+        'unit' can be 'minute', 'hours', or 'days'. If 'unit' is not given,
+        the time unit is chosen based on the total duration of the experiment.
+
+        Returns:
+        --------
+        - times: 1D array of photo times
+        - time_units: dictionary with time-related units
+        - time_label: label for the time axis in plots (str)
+        - graduation: on the time axis of a plot, a tick will be placed
+          at each multiple of 'graduation'
+        - excluded_image: index of the image to be excluded from time
+          series (otberwise, 'None')
+        - mask: a mask array for excluding the above-mentioned image
+        """
+        return self.model.get_time_data(unit=unit)
 
     def set_spline_smoothing(self, value):
         """Set the new spline_smoothing value in the Model."""
