@@ -81,8 +81,6 @@ def reset_globals_data():
 
     Useful when loading a new file.
     """
-    print("Reset all variables and data.")
-
     global cur_tige, toptige, add_tige
     global nbclick, base_tiges
     global marks
@@ -103,75 +101,6 @@ def reset_globals_data():
 ###############################################################################
 
 ########################## Pour le Traitement #################################
-def _export_to_csv():
-    """
-    Fonction pour exporter la serie temporelle pour les tiges soit
-    l'évolution de l'angle moyen au bout et de la taille au cours du
-    temps
-    """
-
-    if len(base_tiges) > 0:
-        proposed_filename = "time_series_tipangle_length.csv"
-        outfileName = filedialog.asksaveasfilename(
-                parent=root,
-                filetypes=[("Comma Separated Value, csv","*.csv")],
-                title=_("Export time series"),
-                #title=_("Export séries temporelles"),
-                initialfile=proposed_filename,
-                initialdir=default_export_folder)
-
-    if len(outfileName) > 0:
-
-        # Creation du tableau Pandas pour stocker les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon'])
-
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5_file)
-        tiges_names = h5store.get_tiges_names(hdf5_file)
-        pictures_names = h5store.get_images_names(hdf5_file)
-
-        # Récupère le temps
-        if interekt.use_photo_times.get() and dtphoto:
-            tps = dtphoto
-        else:
-            tps = arange(len(pictures_names))
-
-        # Boucle sur les tiges
-        for i in range(len(base_tiges)):
-
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                tige_curvature, dummy = get_postprocessed_data(hdf5_file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
-            tige_name = tiges_names[i]
-
-            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
-                                     'temps': tps, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1)})
-
-            data_out = data_out.append(data_tmp, ignore_index=True)
-
-        #Add some usefull data
-        output = []
-        for tige, datatige in data_out.groupby('tige'):
-            # print(dataout.tige)
-
-            #Compute dt (min)
-            if interekt.use_photo_times.get():
-                dtps = (datatige['temps']-datatige['temps'].min())/timedelta64(1,'m')
-                datatige.loc[:,'dt (min)'] = dtps
-
-            datatige.loc[:,'pictures name'] = pictures_names
-
-            # Trouve la position de la tige dans les données du GUI
-            itige = tiges_names.index(tige)
-
-            datatige.loc[:,'x base (pix)'] = [tiges_data.xc[itige,:,0].mean()]*len(datatige.index)
-            output += [datatige]
-
-        dataout = pd.concat(output)
-        print(dataout.head())
-        dataout.to_csv(outfileName, index=False)
 
 def _export_time_series_and_skeletons_to_csv():
     """
@@ -225,126 +154,6 @@ def _export_time_series_and_skeletons_to_csv():
         print(data_out.head())
         print("Saved in %s" % outfileName)
         data_out.to_csv(outfileName, index=False)
-
-def _export_mean_to_csv():
-    """
-    Fonction qui exporte la courbe moyennée pour toutes les tiges de
-    l'angle et taille en fonction du temps
-    """
-
-    if len(base_tiges) > 0:
-        proposed_filename = "Serie_temporelle_moyenne.csv"
-        outfileName = filedialog.asksaveasfilename(
-                parent=root,
-                filetypes=[("Comma Separated Value, csv","*.csv")],
-                title="Export serie temporelle",
-                initialfile=proposed_filename,
-                initialdir=base_dir_path)
-
-    if len(outfileName) > 0:
-
-        # Creation du tableau Pandas pour stocquer les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon'])
-
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5_file)
-        tiges_names = h5store.get_tiges_names(hdf5_file)
-        pictures_names = h5store.get_images_names(hdf5_file)
-
-        # Récupère le temps
-        if interekt.use_photo_times.get() and dtphoto:
-            tps = dtphoto
-        else:
-            tps = arange(len(pictures_names))
-
-        # Boucle sur les tiges
-        for i in range(len(base_tiges)):
-
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                    tige_curvature, dummy = get_postprocessed_data(hdf5_file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
-            tige_name = tiges_names[i]
-
-            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
-                                     'temps': tps, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1)})
-
-            data_out = data_out.append(data_tmp, ignore_index=True)
-
-
-        #Creation de la moyenne
-        datamoy = data_out.groupby('temps').mean()
-        datamoy['temps'] = data_out.temps.unique()
-        datamoy['tige'] = ['%s->%s'%(str(data_out['tige'].min()),
-                                     str(data_out['tige'].max()))]*len(datamoy['temps'])
-
-        #Convert to timedelta in minute
-        if interekt.use_photo_times.get():
-            dtps = (datamoy['temps']-datamoy['temps'][0])/timedelta64(1,'m')
-            datamoy['dt (min)'] = dtps
-
-        datamoy['pictures name'] = pictures_names
-        print("Saved to %s"%outfileName)
-        datamoy.to_csv(outfileName, index=False)
-
-def _export_meandata_for_each_tiges():
-    """
-    Dans un dossier donnée par l'utilisateur on exporte les données
-    taille et angle au cours de temps avec un fichier .csv par
-    tiges/racines
-    """
-
-    #Ask for a directory where to save all files
-    outdir = filedialog.askdirectory(
-            title="Choisir un répertoire pour sauvegarder les tiges")
-    if len(outdir) > 0:
-        # Creation du tableau Pandas pour stocquer les données
-        data_out = pd.DataFrame(columns=['tige', 'angle', 'temps', 'taille', 'rayon'])
-
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5_file)
-        tiges_names = h5store.get_tiges_names(hdf5_file)
-        pictures_names = h5store.get_images_names(hdf5_file)
-
-        # Récupère le temps
-        if interekt.use_photo_times.get() and dtphoto:
-            tps = dtphoto
-        else:
-            tps = arange(len(pictures_names))
-
-        # Boucle sur les tiges
-        for i in range(len(base_tiges)):
-
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                    tige_curvature, dummy = get_postprocessed_data(hdf5_file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
-            tige_name = tiges_names[i]
-
-            data_tmp = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
-                                     'temps': tps, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1)})
-
-            data_out = data_out.append(data_tmp, ignore_index=True)
-
-        #Loop over tiges
-        for tige, datatige in data_out.groupby('tige'):
-            #Compute dt (min)
-            if interekt.use_photo_times.get():
-                dtps = (datatige['temps']-datatige['temps'][datatige.index[0]])/timedelta64(1,'m')
-                datatige['dt (min)'] = dtps
-
-            datatige['pictures name'] = pictures_names
-            # Trouve la position de la tige dans les données du GUI
-            itige = tiges_names.index(tige)
-            datatige['x base (pix)'] = [tiges_data.xc[itige,:,0].mean()]*len(datatige.index)
-
-            #print datatige.head()
-            outfileName = outdir+'/data_mean_for_tige_%s.csv'%str(tige)
-            print("Sauvegardé dans %s"%outfileName)
-            datatige.to_csv(outfileName, index=False)
-
 
 ###############################################################################
 
@@ -3402,9 +3211,224 @@ class TimeSettingsPopup(Tk.Toplevel):
         self.destroy()
 
 
+class TimeSeriesExportPopUp(Tk.Toplevel):
+    """
+    Popup window to choose how to export the time series of an organ.
+    """
+    def __init__(self, parent, controller):
+        Tk.Toplevel.__init__(self, master=parent)
+        self.parent = parent
+        self.controller = controller
+
+        # Inform the view when closed
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        self.title(_("Export average curvature"))
+        self.resizable(False, False)
+
+        # ==============================================================
+        # 1. Choosing the organ
+        # ==============================================================
+
+        organ_frame = LabelFrame(
+            self,
+            text=self.controller.view.strings["Organ"],
+            padding=10
+        )
+        organ_frame.pack(padx=15, pady=(15, 10), fill="x")
+
+        organ_names = self.controller.get_organ_names()
+
+        # List of organ names, plus the "all organs" option
+        self.organ_list = organ_names + [_("all organs")]
+
+        self.organ_var = Tk.StringVar()
+        self.organ_var.set(self.organ_list[0])
+
+        organ_combobox = Combobox(
+            organ_frame,
+            textvariable=self.organ_var,
+            values=self.organ_list,
+            state="readonly",
+            width=30
+        )
+        organ_combobox.pack(fill="x")
+
+        # ==============================================================
+        # 2. Choosing which time series to export
+        # ==============================================================
+
+        series_frame = LabelFrame(
+            self,
+            text=_("Time series to export"),
+            padding=10
+        )
+        series_frame.pack(padx=15, pady=10, fill="x")
+
+        # Variables associated to checkboxes
+        self.timestamps = Tk.BooleanVar(value=False)
+        self.time = Tk.BooleanVar(value=True)
+        self.length = Tk.BooleanVar(value=True)
+        self.tip_angle = Tk.BooleanVar(value=True)
+        self.mean_radius = Tk.BooleanVar(value=False)
+        self.mean_curvature = Tk.BooleanVar(value=False)
+
+        # List of possible time series as checkboxes
+
+        Checkbutton(series_frame,
+                    text=_("Photo timestamps"),
+                    variable=self.timestamps
+                    ).pack(anchor="w")
+
+        Checkbutton(series_frame,
+                    text=_("Time since the first image"),
+                    variable=self.time
+                    ).pack(anchor="w")
+
+        Checkbutton(series_frame,
+                    text=_("Organ length"),
+                    variable=self.length
+                    ).pack(anchor="w")
+
+        Checkbutton(series_frame,
+                    text=_("Tip angle"),
+                    variable=self.tip_angle
+                    ).pack(anchor="w")
+
+        Checkbutton(series_frame,
+                    text=_("Mean radius"),
+                    variable=self.mean_radius
+                    ).pack(anchor="w")
+
+        Checkbutton(series_frame,
+                    text=_("Mean curvature"),
+                    variable=self.mean_curvature
+                    ).pack(anchor="w")
+
+        # ==============================================================
+        # 3. Buttons
+        # ==============================================================
+
+        buttons_frame = Frame(self)
+        buttons_frame.pack(
+            padx=15,
+            pady=(5, 15),
+            fill="x"
+        )
+
+        Button(
+            buttons_frame,
+            text=_("Close"),
+            command=self.on_close
+        ).pack(side="right")
+
+        Button(
+            buttons_frame,
+            text=_("Export"),
+            command=self.export
+        ).pack(side="right", padx=(0, 8))
+
+    # ==============================================================
+    # Export method
+    # ==============================================================
+
+    def export(self):
+        """
+        Call the Model's 'export_time_series' method with the
+        adequate arguments.
+        """
+        #print("'export' called")
+        organ_name = self.organ_var.get()
+        if organ_name == self.organ_list[-1]:
+            # If the user chose "all organs"
+            organ_names = self.controller.get_organ_names()
+        else:
+            # If a specific organ was selected
+            organ_names = [organ_name]
+
+        series_list = []
+
+        if self.timestamps.get():
+            series_list.append("timestamp")
+        if self.time.get():
+            series_list.append("time")
+        if self.length.get():
+            series_list.append("length")
+        if self.tip_angle.get():
+            series_list.append("tip_angle")
+        if self.mean_radius.get():
+            series_list.append("mean_radius")
+        if self.mean_curvature.get():
+            series_list.append("mean_curvature")
+
+        if not series_list:
+            messagebox.showerror(
+                _("No series selected"),
+                _("Please select at least one time series."))
+            return
+
+        if len(organ_names) == 1:
+            # if there is only one organ to export, the user chooses a fike
+
+            organ_name = organ_names[0]
+            proposed_file_name = f"time_series_for_organ_{organ_name}.csv"
+
+            file_name = filedialog.asksaveasfilename(
+                parent=self.parent,
+                filetypes=[("Comma Separated Value, csv","*.csv")],
+                title=_("Export time series") + " " + _("for organ") + f" {organ_name}",
+                initialfile=proposed_file_name,
+                initialdir=self.controller.view.default_export_folder
+            )
+
+            self.lift()
+
+            if not file_name:
+                return
+
+            self.controller.view.default_export_folder = os.path.dirname(file_name)
+
+            self.controller.export_time_series(
+                file_name=file_name,
+                organ_name=organ_name,
+                series_list=series_list
+            )
+
+        elif len(organ_names) > 1:
+            # if there are several organs to export, the user chooses a directory
+            # in which files will be saved (one file per organ)
+
+            # Ask for a directory where to save all files
+            dir_name = filedialog.askdirectory(
+                parent=self.parent,
+                title=_("Choose a directory for exporting time series"),
+                initialdir=self.controller.view.default_export_folder
+                )
+
+            self.lift()
+
+            if not dir_name:
+                return
+
+            self.controller.view.default_export_folder = dir_name
+
+            for organ_name in organ_names:
+
+                file_name = dir_name + f"/time_series_for_organ_{organ_name}.csv"
+                self.controller.export_time_series(
+                    file_name=file_name,
+                    organ_name=organ_name,
+                    series_list=series_list
+                )
+
+    def on_close(self):
+        """Inform the View that the export popup has been closed."""
+        self.controller.view.tk_toplevel_export_time_series = None
+        self.destroy()
+
 class AverageCurvatureExportPopup(Tk.Toplevel):
     """
-    Popup window to choose how to export the average curvature if an
+    Popup window to choose how to export the average curvature of an
     organ, over time and over a given zone.
     """
     def __init__(self, parent, controller):
@@ -3756,15 +3780,10 @@ class View():
 
         exportmenu.add_command(
                 label=_("Average time series"),
-                command=_export_mean_to_csv)
+                command=self.show_export_time_series)
 
-        exportmenu.add_command(
-                label=_("Time series for each organ"),
-                command=_export_meandata_for_each_tiges)
-
-        exportmenu.add_command(
-                label=_("Global time series (tip angle and length)"),
-                command=_export_to_csv)
+        # Tkinter top-level windows for exporting time series
+        self.tk_toplevel_export_time_series = None
 
         exportmenu.add_command(
                 label=_("Global time series + skeletons"),
@@ -5280,6 +5299,20 @@ class View():
     ###########################################################################
 
     ########################## EXPORT METHODS #################################
+
+    def show_export_time_series(self):
+        """
+        Launch a popup window for choosing how to export time series.
+        """
+        if self.tk_toplevel_export_time_series is not None:
+            self.tk_toplevel_export_time_series.lift()
+            print("The time series export window is already open.")
+            return
+
+        # Create and open a popup window
+        self.tk_toplevel_export_time_series = TimeSeriesExportPopUp(
+                self.parent, self.controller)
+        self.tk_toplevel_export_time_series.lift()
 
     def show_export_average_curvature(self):
         """

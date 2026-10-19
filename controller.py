@@ -286,6 +286,28 @@ class Controller():
         return self.model.get_number_of_points_to_remove_from_organ_end(
                 organ_index=organ_index)
 
+    def export_time_series(
+        self,
+        file_name,
+        organ_name,
+        series_list
+    ):
+        """
+        Export time series of variables for an organ into a csv file.
+
+        Parameters
+        ----------
+        file_name : str
+            Full path of the output file.
+        organ_name : str
+            Name of the organ whose time series will be exported.
+        series_list : list of str
+            Names of the time series to export.
+        """
+        self.model.export_time_series(
+            file_name, organ_name, series_list
+        )
+
     def export_curvature_heatmap(self, file, organ_index=None, organ_name=None):
         """
         Export the curvature heatmap C(s, t) of a given organ into a CSV file.

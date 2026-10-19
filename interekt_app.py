@@ -45,7 +45,7 @@ Changes:
 20/05/2015: [Hugo] Première version
 """
 
-__version__ = '2026-10-13'
+__version__ = '2026-10-19'
 
 import sys, os
 import datetime
@@ -982,12 +982,84 @@ class Interekt:
 
     ################################ EXPORT METHODS ###############################
 
+    def export_time_series(
+            self,
+            file_name,
+            organ_name,
+            series_list
+    ):
+        """
+        Export time series of variables for an organ into a csv file.
+
+        Parameters
+        ----------
+        file_name : str
+            Full path of the output file.
+        organ_name : str
+            Name of the organ whose time series will be exported.
+        series_list : list of str
+            Names of the time series to export.
+        """
+        # Time and space scales
+        times, time_units, _, _, excluded_image, mask = self.get_time_data()
+        if self.scale_cmpix is not None:
+            length_unit, inv_length_unit = "cm", "cm-1"
+            space_scaling = self.scale_cmpix
+        else:
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            space_scaling = 1
+
+        #TODO improve way to retrieve arrays
+        _, _, s, L, _, tip_angle, C, R, _ = self.get_postprocessed_data(
+            organ_name=organ_name)
+
+        # Scaling
+        s *= space_scaling
+        L *= space_scaling
+        R *= space_scaling
+        C /= space_scaling
+
+        # If the steady-state image has to be excluded from time series
+        # (for instance because it has been taken a very long time after other images)
+        if excluded_image is not None:
+            times = times[mask]
+            s = s[mask]
+            L = L[mask]
+            tip_angle = tip_angle[mask]
+            R = L[mask]
+            C = C[mask]
+
+        # Create regularly-spaced grids, not masked
+        s_reg, C_reg, R_reg = interpolate_on_regularly_spaced_grid(s, C, R)
+
+        df_time_series = pd.DataFrame()
+
+        for series in series_list:
+            if series == "timestamp":
+                image_timestamps = h5store.get_images_datetimes(self.hdf5_file)
+                df_time_series["image timestamp"] = image_timestamps
+            elif series == "time":
+                time_column_name = f"time ({time_units['time unit']})"
+                df_time_series[time_column_name] = times
+            elif series == "length":
+                df_time_series[f"length ({length_unit})"] = L
+            elif series == "tip_angle":
+                df_time_series["tip angle (rad)"] = tip_angle
+            elif series == "mean_radius":
+                df_time_series[f"mean radius ({length_unit})"] = nanmean(R_reg, axis=1)
+            elif series == "mean_curvature":
+                df_time_series[f"mean curvature ({inv_length_unit})"] = \
+                    nanmean(C_reg, axis=1)
+
+        df_time_series.to_csv(file_name, index=False)
+
     def export_curvature_heatmap(
             self,
             file,
             organ_index=None,
             organ_name=None,
-            time_unit=None):
+            time_unit=None
+    ):
         """
         Export the curvature heatmap C(s, t) of a given organ into a CSV file.
 
@@ -1113,9 +1185,6 @@ class Interekt:
             Distances (in cm) of the start and end of the averaging zone,
             measured from the tip.
         """
-        if not file:
-            return
-
         # Time and space scales
         times, time_units, time_label, d, excluded_image, mask = self.get_time_data()
         if self.scale_cmpix is not None:
