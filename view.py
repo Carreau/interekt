@@ -3517,12 +3517,17 @@ class AverageCurvatureExportPopup(Tk.Toplevel):
         # 3. Limits of the manually-defined averaging zone
         # ==============================================================
 
+        length_unit = _("pixels")
+        scale_cmpix = self.controller.get_scale_cmpix()
+        if scale_cmpix is not None:
+            length_unit = "cm"
+
         values_frame = Frame(options_frame)
         values_frame.pack(fill="x", padx=20, pady=(8, 0))
 
         Label(
             values_frame,
-            text=_("Start (distance from tip):")
+            text=_("Start") + " (" + _("distance from tip, in") + f" {length_unit})"
         ).grid(row=0, column=0, sticky="w", padx=(0, 5), pady=3)
 
         self.start, self.end = Tk.StringVar(), Tk.StringVar()
@@ -3543,7 +3548,7 @@ class AverageCurvatureExportPopup(Tk.Toplevel):
 
         Label(
             values_frame,
-            text=_("End (distance from tip):")
+            text=_("End") + " (" + _("distance from tip, in") + f" {length_unit})"
         ).grid(row=1, column=0, sticky="w", padx=(0, 5), pady=3)
 
         end_entry = Entry(
