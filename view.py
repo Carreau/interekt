@@ -2492,34 +2492,6 @@ def plot_moyenne():
         print("Pas de serie temporelle, une seule photo traitée")
 
 
-def detection_step_setting():
-    """
-    Interactive top level window for setting the space step for organ
-    skeleton detection.
-    """
-    window_detection_step = Tk.Toplevel(master=root)
-    window_detection_step.title(_("Stepsize for skeleton detection"))
-
-    step_frame = Frame(window_detection_step)
-
-    w1 = Label(step_frame, text=_("Size of the detection step (in pixels):"))
-    w1.pack(fill='x', expand=True)
-
-    detection_step = interekt.detection_step.get()
-    if not detection_step:
-        # Look in the h5 file for a stored value.
-        # If no value is stored, h5store.get_detection_step
-        # will return the default value 0.3
-        detection_step = h5store.get_detection_step(hdf5_file)
-        interekt.detection_step.set(detection_step)
-
-    w2 = Tk.Scale(step_frame, from_=0.1, to=5, resolution=0.01,
-                  variable=interekt.detection_step, orient=Tk.HORIZONTAL)
-    w2.pack(fill='x', expand=True)
-
-    step_frame.pack()
-
-
 def remove_points():
     """
     Called by 'choose_points_to_remove' when the number of points to
@@ -3818,6 +3790,7 @@ class View():
         self.tk_toplevel_time_settings = None
         self.tk_toplevel_scale_settings = None
         self.tk_toplevel_organ_settings = None  #TODO  one window per organ
+        self.tk_toplevel_detection_step_setting = None
 
         # Menu item to open a popup window for time settings
         options_menu.add_command(label=_("Time settings"),
@@ -3913,7 +3886,7 @@ class View():
         # Set the space step for skeleton detection process
         # TODO create the popupo window for setting the detection step
         options_menu.add_command(label=_("Stepsize for skeleton detection"),
-                                 command=detection_step_setting)
+                                 command=self.show_detection_step_setting)
 
         # If we want to select an image as steady state
         self.steady_state_image = None  # number of the image at steady state
@@ -4656,6 +4629,95 @@ class View():
                 self.canvas.draw()
             except:
                 pass
+
+    ###########################################################################
+
+    ########## SETTING THE SPACE STEP FOR ORGAN SKELETON DETECTION ############
+
+    def show_detection_step_setting(self):
+        """
+        Interactive top level window for setting the space step for organ
+        skeleton detection.
+        """
+        if self.tk_toplevel_detection_step_setting is not None:
+            # If the window already exists but is hidden, lift it on the foreground
+            self.tk_toplevel_detection_step_setting.lift()
+            print("The detection step setting window is already open.")
+            return
+
+        self.tk_toplevel_detection_step_setting = Tk.Toplevel(master=self.parent)
+        self.tk_toplevel_detection_step_setting.title(_("Step detection setting"))
+        self.tk_toplevel_detection_step_setting.resizable(False, False)
+
+        Label(
+            self.tk_toplevel_detection_step_setting,
+            text=_("Detection step") + _(":")
+        ).pack(padx=15, pady=(15, 5))
+
+        entry = Entry(self.tk_toplevel_detection_step_setting, width=20)
+
+        # Initioalize the value
+        initial_detection_step = self.controller.get_detection_step()
+        entry.insert(0, str(initial_detection_step))
+        entry.pack(padx=15, pady=5)
+        entry.focus_set()
+
+        # Explanatory text
+        Label(
+            self.tk_toplevel_detection_step_setting,
+            text=(
+                _("The detection of the organ skeleton is a step-by-step process, "
+                  "starting from the base and progressing toward the tip.\n"
+                  "The detection step is the length of a single step, in pixels.")
+            ),
+            wraplength=320,
+            justify="left"
+        ).pack(padx=15, pady=10)
+
+        def validate_and_close():
+            """Validate the entered value and close the popup window."""
+            try:
+                detection_step = float(entry.get().replace(",", "."))
+            except ValueError:
+                messagebox.showerror(
+                    _("Invalid value"),
+                    _("Please enter a valid floating-point number."),
+                    parent=self.tk_toplevel_detection_step_setting
+                )
+                return
+
+            # Set the value of the detection step in the Model.
+            # The new value will not be saved in the HDF5 file
+            # until a processing will be performed with this value.
+            self.controller.set_detection_step(detection_step)
+
+            # Let's destroy the popup window
+            self.tk_toplevel_detection_step_setting.destroy()
+            self.tk_toplevel_detection_step_setting = None
+
+        # Validation button
+        Button(
+            self.tk_toplevel_detection_step_setting,
+            text=_("Validate and close"),
+            command=validate_and_close
+        ).pack(pady=(0, 15))
+
+        # Validation with the Entry key
+        self.tk_toplevel_detection_step_setting.bind("<Return>",
+                                                     lambda event: validate_and_close())
+
+        def destroy_window():
+            """Safely close the window and reset related attributes."""
+            # Let's destroy the window
+            self.tk_toplevel_detection_step_setting.destroy()
+            # Reset attributes to None
+            self.tk_toplevel_detection_step_setting = None
+
+        # Signal for calling the method which safely closes the popup window
+        # and safely resets the attributes.
+        self.tk_toplevel_detection_step_setting.protocol(
+            "WM_DELETE_WINDOW",
+            destroy_window)
 
     ###########################################################################
 
