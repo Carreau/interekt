@@ -97,7 +97,7 @@ import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2026-09-30'
+__version__ = '2026-12-01'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -4659,7 +4659,7 @@ class Interekt:
             else:  # if no spline was plotted, plot them
                 self.plot_image(cur_image, keep_zoom=True)
 
-        self.spline_smoothing.trace('w', on_change_spline_smoothing)
+        self.spline_smoothing.trace_add('write', on_change_spline_smoothing)
 
         options_menu.add_checkbutton(label=_("Smooth skeletons with splines"),
                 onvalue=True, offvalue=False, variable=self.spline_smoothing)
@@ -4675,7 +4675,7 @@ class Interekt:
             """
             Traite_data(save_to_hdf5=True)
 
-        self.is_root.trace('w', on_change_is_root)
+        self.is_root.trace_add('write', on_change_is_root)
 
         options_menu.add_checkbutton(label=_("Root"),
                 onvalue=True, offvalue=False, variable=self.is_root)
