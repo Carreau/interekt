@@ -745,7 +745,7 @@ class TraiteImageThread:
             target = None
             if i in self.end_points:
                 target = {'xc': float(self.end_points[i]['xc'][self.image_num]),
-                          'yc': float(sefl.end_points[i]['yc'][self.image_num]),
+                          'yc': float(self.end_points[i]['yc'][self.image_num]),
                           'R': float(self.end_points[i]['R'])}
 
             if self.method == "Olivier":
@@ -806,11 +806,12 @@ class Worker(multiprocessing.Process):
             except Exception as e:
                 print('Detection Failed')
                 print(e)
-                task_result = None
+                # The organs will be considered as undetected on this image
+                task_result = (getattr(next_task, 'image_num', None), None)
                 traceback.print_exc()
 
+            self.result_queue.put(task_result)
             self.task_queue.task_done()
-            self.result_queue.put( task_result )
 
 def adjust_image(image, rois, gains, cut_off, disk_size):
     """
@@ -909,7 +910,7 @@ def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=
     if isinstance(file_names, list):
         imgs = file_names
         use_h5 = False
-    elif isinstance(file_names, str) or isinstance(file_names, unicode):
+    elif isinstance(file_names, str):
         if 'h5' in os.path.splitext(file_names)[-1]:
 #             print(u"Images obtenues à partir du fichier h5 %s" % file_names)
             imgs = arange(0, h5store.get_number_of_images(file_names))
@@ -999,6 +1000,8 @@ def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=
     for i in range(len(imgs)):
         img_num, tigedata = results.get()
         all_results[img_num] = tigedata
+        if tigedata is None:  # the detection failed on this image
+            continue
 
         for attr in ['diam', 'xc', 'yc', 'theta', 'xb1', 'yb1', 'xb2', 'yb2']:
             getattr(output_data, attr)[:,img_num,:] = getattr(tigedata, attr)
@@ -1209,11 +1212,12 @@ def compute_splines(s, x, y, smoothing_prefactor=5*10**-2, endpoint_overweight=1
                 make_smoothing_spline(s, y, weights, lam=smoothing_prefactor).tck)
 
     # weights for x coordinates
-    w_x = 1/std(x) * ones(len(x))
+    # (a perfectly straight horizontal or vertical organ has a null deviation)
+    w_x = 1/(std(x) or 1) * ones(len(x))
     w_x[0] *= endpoint_overweight
     w_x[-1] *= endpoint_overweight
     # weight for y coordinates
-    w_y = 1/std(y) * ones(len(y))
+    w_y = 1/(std(y) or 1) * ones(len(y))
     w_y[0] *= endpoint_overweight
     w_y[-1] *= endpoint_overweight
     # smoothing factor
@@ -1334,9 +1338,10 @@ def traite_tige2(xc, yc, R, step,
         Radius along the tige.
     """
     # exclude non-valid data
-    xc = xc[~xc.mask]
-    yc = yc[~yc.mask]
-    R = R[~R.mask]
+    # ('mask' is a mere scalar if there is no invalid data)
+    xc = xc[~ma.getmaskarray(xc)]
+    yc = yc[~ma.getmaskarray(yc)]
+    R = R[~ma.getmaskarray(R)]
 
     # remove end points according to cutoff
     stop = int(max(len(xc) - cutoff, 0))
@@ -1356,7 +1361,7 @@ def traite_tige2(xc, yc, R, step,
     L = sqrt(x[-1]**2 + y[-1]**2)
 
     if spline_smoothing:
-        k = 3  # spline degree
+        k = 5  # degree of the splines, see 'compute_splines'
         if len(x) <= k:
             return None, None, None, None, None, None
 
@@ -1436,7 +1441,7 @@ def traite_tige2(xc, yc, R, step,
         R = R[:len(s)]
 
     if angle_0_360:
-        angles = abs(angles) % 2*pi
+        angles = abs(angles) % (2*pi)
 
     return smoothed_x, smoothed_y, s, angles, curvatures, R
 
@@ -1520,6 +1525,9 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
     radii = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     measure_zone = []  # List to store indices where we do the mean of values
 
+    R = tiges.diam / 2
+    R_mean = R.mean()
+
     # boucle sur les tiges
     for i in range(Ntige):
         measure_zone_t = []
@@ -1529,7 +1537,6 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
             tmp = ma.masked_invalid(tiges.xc[itige[i], t, :])
 
             if len(tmp[~tmp.mask]) > 1:
-                R = tiges.diam / 2
                 xt, yt, st, angles_t, curvatures_t, radii_t = \
                         traite_tige2(tiges.xc[itige[i], t, :],
                                      tiges.yc[itige[i], t, :],
@@ -1555,7 +1562,7 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
                     curvatures[i, t, :len(curvatures_t)] = curvatures_t
                     radii[i, t, :len(radii_t)] = radii_t
 
-                    W = round(R.mean() / step)   #  size of the smoothing window
+                    W = round(R_mean / step)   #  size of the smoothing window
                     di = round(1.5 * W)
                     measure_zone_t += [(-(W + di), -W)]
 
@@ -1634,12 +1641,17 @@ def interpolate_on_regularly_spaced_grid(s, *value_arrays):
         i += 1
         value_array_reg = zeros_like(value_array) * nan
         for ti in time_steps:
+            if isnan(value_array[ti]).all():
+                # The organ was not detected on this image
+                continue
             if isnan(value_array[ti,-1]):
                 # Find index of first NaN element
                 imax = flatnonzero(isnan(value_array[ti])).min()
             else:
                 # Otherwise, use all points
                 imax = nb_points
+            if imax < 2:
+                continue
             # Take only the relevant part of the irregularly-spaced array
             s_ti_max = s[ti,imax-1]
             # Corresponding max index of the regularly-spaced array

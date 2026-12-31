@@ -47,10 +47,28 @@ import io
 import os
 import sys
 import re
-import imageio
+import imageio.v2 as imageio
 from hdf5utils import dicttoh5, h5todict
 
 COMPRESSION = "gzip"  # gzip is a bit slow, but offers good compression
+
+def convert_to_jpeg_compatible(img):
+    """Return an 8-bit grayscale or RGB version of a PIL image.
+
+    The JPEG format, used for storing images, supports neither transparency
+    nor palettes nor 16-bit images.
+    """
+    if img.mode in ("L", "RGB"):
+        return img
+    if img.mode.startswith("I"):  # 16-bit image, or 32-bit integers
+        pixels = np.asarray(img).astype(np.int64)
+        if pixels.size and pixels.max() > 255:
+            pixels = pixels // 256
+        return PIL.Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8))
+    if img.mode in ("1", "LA", "F"):
+        return img.convert("L")
+    return img.convert("RGB")
+
 
 def image_to_hdf(hdf5file, image_name, image_liste_position,
                  max_pyramid_layers=0, save_resolutions=False,
@@ -114,7 +132,7 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
         hdf5img = hdf5imggroup.create_group(curpos)
 
         # Chargement de l'image
-        img = PIL.Image.open(image_name)
+        img = convert_to_jpeg_compatible(PIL.Image.open(image_name))
         rows, cols = img.size
         # print(img)
 
@@ -207,7 +225,7 @@ def image_to_hdf(hdf5file, image_name, image_liste_position,
                              tmp_scalefact.dtype,
                              data=tmp_scalefact)
 
-def store_images_in_hdf(image_path_list, hdf5file):
+def store_images_in_hdf(image_path_list, hdf5file, progress=None):
     """Store a list of image files into a HDF5 data file.
 
     Parameters
@@ -216,6 +234,8 @@ def store_images_in_hdf(image_path_list, hdf5file):
         Paths to the images to be stored.
     hdf5file : str
         Path to the HDF5 data file.
+    progress : function, default is None
+        If given, called after each image as progress(nb_stored, nb_images).
     """
     # Loop over the image files for adding them to a new HDF file
     for i, f in enumerate(image_path_list):
@@ -223,17 +243,19 @@ def store_images_in_hdf(image_path_list, hdf5file):
         store_resolutions = False
         if i == len(image_path_list)-1:
             store_resolutions = True
-        h5store.image_to_hdf(hdf5file, f, i,
-                             max_pyramid_layers=2,
-                             save_resolutions=store_resolutions,
-                             selected_resolutions=[0,2])
+        image_to_hdf(hdf5file, f, i,
+                     max_pyramid_layers=2,
+                     save_resolutions=store_resolutions,
+                     selected_resolutions=[0,2])
+        if progress is not None:
+            progress(i + 1, len(image_path_list))
 
 def get_number_of_images(hdf5file):
     """
     Fonction qui renvoie le nombre d'image
     """
 
-    with h5py.File(hdf5file, 'a') as f:
+    with h5py.File(hdf5file, 'r') as f:
         if 'images' in f:
             N = len(f['/images'].keys())
         else:
@@ -347,9 +369,9 @@ def get_number_of_tiges(hdf5file):
     Fonction pour avoir le nombre de tiges disponibles dans le fichier hdf5
     """
 
-    with h5py.File(hdf5file, 'a') as f:
+    with h5py.File(hdf5file, 'r') as f:
         if 'data' in f:
-            N = len([i.startswith('tige') for i in f['/data'].keys()])
+            N = sum(i.startswith('tige') for i in f['/data'].keys())
         else:
             N = 0
 
@@ -364,7 +386,7 @@ def get_tiges_indices(hdf5file):
     même si leur id n'est pas continu (expl on en a supprimer une).
     """
 
-    with h5py.File(hdf5file, 'a') as f:
+    with h5py.File(hdf5file, 'r') as f:
         if 'data' in f:
             outid = []
             for dataname in f['/data'].keys():
@@ -373,7 +395,8 @@ def get_tiges_indices(hdf5file):
         else:
             outid = []
 
-    return outid
+    # HDF5 keys are sorted alphabetically (1, 10, 11, 2...).
+    return sorted(outid)
 
 def delete_tige(hdf5file, tigeid):
     """
@@ -536,7 +559,9 @@ def get_images_datetimes(hdf5file, img_pos=None):
                     output_datetime += [None]
         else:
             key = 'T%i' % img_pos
-            str_datetime = f['/images/'+key].attrs['datetime'].decode('ascii')
+            str_datetime = f['/images/'+key].attrs['datetime']
+            if isinstance(str_datetime, bytes):
+                str_datetime = str_datetime.decode('ascii')
             try:
                 output_datetime = datetime.datetime.strptime(str_datetime,
                                                              '%Y-%m-%d %H:%M:%S')
@@ -606,7 +631,7 @@ def save_value(hdf5file, value, key, organ_index=None, type_converter=None):
 
     If the value is common to all organs, it is stored at the root '/' of the HDF5.
 
-    If the value is specific to organ i, it is stored in '/data/organi'.
+    If the value is specific to organ i, it is stored in '/data/tigei'.
 
     Parameters
     ----------
@@ -626,7 +651,7 @@ def save_value(hdf5file, value, key, organ_index=None, type_converter=None):
         try:
             value = type_converter(value)
         except ValueError as e:
-            print(f"""The value of {key_name} can not be converted to the desired """
+            print(f"""The value of {key} can not be converted to the desired """
                   """type before being saved in the HDF5 file.""")
             print(e)
             value = None
@@ -637,7 +662,7 @@ def save_value(hdf5file, value, key, organ_index=None, type_converter=None):
         path = '/'
     else:
         # value specific to an organ
-        path = "/data/organ" + str(organ_index)
+        path = "/data/tige" + str(organ_index)
     dicttoh5(treedict=dict_data, hdf5file=hdf5file, h5path=path, mode='a')
 
 def get_value(hdf5file, key, organ_index=None):
@@ -852,6 +877,9 @@ def get_tiges_bases(hdf5file, tige_num=None):
                     if 'data/tige%i/base_points' % it in f:
                         numpybase = f['data/tige%i/base_points' % it][:]
                         output += [numpybase.tolist()]
+                    else:
+                        # keep the same order as 'get_tiges_indices'
+                        output += [[]]
         else:
             output = []
     else:
@@ -1016,7 +1044,7 @@ def get_tiges_names(hdf5file, tige_num=None):
                     tiges_names += [tname]
                 else:
                     print('La tige %i a pas de nom' % idt)
-                    tiges_names += [str(idt, "utf-8")]
+                    tiges_names += [str(idt)]
 
     # Si c'est une seule tige dont on veut le nom on fait pas de liste
     if tige_num is not None:
@@ -1171,18 +1199,22 @@ def get_image_datetime(image_path):
     If the creation timestamp is not in the EXIF, return None.
     """
 
-    exif = PIL.Image.open(image_path)._getexif()
+    with PIL.Image.open(image_path) as img:
+        exif = img.getexif()
 
-    if exif is None:
+    # The tag usually belongs to the Exif sub-directory (0x8769).
+    timestamp = exif.get_ifd(0x8769).get(36867) or exif.get(36867)
+    if not timestamp:
         return None
 
-    timestamp_list = [int(s) for s in re.split(':| ', exif[36867])]
-    # should be [year, month, day, hour, minute, second]
-
-    if len(timestamp_list) != 6:
-        return None
-    else:
+    try:
+        timestamp_list = [int(s) for s in re.split(':| ', timestamp.strip('\x00 '))]
+        # should be [year, month, day, hour, minute, second]
+        if len(timestamp_list) != 6:
+            return None
         return datetime.datetime(*timestamp_list)
+    except ValueError:  # e.g. '0000:00:00 00:00:00', when the clock is not set
+        return None
 
 def all_images_have_timestamp(image_path_list):
     """Return True if all images have a creation timestamp.
@@ -1194,11 +1226,15 @@ def all_images_have_timestamp(image_path_list):
     """
     # Check every image for creation timestamp
     for path in image_path_list:
-        # Encode path
-#         path = path.encode(sys.getfilesystemencoding())
         if get_image_datetime(path) is None:
             return False  # image has no timestamp
     return True  # all images have a creation timestamp
+
+def natural_sort_key(path):
+    """Sort key such that 'img2.jpg' comes before 'img10.jpg'."""
+    chunks = re.split(r'(\d+)', os.path.basename(path))
+    # Odd positions are always numbers, so that keys can be compared.
+    return [int(c) if i % 2 else c.lower() for i, c in enumerate(chunks)]
 
 def sort_list_of_image_files(image_path_list, use_timestamp=True):
     """
@@ -1211,32 +1247,19 @@ def sort_list_of_image_files(image_path_list, use_timestamp=True):
         Paths to the image files to be sorted.
     use_timestamp : Bool, optional, default is True
         If True, try to use image timestamp.
-        If False, try to use a number in file name.
+        If False, use the numbers in file names.
 
     Returns
     -------
     sorted_paths : list of strings
         Sorted (if possible) list of image file paths.
     """
-    # First, encode paths
-#     image_paths = [f.encode(sys.getfilesystemencoding())
-#                    for f in image_path_list]
-
     if use_timestamp and all_images_have_timestamp(image_path_list):
         # Sort the images according to their timestamp
         sorted_paths = sorted(image_path_list, key=get_image_datetime)
     else:
-        # Otherwise try to sort the images based on the number in their name
-        try:
-            sorted_paths = sorted(
-                    image_path_list,
-                    key=lambda x: int(
-                    ''.join(finddigits.findall(x.decode().split('/')[-1]))))
-        except:
-            print("""The images have not been sorted, because no """
-                  """number was found in their names.""")
-            # Image paths are nor sorted
-            sorted_paths = image_path_list
+        # Otherwise sort the images based on the numbers in their names
+        sorted_paths = sorted(image_path_list, key=natural_sort_key)
 
     return sorted_paths
 
