@@ -987,6 +987,12 @@ def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=
         if tigedata is not None:  # None if the detection failed on this image
             all_results[img_num] = tigedata
 
+    # Wait until the workers have exited. They inherit the files open when they are
+    # created, and as long as one of them is alive, the HDF5 file may stay locked,
+    # which prevents the results from being saved.
+    for w in workers:
+        w.join()
+
     # The size of the arrays is given by the longest organ among all images
     size = max([tigedata.size for tigedata in all_results.values()], default=1)
     output_data = TigesManager(len(xypoints), num_images, size)
