@@ -279,27 +279,13 @@ class Tiges():
         self.xb2 = ma.masked_equal(self.xb2, 30000)
         self.yb2 = ma.masked_equal(self.yb2, 30000)
 
-    def compress_data(self):
-        """
-            Function to reduce array dimention to maximum point extracted in images
-        """
-
-        # Find the maximum of unmasked data using the first non-null sum on xc data
-        try:
-            iend_data = flatnonzero(self.xc.sum(axis=(0, 1)).mask == True)[0]
-        except:
-            iend_data = 0
-
-        if iend_data > 0:
-            # Loop over data to reduce them
-            self.diam = self.diam[:, :iend_data]
-            self.xc = self.xc[:, :iend_data]
-            self.yc = self.yc[:, :iend_data]
-            self.theta = self.theta[:, :iend_data]
-            self.xb1 = self.xb1[:, :iend_data]
-            self.xb2 = self.xb2[:, :iend_data]
-            self.yb1 = self.yb1[:, :iend_data]
-            self.yb2 = self.yb2[:, :iend_data]
+    def crop(self):
+        """Reduce the arrays to the size of the longest detected organ."""
+        detected = flatnonzero(~ma.getmaskarray(self.xc).all(axis=0))
+        self.size = int(detected.max()) + 1 if len(detected) else 1
+        for attr in ('diam', 'xc', 'yc', 'theta', 'xb1', 'yb1', 'xb2', 'yb2'):
+            # copy, for freeing the memory used by the original array
+            setattr(self, attr, getattr(self, attr)[:, :self.size].copy())
 
 
 def get_tige_border(xi, yi, image, seuil_coupure=0.1):
@@ -769,6 +755,8 @@ class TraiteImageThread:
                                self.step, self.Np, seuil_i, percent_diam_i, self.show_tige,
                                self.rayonfilter, target, self.output_fig)
 
+        # Most of the allocated memory is useless
+        self.tige_data.crop()
         return self.image_num, self.tige_data
 
     def __str__(self):
@@ -993,23 +981,22 @@ def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=
     # Wait untill all task have been done
     tasks.join()
 
-    output_data = TigesManager(len(xypoints), num_images, memory_size)
-
-    # Retrive all_data
+    # Retrieve all data
     all_results = {}
     for i in range(len(imgs)):
         img_num, tigedata = results.get()
-        all_results[img_num] = tigedata
-        if tigedata is None:  # the detection failed on this image
-            continue
+        if tigedata is not None:  # None if the detection failed on this image
+            all_results[img_num] = tigedata
 
+    # The size of the arrays is given by the longest organ among all images
+    size = max([tigedata.size for tigedata in all_results.values()], default=1)
+    output_data = TigesManager(len(xypoints), num_images, size)
+    for img_num, tigedata in all_results.items():
         for attr in ['diam', 'xc', 'yc', 'theta', 'xb1', 'yb1', 'xb2', 'yb2']:
-            getattr(output_data, attr)[:,img_num,:] = getattr(tigedata, attr)
+            getattr(output_data, attr)[:,img_num,:tigedata.size] = getattr(tigedata, attr)
 
     print("Done in %f s" % (time.time() - ta))
 
-    print('Compress data')
-    output_data.compress_data()
     infos = [{'imgname': iname, 'iimg': ii} for ii, iname in enumerate(imgs)]
 
     output = {'tiges_data': output_data, 'tiges_info': infos}

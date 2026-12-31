@@ -1082,6 +1082,36 @@ def save_tige_name(hdf5file, tige_id, tige_name):
              h5path='/data/tige%i'%tige_id,
              mode="a")
 
+def get_marks(hdf5file):
+    """
+    Return the list of Lagrangian marks, as dictionaries.
+
+    Marks are stored in '/marks/mark{name}', with the following data:
+        - name : int
+        - image : int, index of the image on which the mark is drawn
+        - start, end : ends of the mark, [x, y] in pixels
+        - organ : int, index of the organ in the HDF5 file
+    """
+    with h5py.File(hdf5file, 'r') as f:
+        marks = []
+        for group in f['marks'].values() if 'marks' in f else []:
+            marks.append({'name': int(group['name'][()]),
+                          'image': int(group['image'][()]),
+                          'organ': int(group['organ'][()]),
+                          'start': group['start'][:],
+                          'end': group['end'][:]})
+    return sorted(marks, key=lambda mark: mark['name'])
+
+def save_marks(hdf5file, marks):
+    """Save a list of marks (see 'get_marks'), in place of the existing ones."""
+    with h5py.File(hdf5file, 'a') as f:
+        if 'marks' in f:
+            del f['marks']
+        for mark in marks:
+            group = f.create_group('marks/mark%i' % mark['name'])
+            for key in ('name', 'image', 'organ', 'start', 'end'):
+                group[key] = mark[key]
+
 def get_tigesmanager(hdf5file):
     """
     Fonction pour créer un objet TigesManager de new_libgravimacro à
