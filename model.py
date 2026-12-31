@@ -281,6 +281,21 @@ class Interekt:
         self.organ_data = h5store.get_tigesmanager(self.hdf5_file)
 
 
+    @staticmethod
+    def count_images_in_hdf5_file(hdf5_file):
+        """Return the number of images in a file, without loading it."""
+        return h5store.get_number_of_images(hdf5_file)
+
+    def close_hdf5_file(self):
+        """Forget the current file."""
+        self.hdf5_file = None
+        self.forget_data()
+        self.nb_images = 0
+        self.nb_organs = 0
+        self.organ_names = self.organ_bases = self.organ_data = None
+        self.photo_times = None
+        self.steady_state_image = None
+
     def load_hdf5_file(self, hdf5_file):
         """Load data from a HDF5 file into Interekt."""
         self.hdf5_file = hdf5_file
@@ -1174,6 +1189,41 @@ class Interekt:
         self.replace_organ_data_dict("growth_data", growth_data, organ_index)
         return growth_data
 
+    def get_growth_points(self, organ_index):
+        """
+        Return the two points (time, length) previously used for estimating the
+        growth rate, within the available times. None if there are not any, or
+        if they are not in the current units.
+        """
+        growth_data = self.get_growth_data(organ_index)
+        if not all(key in growth_data for key in ("t1", "t2", "L1", "L2")):
+            return None
+        series = self.get_organ_series(organ_index)
+        try:
+            self._check_units(growth_data, series)
+        except AnalysisError:
+            return None
+        t_min, t_max = series.times[0], series.times[-1]
+        points = [(min(max(float(growth_data[f"t{i}"]), t_min), t_max),
+                   float(growth_data[f"L{i}"])) for i in (1, 2)]
+        if isnan(array(points)).any() or points[0][0] == points[1][0]:
+            return None
+        return points
+
+    def get_fitted_lengths(self, organ_index):
+        """
+        Return the lengths over time according to the growth rate, and the range
+        of images (slice) in which it was estimated.
+        """
+        series = self.get_organ_series(organ_index)
+        growth_data = self.get_growth_data(organ_index)
+        if "dLdt" not in growth_data:
+            raise AnalysisError("no growth rate")
+        i1, i2 = analysis.fit_range(
+            series.times, growth_data["t1"], growth_data["t2"])[2:]
+        return (analysis.fitted_lengths(series.times, growth_data, series.time_unit),
+                slice(i1, i2 + 1))
+
     def estimate_growth_length(self, organ_index, s_gz0=None):
         """
         Estimate and save the length of the growth zone of an organ.
@@ -1253,10 +1303,15 @@ class Interekt:
         self.save_organ_data_dict({"beta_data": beta_data}, organ_index)
         return beta_data, line
 
-    def get_angle_deviations(self, organ_index):
-        """Return the times and the angle deviations between tip and base (degrees)."""
+    def get_reference_tip_angles(self, organ_index):
+        """Return tip angles (degrees) as if the organ was oriented to the right."""
         series = self.get_organ_series(organ_index)
-        return series.times, analysis.angle_deviations_from_base(
+        return analysis.reference_orientation(series.angles, series.tip_angles)[1]
+
+    def get_angle_deviations(self, organ_index):
+        """Return the angle deviations between the tip and the base (degrees)."""
+        series = self.get_organ_series(organ_index)
+        return analysis.angle_deviations_from_base(
             series.angles, series.tip_angles)
 
     def estimate_gamma(self, organ_index, t1=None, t2=None):
@@ -1282,7 +1337,8 @@ class Interekt:
                 raise AnalysisError("no growth length")
             self._check_units(growth_data, series)
             RER = growth_data["RER"]
-        times, angle_deviations = self.get_angle_deviations(organ_index)
+        times = series.times
+        angle_deviations = self.get_angle_deviations(organ_index)
 
         def fit(t1, t2):
             return analysis.fit_gamma(times, angle_deviations, series.time_unit,
@@ -1396,6 +1452,16 @@ class Interekt:
                 self.save_marks(marks)
                 return True
         return False
+
+    def get_skeletons(self, organ_index):
+        """
+        Return the raw coordinates (in pixels) of an organ on all images, as two
+        masked arrays (nb_images × nb_points).
+        """
+        if self.organ_data is None:
+            raise AnalysisError("organ not processed")
+        return (ma.masked_invalid(self.organ_data.xc[organ_index]),
+                ma.masked_invalid(self.organ_data.yc[organ_index]))
 
     def _get_skeleton(self, organ_index, image):
         """Return the raw coordinates (in pixels) of an organ on an image."""

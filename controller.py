@@ -2,6 +2,10 @@
 # -*- coding: utf-8 -*-
 
 """
+Controller of the Model-View-Controller design pattern.
+
+It passes the requests of the View on to the Model. Methods which are not
+commented here are documented in 'model.py'.
 """
 
 class Controller():
@@ -13,6 +17,18 @@ class Controller():
     def set_hdf5_file(self, hdf5_file):
         """Set the HDF5 file in the Model."""
         self.model.hdf5_file = hdf5_file
+
+    def close_hdf5_file(self):
+        """Forget the current file."""
+        self.model.close_hdf5_file()
+
+    def count_images_in_hdf5_file(self, hdf5_file):
+        """Return the number of images in a file which is not loaded yet."""
+        return self.model.count_images_in_hdf5_file(hdf5_file)
+
+    def import_images(self, image_paths, hdf5_file, progress=None):
+        """Store images in a new HDF5 file, and load it."""
+        self.model.import_images(image_paths, hdf5_file, progress=progress)
 
     def load_data_from_hdf5_file(self, hdf5_file):
         """Load data from a HDF5 file and postprocess them."""
@@ -99,7 +115,8 @@ class Controller():
 
     def is_processing(self):
         """Return True if image processing is ongoing in the Model."""
-        return self.model.processing_thread.is_alive()
+        thread = self.model.processing_thread
+        return thread is not None and thread.is_alive()
 
     def get_processing_info(self):
         """Return information on ongoing image processing in the Model.
@@ -119,19 +136,18 @@ class Controller():
         if self.is_processing():
             # Update progress bar in the View
             processing_info = self.get_processing_info()
-            self.view.update_progress_bar(processing_info)
+            if processing_info is not None:
+                self.view.update_progress_bar(processing_info)
             # Wait a bit before next check
             self.view.parent.after(20, self.check_process)
         else:
-            print("Image processing completed")
-            self.take_action_after_skeleton_extraction()
-            # Replot the current image, with the organ skeletons
-            self.view.replot_everything()
-            # Update widgets
-            self.view.update_progress_bar()
-            self.view.update_button_states()
-            # Restore focus on the current canvas
-            self.view.restore_focus()
+            error = None
+            try:
+                self.take_action_after_skeleton_extraction()
+            except Exception as e:
+                print(f"Error during image processing: {e!r}")
+                error = e
+            self.view.on_process_completed(error)
 
     def take_action_after_skeleton_extraction(self):
         """Called after skeleton extraction is completed.
@@ -143,8 +159,8 @@ class Controller():
         self.model.processing_thread.join()
         self.model.processing_info = None
         self.model.process_data()
-        self.model.postprocess_data(save=True)
         self.model.load_organ_data()
+        self.model.postprocess_data(save=True)
 
     def postprocess_data(self, save=True):
         """Launch postprocessing of extracted data in the Model."""
@@ -200,17 +216,6 @@ class Controller():
         """
         return self.model.make_image_time_interval_valid_or_None(image_time_interval)
 
-#    def has_photo_timestamps(self):
-#        """Return True if photo timestamps were extracted. False otherwise."""
-#        if self.model.photo_times:
-#            return True
-#        else:
-#            return False
-#
-#    def set_photo_times(self, photo_times):
-#        """Set the photo creation times in the Model."""
-#        self.model.photo_times = photo_times
-
     def get_time_data(self, unit=None):
         """Return useful time-related variables.
 
@@ -260,12 +265,19 @@ class Controller():
 
     def get_number_of_marks(self):
         """Get the number of marks from the Model."""
-        #TODO
-        return 0
+        return self.model.get_number_of_marks()
 
-#     def get_organ_indices(self):
-#         """Return the list of indices under which the organs are saved."""
-#         return self.model.get_organ_indices()
+    def get_marks(self):
+        """Get the list of marks (dictionaries) from the Model."""
+        return self.model.get_marks()
+
+    def add_mark(self, image, start, end):
+        """Add a mark. Return False if it does not cross any organ."""
+        return self.model.add_mark(image, start, end)
+
+    def remove_all_marks(self):
+        """Remove all marks from the Model."""
+        self.model.save_marks([])
 
     def get_organ_data(self):
         """Get data for all organs from the Model."""
@@ -312,6 +324,103 @@ class Controller():
         """
         return self.model.get_number_of_points_to_remove_from_organ_end(
                 organ_index=organ_index)
+
+    def set_number_of_points_to_remove_from_organ_end(self, nb_points, organ_index):
+        """Set the number of points to remove from the end of an organ."""
+        self.model.set_number_of_points_to_remove_from_organ_end(nb_points, organ_index)
+
+    def get_steady_state(self):
+        """
+        Return the index of the steady-state image (or None), and whether it is
+        excluded from time series.
+        """
+        return (self.model.steady_state_image,
+                self.model.exclude_steady_state_from_time_series)
+
+    def set_steady_state(self, image, exclude_from_time_series):
+        """Set the steady-state image, and whether time series exclude it."""
+        self.model.set_steady_state(image, exclude_from_time_series)
+
+    def set_growth_model(self, name):
+        """Set the theoretical model: "No model", "Linear growth", "AC" or "ACE"."""
+        self.model.model = name
+
+    ############################### Analyses ##################################
+
+    def get_processed_organs(self):
+        """Return the indices of the organs whose skeletons were extracted."""
+        return self.model.get_processed_organs()
+
+    def get_processed_organ_names(self):
+        """Return the names of the organs whose skeletons were extracted."""
+        return [self.model.organ_names[i] for i in self.model.get_processed_organs()]
+
+    def get_organ_series(self, organ_index, keep_steady_state=False):
+        """Return the scaled time series and profiles of an organ."""
+        return self.model.get_organ_series(
+            organ_index, keep_steady_state=keep_steady_state)
+
+    def get_skeletons(self, organ_index):
+        """Return the raw coordinates of an organ on all images, in pixels."""
+        return self.model.get_skeletons(organ_index)
+
+    def get_heatmaps(self, organ_index):
+        """Return the series of an organ, and its heatmaps on a regular grid."""
+        return self.model.get_heatmaps(organ_index)
+
+    def get_growth_data(self, organ_index):
+        """Return previous estimations of growth, as a dictionary."""
+        return self.model.get_growth_data(organ_index)
+
+    def get_growth_points(self, organ_index):
+        """Return the points previously used for estimating the growth rate."""
+        return self.model.get_growth_points(organ_index)
+
+    def get_fitted_lengths(self, organ_index):
+        """Return the lengths according to the growth rate, and the range of the fit."""
+        return self.model.get_fitted_lengths(organ_index)
+
+    def get_reference_tip_angles(self, organ_index):
+        """Return tip angles as if the organ was oriented to the right."""
+        return self.model.get_reference_tip_angles(organ_index)
+
+    def get_angle_deviations(self, organ_index):
+        """Return the angle deviations between the tip and the base."""
+        return self.model.get_angle_deviations(organ_index)
+
+    def estimate_growth_rate(self, organ_index, point_1, point_2):
+        """Estimate and save the growth rate from two points of the growth curve."""
+        return self.model.estimate_growth_rate(organ_index, point_1, point_2)
+
+    def estimate_growth_length(self, organ_index, s_gz0=None):
+        """Estimate and save the length of the growth zone."""
+        return self.model.estimate_growth_length(organ_index, s_gz0)
+
+    def estimate_beta(self, organ_index, t1=None, t2=None):
+        """Estimate and save the graviceptive sensitivity β or β̃."""
+        return self.model.estimate_beta(organ_index, t1, t2)
+
+    def estimate_gamma(self, organ_index, t1=None, t2=None):
+        """Estimate and save the proprioceptive sensitivities γ and γ̃."""
+        return self.model.estimate_gamma(organ_index, t1, t2)
+
+    def estimate_balance_number(self, organ_index):
+        """Estimate and save the balance number B."""
+        return self.model.estimate_balance_number(organ_index)
+
+    ################################ Exports ##################################
+
+    def export_global_time_series(self, file_name, with_skeletons=False):
+        """Export the time series of all organs into a single csv file."""
+        self.model.export_global_time_series(file_name, with_skeletons)
+
+    def export_phenotypes(self, file_name):
+        """Export the estimated parameters of all organs into a csv file."""
+        self.model.export_phenotypes(file_name)
+
+    def export_profile(self, file_name, organ_index, image):
+        """Export the profile of an organ on a given image into a csv file."""
+        self.model.export_profile(file_name, organ_index, image)
 
     def export_time_series(
         self,
