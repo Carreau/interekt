@@ -61,6 +61,7 @@ The refactored version follows the Model-View-Controller design pattern:
 | `view.py` | View: main window, settings and export popups |
 | `analysis_windows.py` | View: one class for each window displaying an analysis |
 | `analysis.py` | Estimation of growth, β, γ, B, etc., as functions of arrays |
+| `movement_fit.py` | Estimation of β, γ and B from the whole movement (AC model) |
 | `new_libgravimacro.py` | Skeleton extraction, smoothing, angles and curvatures |
 | `interekt_hdf5_store.py` | Reading and writing of the HDF5 files |
 | `interekt.py` | Former, monolithic version |

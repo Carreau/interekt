@@ -18,6 +18,7 @@ from numpy import (array, arange, ones, full, ma, nan, nanmean, isnan,
 import pandas as pd
 
 import analysis
+import movement_fit
 from analysis import AnalysisError
 from new_libgravimacro import (ProcessImages, traite_tiges2,
                                compute_moving_window_size,
@@ -359,7 +360,8 @@ class Interekt:
             for organ_index in range(self.nb_organs):
 
                 # Delete all organ-related dictionaries in the HDF5 file
-                for dict_name in ('growth_data', 'B_data', 'beta_data', 'gamma_data'):
+                for dict_name in ('growth_data', 'B_data', 'beta_data', 'gamma_data',
+                                  'movement_data'):
                     self.delete_organ_data_dict(dict_name, organ_index)
 
                 hdf5_organ_index = self.get_hdf5_organ_index(organ_index=organ_index)
@@ -1352,6 +1354,34 @@ class Interekt:
         self.replace_organ_data_dict("gamma_data", gamma_data, organ_index)
         return gamma_data, line
 
+    def fit_movement(self, organ_index, t1=None, t2=None):
+        """
+        Estimate and save β, γ and the growth zone of the AC model, from the
+        angles at all points of the organ between times 't1' and 't2'. If they are
+        None, use the previous ones, or the whole recording.
+
+        The results are saved separately from those of the other estimations.
+
+        Returns
+        -------
+        data, s, measured, fitted : see 'movement_fit.fit_movement'
+        """
+        series = self.get_organ_series(organ_index)
+        if t1 is None or t2 is None:
+            previous = self.get_postprocessed_dict("movement_data", organ_index) or {}
+            # After a change of the image times, the previous range is meaningless.
+            if as_text(previous.get("time_unit")) == series.time_unit:
+                t1, t2 = previous["t1"], previous["t2"]
+        result = movement_fit.fit_movement(
+            series.times, series.s, series.angles, series.time_unit, t1, t2)
+        data = result[0]
+        data["time_unit"] = series.time_unit
+        data["length_unit"] = series.length_unit
+        data["beta_unit"] = f"{series.inv_length_unit}.{series.rate_unit}"
+        data["gamma_unit"] = series.rate_unit
+        self.replace_organ_data_dict("movement_data", data, organ_index)
+        return result
+
     @staticmethod
     def _check_units(growth_data, series):
         """The growth may have been estimated before a change of units."""
@@ -1771,6 +1801,8 @@ class Interekt:
             growth, beta, gamma, B = [
                 self.get_postprocessed_dict(name, organ_index=organ_index) or {}
                 for name in ("growth_data", "beta_data", "gamma_data", "B_data")]
+            movement = self.get_postprocessed_dict(
+                "movement_data", organ_index=organ_index) or {}
             row = {"organ_name": self.organ_names[organ_index]}
 
             if self.model == "AC":
@@ -1789,6 +1821,17 @@ class Interekt:
                 if "B" in B:
                     row["B"] = B["B"]
                     row["Lc"] = B["Lc"]
+                if "beta" in movement:
+                    # Estimations from the whole movement
+                    units = {"beta": as_text(movement["beta_unit"]),
+                             "gamma": as_text(movement["gamma_unit"]),
+                             "Lgz": as_text(movement["length_unit"])}
+                    for key, unit in units.items():
+                        row[f"movement_{key} ({unit})"] = movement[key]
+                        row[f"movement_{key}_error ({unit})"] = movement[f"{key}_error"]
+                    row["movement_B"] = movement["B"]
+                    row["movement_rms (deg)"] = movement["rms"]
+                    row["movement_warning"] = as_text(movement["warning"])
 
             elif self.model in ("ACE", "Linear growth"):
                 if self.model == "ACE":

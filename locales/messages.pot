@@ -865,3 +865,21 @@ msgstr ""
 msgid "Curvature and curving heatmap"
 msgstr ""
 
+
+msgid "Fit the whole movement (β, γ, B)"
+msgstr ""
+
+msgid "Fit of the whole movement"
+msgstr ""
+
+msgid "measured − fitted angle (deg)"
+msgstr ""
+
+msgid "Warning: the model does not describe\nthis movement well."
+msgstr ""
+
+msgid "Warning: this movement is not enough\nto determine β and γ."
+msgstr ""
+
+msgid " (± are minimum errors)"
+msgstr ""
