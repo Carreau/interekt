@@ -1,6 +1,17 @@
 # -*- coding: utf-8 -*-
 """
-Functions for processing images and computing useful data on the organ kinemtics.
+Portagee de la detection de tige de Olivier (en matlab) vers python
+
+Regroupe les differentes fonctions pour le traitements des images de la manip
+du gravitron.
+
+Version: 3.1
+Date: 19/04/2018
+
+Modif
+-----
+13/10/2016 Hugo: Clean the file libgravimacro to only keep one method and usefull functions
+
 """
 
 #try:
@@ -16,12 +27,11 @@ _iscv2 = False
 
 from math import factorial
 import numpy
-from numpy import (array, asarray, arange, linspace, uint8, ma,
-                   zeros, zeros_like, ones, ones_like, flatnonzero,
-                   concatenate, insert, vstack, hstack,
-                   diff, convolve, cumsum, gradient, sign,
+from numpy import (array, asarray, arange, linspace, ones, ones_like, uint8, ma,
+                   zeros, zeros_like, flatnonzero, concatenate, insert,
+                   diff, append, convolve, gradient, sign, vstack, hstack,
                    sin, cos, tan, arctan2, rad2deg, deg2rad, pi,
-                   sqrt, log, exp, std, nan, isnan, nanmax,
+                   sqrt, log, exp, std, cumsum, nan, isnan, nanmax,
                    searchsorted)
 from numpy.linalg import pinv
 
@@ -30,7 +40,7 @@ from scipy.stats import circmean  # for correct means of angular values
 from scipy import ndimage
 from scipy import signal
 from scipy import interpolate
-from scipy.interpolate import UnivariateSpline, make_smoothing_spline
+from scipy.interpolate import make_smoothing_spline
 import matplotlib.pyplot as plt
 
 import glob
@@ -269,27 +279,13 @@ class Tiges():
         self.xb2 = ma.masked_equal(self.xb2, 30000)
         self.yb2 = ma.masked_equal(self.yb2, 30000)
 
-    def compress_data(self):
-        """
-            Function to reduce array dimention to maximum point extracted in images
-        """
-
-        # Find the maximum of unmasked data using the first non-null sum on xc data
-        try:
-            iend_data = flatnonzero(self.xc.sum(axis=(0, 1)).mask == True)[0]
-        except:
-            iend_data = 0
-
-        if iend_data > 0:
-            # Loop over data to reduce them
-            self.diam = self.diam[:, :iend_data]
-            self.xc = self.xc[:, :iend_data]
-            self.yc = self.yc[:, :iend_data]
-            self.theta = self.theta[:, :iend_data]
-            self.xb1 = self.xb1[:, :iend_data]
-            self.xb2 = self.xb2[:, :iend_data]
-            self.yb1 = self.yb1[:, :iend_data]
-            self.yb2 = self.yb2[:, :iend_data]
+    def crop(self):
+        """Reduce the arrays to the size of the longest detected organ."""
+        detected = flatnonzero(~ma.getmaskarray(self.xc).all(axis=0))
+        self.size = int(detected.max()) + 1 if len(detected) else 1
+        for attr in ('diam', 'xc', 'yc', 'theta', 'xb1', 'yb1', 'xb2', 'yb2'):
+            # copy, for freeing the memory used by the original array
+            setattr(self, attr, getattr(self, attr)[:, :self.size].copy())
 
 
 def get_tige_border(xi, yi, image, seuil_coupure=0.1):
@@ -388,6 +384,15 @@ def get_min_max(z, coupure=0.1):
 
 
 
+def circular_mean(angles):
+    """
+    Circular mean of a few angles, in [0, 2π[.
+
+    Same result as 'scipy.stats.circmean', which is slow for small arrays.
+    """
+    return arctan2(sin(angles).mean(), cos(angles).mean()) % (2*pi)
+
+
 def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
                    seuil_coupure=0.2, percent_diam=1.4, show_tige=False, rayonfilter=True,
                    target=None, output_fig=None):
@@ -404,18 +409,12 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
     imp = image
     # Mon reglage avnt 0.9 et oliv 1.4
 
-    # Astuce pour petit grain de temps dans la boucle
-    add_tiges_pts = tige_table.add_point
-    tdiams = tige_table.diam
-    txcs = tige_table.xc
-    tycs = tige_table.yc
-    tthetas = tige_table.theta
-
-    # Pour test d'un buffer sur les distance
-    txb1 = tige_table.xb1
-    txb2 = tige_table.xb2
-    tyb1 = tige_table.yb1
-    tyb2 = tige_table.yb2
+    # Operations on masked arrays are slow: the loop works on the underlying
+    # data, and the points which were found are unmasked at the end.
+    columns = [tige_table.diam, tige_table.xc, tige_table.yc, tige_table.theta,
+               tige_table.xb1, tige_table.yb1, tige_table.xb2, tige_table.yb2]
+    diams, xcs, ycs, thetas, xb1s, yb1s, xb2s, yb2s = \
+        [ma.getdata(column)[id_tige] for column in columns]
 
     # ny, nx = shape(image)
     # fi = RectBivariateSpline(arange(nx), arange(ny), image.T, kx=1, ky=1 )
@@ -424,9 +423,9 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
     xc, yc, D, theta, b1, b2, cgray = get_tige_border(xi, yi, imp, seuil_coupure=seuil_coupure)
 
     # plot(xni, yni,'r')
-    # tige.add_point(cpt, D, xc, yc, theta, b1, b2, cgray)
     if b1 != 30000.0 and b2 != 30000.0:
-        add_tiges_pts(nbimage, id_tige, cpt, D, xc, yc, theta, b1[0], b1[1], b2[0], b2[1], cgray)
+        diams[cpt], xcs[cpt], ycs[cpt], thetas[cpt] = D, xc, yc, theta
+        (xb1s[cpt], yb1s[cpt]), (xb2s[cpt], yb2s[cpt]) = b1, b2
         cpt += 1
 
     # Pour le plot en live
@@ -441,8 +440,8 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
 
         # axt.imshow(image)
         linedetect, = axt.plot(xi, yi, color=(0, 1, 0), lw=2)
-        b1line, = axt.plot(txb1[id_tige, :], tyb1[id_tige, :], 'co', mec='c')
-        b2line, = axt.plot(txb2[id_tige, :], tyb2[id_tige, :], 'go', mec='g')
+        b1line, = axt.plot(xb1s[:cpt], yb1s[:cpt], 'co', mec='c')
+        b2line, = axt.plot(xb2s[:cpt], yb2s[:cpt], 'go', mec='g')
         # fig.show()
         fig.canvas.draw()
 
@@ -460,25 +459,22 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
             if show_tige:
                 # plt.figure('test')
                 linedetect.set_data(xi, yi)
-                b1line.set_data([txb1[id_tige, :], tyb1[id_tige, :]])
-                b2line.set_data([txb2[id_tige, :], tyb2[id_tige, :]])
+                b1line.set_data(xb1s[:cpt], yb1s[:cpt])
+                b2line.set_data(xb2s[:cpt], yb2s[:cpt])
                 # plot( [xi[0], xi[-1]], [yi[0], yi[-1]] , 'r--')
                 fig.canvas.draw()
 
             # print theta, xc, yc
             # Angle et projection pour le tir suivant ATTENTION AU MASQUE
             # 0ld 1.4
-            buffD = tdiams[id_tige, :cpt]
-            if len(buffD) > bufferangle:
-                RR = percent_diam * buffD[-bufferangle:].mean()
-            else:
-                RR = percent_diam * buffD.mean()
+            RR = percent_diam * diams[max(cpt - bufferangle, 0):cpt].mean()
+            sin_theta, cos_theta = sin(theta), cos(theta)
 
             # Oldway
-            x1n = xc - step * sin(theta) - RR * cos(theta)
-            y1n = yc - step * cos(theta) + RR * sin(theta)
-            x2n = xc - step * sin(theta) + RR * cos(theta)
-            y2n = yc - step * cos(theta) - RR * sin(theta)
+            x1n = xc - step * sin_theta - RR * cos_theta
+            y1n = yc - step * cos_theta + RR * sin_theta
+            x2n = xc - step * sin_theta + RR * cos_theta
+            y2n = yc - step * cos_theta - RR * sin_theta
 
             dx = (x2n - x1n) / float(Np - 1)
             dy = (y2n - y1n) / float(Np - 1)
@@ -492,23 +488,18 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
             if xc != 30000.0 and yc != 30000.0:
 
                 # Save tige data
+                diams[cpt], xcs[cpt], ycs[cpt], thetas[cpt] = D, xc, yc, thetat
+                (xb1s[cpt], yb1s[cpt]), (xb2s[cpt], yb2s[cpt]) = b1, b2
 
-                add_tiges_pts(nbimage, id_tige, cpt, D, xc, yc, thetat, b1[0], b1[1], b2[0], b2[1], cgray)
-
-                buffx = txcs[id_tige, :cpt]
-                buffy = tycs[id_tige, :cpt]
-                bufftheta = tthetas[id_tige, :cpt]
-
-                if len(buffx) > bufferangle:
-                    # OLD VERSION RACINE SANS THETATMP just bufferanglemean ... car bug quand entre une certaine valeur
-                    # CAR singularité quand on passe de -180 a +180 (vers le bas aligné avec g !!!!) ou de +0 à -0
-                    # BUG RESOLVED WITH CIRCMEAN
-
-                    thetatmp = circmean(arctan2(-diff(buffx[-bufferangle // 2:]),
-                                        -diff(buffy[-bufferangle // 2:])))
-                    theta = circmean(ma.hstack([bufftheta[-bufferangle:], thetatmp]))
-                    # print theta
-                    tthetas[id_tige, cpt] = theta
+                if cpt > bufferangle:
+                    # The angle is averaged over the previous points, with the
+                    # circular mean because of the singularity between -180 and
+                    # +180 (downward organ).
+                    last = slice(cpt - (bufferangle + 1) // 2, cpt)
+                    thetatmp = circular_mean(arctan2(-diff(xcs[last]), -diff(ycs[last])))
+                    theta = circular_mean(
+                        append(thetas[cpt - bufferangle:cpt], thetatmp))
+                    thetas[cpt] = theta
 
                 cpt += 1
 
@@ -517,7 +508,7 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
 
             # coupure sur le rayon si trop petit
             if rayonfilter:
-                buffR = tdiams[id_tige, :cpt]
+                buffR = diams[:cpt]
                 if len(buffR) > 10:
                     Rmean = buffR[:-10].mean()
                 else:
@@ -543,6 +534,10 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
             if not passflag:
                 # Stop iteration
                 break
+
+    for column in columns:
+        # 'column' was created by 'masked_equal': its mask is a full array
+        column[id_tige, :cpt] = ma.getdata(column)[id_tige, :cpt]
 
 
 ###############################################################################
@@ -735,7 +730,7 @@ class TraiteImageThread:
             target = None
             if i in self.end_points:
                 target = {'xc': float(self.end_points[i]['xc'][self.image_num]),
-                          'yc': float(sefl.end_points[i]['yc'][self.image_num]),
+                          'yc': float(self.end_points[i]['yc'][self.image_num]),
                           'R': float(self.end_points[i]['R'])}
 
             if self.method == "Olivier":
@@ -759,6 +754,8 @@ class TraiteImageThread:
                                self.step, self.Np, seuil_i, percent_diam_i, self.show_tige,
                                self.rayonfilter, target, self.output_fig)
 
+        # Most of the allocated memory is useless
+        self.tige_data.crop()
         return self.image_num, self.tige_data
 
     def __str__(self):
@@ -796,11 +793,12 @@ class Worker(multiprocessing.Process):
             except Exception as e:
                 print('Detection Failed')
                 print(e)
-                task_result = None
+                # The organs will be considered as undetected on this image
+                task_result = (getattr(next_task, 'image_num', None), None)
                 traceback.print_exc()
 
+            self.result_queue.put(task_result)
             self.task_queue.task_done()
-            self.result_queue.put( task_result )
 
 def adjust_image(image, rois, gains, cut_off, disk_size):
     """
@@ -899,7 +897,7 @@ def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=
     if isinstance(file_names, list):
         imgs = file_names
         use_h5 = False
-    elif isinstance(file_names, str) or isinstance(file_names, unicode):
+    elif isinstance(file_names, str):
         if 'h5' in os.path.splitext(file_names)[-1]:
 #             print(u"Images obtenues à partir du fichier h5 %s" % file_names)
             imgs = arange(0, h5store.get_number_of_images(file_names))
@@ -982,21 +980,28 @@ def ProcessImages(file_names, num_images, num_tiges, step=0.3, seuil="auto", Np=
     # Wait untill all task have been done
     tasks.join()
 
-    output_data = TigesManager(len(xypoints), num_images, memory_size)
-
-    # Retrive all_data
+    # Retrieve all data
     all_results = {}
     for i in range(len(imgs)):
         img_num, tigedata = results.get()
-        all_results[img_num] = tigedata
+        if tigedata is not None:  # None if the detection failed on this image
+            all_results[img_num] = tigedata
 
+    # Wait until the workers have exited. They inherit the files open when they are
+    # created, and as long as one of them is alive, the HDF5 file may stay locked,
+    # which prevents the results from being saved.
+    for w in workers:
+        w.join()
+
+    # The size of the arrays is given by the longest organ among all images
+    size = max([tigedata.size for tigedata in all_results.values()], default=1)
+    output_data = TigesManager(len(xypoints), num_images, size)
+    for img_num, tigedata in all_results.items():
         for attr in ['diam', 'xc', 'yc', 'theta', 'xb1', 'yb1', 'xb2', 'yb2']:
-            getattr(output_data, attr)[:,img_num,:] = getattr(tigedata, attr)
+            getattr(output_data, attr)[:,img_num,:tigedata.size] = getattr(tigedata, attr)
 
     print("Done in %f s" % (time.time() - ta))
 
-    print('Compress data')
-    output_data.compress_data()
     infos = [{'imgname': iname, 'iimg': ii} for ii, iname in enumerate(imgs)]
 
     output = {'tiges_data': output_data, 'tiges_info': infos}
@@ -1149,7 +1154,13 @@ def compute_moving_window_size(tiges_data, tige_id, hdf5file, image=None, mask=N
     return W
 
 
-def compute_splines(s, x, y, smoothing_prefactor=5*10**-2, endpoint_overweight=19, k=5):
+# Method used by default for smoothing skeletons with splines.
+# See 'compute_splines' for the possible values.
+SPLINE_METHOD = "splrep"
+
+
+def compute_splines(s, x, y, smoothing_prefactor=5*10**-2, endpoint_overweight=19, k=5,
+                    method=None):
     """
     Compute splines x = f1(s) and y = f2(s) describing a smoothed organ.
 
@@ -1164,13 +1175,16 @@ def compute_splines(s, x, y, smoothing_prefactor=5*10**-2, endpoint_overweight=1
         y-coordinates of points along the organ.
     smoothing_prefactor : float, default: 5*10**-2
         The actual smpoothing factor will be
-        smoothing_prefactor * len(s).
-        For motivations, see
+        smoothing_prefactor * len(s). For motivations, see
         https://github.com/scipy/scipy/issues/11916
     endpoint_overweight : float, default: 10
         Added weight to the endpoints of the organ.
     k : int, default:5
-        Degree of the splines.
+        Degree of the splines (only used by the "splrep" method).
+    method : {"splrep", "penalized"}, default: SPLINE_METHOD
+        "splrep" uses FITPACK smoothing splines, "penalized" uses
+        scipy.interpolate.make_smoothing_spline. The two methods do not give
+        the same amount of smoothing for a given 'smoothing_prefactor'.
 
     Returns
     -------
@@ -1181,20 +1195,34 @@ def compute_splines(s, x, y, smoothing_prefactor=5*10**-2, endpoint_overweight=1
         A tuple (t,c,k) containing the vector of knots, the B-spline
         coefficients, and the degree of the spline y = f2(s).
     """
+    if method is None:
+        method = SPLINE_METHOD
+    if method == "penalized":
+        weights = ones_like(s)
+        weights[[0, -1]] *= endpoint_overweight
+        # On synthetic images, a penalty of 1 (first used with this method) leaves
+        # errors several times larger than the curvature itself. A penalty of 10^4
+        # gives errors similar to those of the "splrep" method. It depends on the
+        # detection step, and on the size of the organ in pixels.
+        penalty = 10**4 * smoothing_prefactor / (5*10**-2)
+        return (make_smoothing_spline(s, x, weights, lam=penalty).tck,
+                make_smoothing_spline(s, y, weights, lam=penalty).tck)
+
     # weights for x coordinates
-    w_x = ones_like(x)
+    # (a perfectly straight horizontal or vertical organ has a null deviation)
+    w_x = 1/(std(x) or 1) * ones(len(x))
     w_x[0] *= endpoint_overweight
     w_x[-1] *= endpoint_overweight
     # weight for y coordinates
-    w_y = ones_like(y)
+    w_y = 1/(std(y) or 1) * ones(len(y))
     w_y[0] *= endpoint_overweight
     w_y[-1] *= endpoint_overweight
     # smoothing factor
     smoothing_factor = smoothing_prefactor * len(s)
     # x-spline and y-spline
-    bspline_x = make_smoothing_spline(s, x, w_x, lam=smoothing_prefactor)
-    bspline_y = make_smoothing_spline(s, y, w_y, lam=smoothing_prefactor)
-    return bspline_x.tck, bspline_y.tck
+    tck_x = interpolate.splrep(s, x, s=smoothing_factor, w=w_x, k=k)
+    tck_y = interpolate.splrep(s, y, s=smoothing_factor, w=w_y, k=k)
+    return tck_x, tck_y
 
 
 def compute_angles_from_splines(s, tck_x, tck_y, is_root=False):
@@ -1285,8 +1313,7 @@ def traite_tige2(xc, yc, R, step,
     spline_smoothing: Bool, default: False
         If True, apply spline smoothing instead of rolling average.
     smoothness_tuning_factor: float, default is 1
-        Multiplicative factor for tuning the smoothness parameter of the
-        splines.
+        Multiplicative factor for tuning the smoothness of the splines.
     angle_0_360: Bool, default: False
         If True, angles are kept between 0 and 360 degrees.
     is_root: Bool, default: False
@@ -1308,9 +1335,10 @@ def traite_tige2(xc, yc, R, step,
         Radius along the tige.
     """
     # exclude non-valid data
-    xc = xc[~xc.mask]
-    yc = yc[~yc.mask]
-    R = R[~R.mask]
+    # ('mask' is a mere scalar if there is no invalid data)
+    xc = xc[~ma.getmaskarray(xc)]
+    yc = yc[~ma.getmaskarray(yc)]
+    R = R[~ma.getmaskarray(R)]
 
     # remove end points according to cutoff
     stop = int(max(len(xc) - cutoff, 0))
@@ -1330,7 +1358,7 @@ def traite_tige2(xc, yc, R, step,
     L = sqrt(x[-1]**2 + y[-1]**2)
 
     if spline_smoothing:
-        k = 5  # spline degree
+        k = 5  # degree of the splines, see 'compute_splines'
         if len(x) <= k:
             return None, None, None, None, None, None
 
@@ -1340,16 +1368,10 @@ def traite_tige2(xc, yc, R, step,
         s_raw = cumsum(sqrt(numpy.sum(diff(points, axis=1)**2, axis=0)))
         s_raw = insert(s_raw, 0, 0)
 
-        # The smoothing prefactor uses '5*10**-2' as its base value
-        # and is adjusted using the 'smoothness_tuning_factor'.
-        # See 'https://github.com/scipy/scipy/issues/11916'
-        # for the choice of the base value.
-        smoothing_prefactor = 5*10**-2 * smoothness_tuning_factor
-#         print(f"Smoothing prefactor = {smoothing_prefactor}")
-
         # x-spline and y-spline or raw data
         tck_x, tck_y = compute_splines(s_raw, x, y,
-                                       smoothing_prefactor=smoothness_tuning_factor)
+                                       smoothing_prefactor=5*10**-2
+                                       * smoothness_tuning_factor)
         smoothed_x = interpolate.splev(s_raw, tck_x, der=0)
         smoothed_y = interpolate.splev(s_raw, tck_y, der=0)
         points_fitted = vstack((smoothed_x, smoothed_y))
@@ -1369,7 +1391,7 @@ def traite_tige2(xc, yc, R, step,
 
         tck_x_arclength, tck_y_arclength = compute_splines(
                 s_arclength, smoothed_resampled_x, smoothed_resampled_y,
-                smoothing_prefactor=smoothness_tuning_factor)
+                smoothing_prefactor=2*10**-6)
         smoothed_x_arclength = interpolate.splev(s_arclength, tck_x_arclength, der=0)
         smoothed_y_arclength = interpolate.splev(s_arclength, tck_y_arclength, der=0)
 
@@ -1377,9 +1399,8 @@ def traite_tige2(xc, yc, R, step,
 
         angles = compute_angles_from_splines(
                 s, tck_x_arclength, tck_y_arclength, is_root=is_root)
-        curvatures = compute_curvatures(
-                s, tck_x_arclength, tck_y_arclength, is_root=is_root, rectify=True)
-
+        curvatures = compute_curvatures(s, tck_x_arclength, tck_y_arclength,
+                                        rectify=True)
         #TODO
         # Reparametrize R so that it is a function of the new s
 
@@ -1417,7 +1438,7 @@ def traite_tige2(xc, yc, R, step,
         R = R[:len(s)]
 
     if angle_0_360:
-        angles = abs(angles) % 2*pi
+        angles = abs(angles) % (2*pi)
 
     return smoothed_x, smoothed_y, s, angles, curvatures, R
 
@@ -1445,8 +1466,7 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
     spline_smoothing: Bool, default False
         If True, apply spline smoothing instead of rolling average.
     smoothness_tuning_factor: float, default is 1
-        Multiplicative factor for tuning the smoothness parameter of the
-        splines.
+        Multiplicative factor for tuning the smoothness of the splines.
     angle_0_360: Bool
         If True, angles are kept between 0 and 360 degrees.
     is_root: Bool, default: False
@@ -1502,6 +1522,9 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
     radii = ma.masked_equal(zeros((Ntige, Ntime, Max_tige_lengh)) + bad_value, bad_value)
     measure_zone = []  # List to store indices where we do the mean of values
 
+    R = tiges.diam / 2
+    R_mean = R.mean()
+
     # boucle sur les tiges
     for i in range(Ntige):
         measure_zone_t = []
@@ -1511,7 +1534,6 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
             tmp = ma.masked_invalid(tiges.xc[itige[i], t, :])
 
             if len(tmp[~tmp.mask]) > 1:
-                R = tiges.diam / 2
                 xt, yt, st, angles_t, curvatures_t, radii_t = \
                         traite_tige2(tiges.xc[itige[i], t, :],
                                      tiges.yc[itige[i], t, :],
@@ -1537,7 +1559,7 @@ def traite_tiges2(tiges, itige=None, step=0.3, cutoffs=None, causette=True,
                     curvatures[i, t, :len(curvatures_t)] = curvatures_t
                     radii[i, t, :len(radii_t)] = radii_t
 
-                    W = round(R.mean() / step)   #  size of the smoothing window
+                    W = round(R_mean / step)   #  size of the smoothing window
                     di = round(1.5 * W)
                     measure_zone_t += [(-(W + di), -W)]
 
@@ -1616,12 +1638,17 @@ def interpolate_on_regularly_spaced_grid(s, *value_arrays):
         i += 1
         value_array_reg = zeros_like(value_array) * nan
         for ti in time_steps:
+            if isnan(value_array[ti]).all():
+                # The organ was not detected on this image
+                continue
             if isnan(value_array[ti,-1]):
                 # Find index of first NaN element
                 imax = flatnonzero(isnan(value_array[ti])).min()
             else:
                 # Otherwise, use all points
                 imax = nb_points
+            if imax < 2:
+                continue
             # Take only the relevant part of the irregularly-spaced array
             s_ti_max = s[ti,imax-1]
             # Corresponding max index of the regularly-spaced array

@@ -1,0 +1,8 @@
+numpy
+scipy>=1.10
+pandas
+matplotlib>=3.8
+scikit-image
+h5py
+imageio
+Pillow

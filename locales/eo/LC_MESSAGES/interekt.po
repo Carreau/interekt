@@ -4,7 +4,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: 2021-04-09\n"
-"POT-Creation-Date: 2025-05-06 11:05+0200\n"
+"POT-Creation-Date: 2026-09-30 17:47+0200\n"
 "PO-Revision-Date: 2022-08-04 09:15+0100\n"
 "Last-Translator: Felix Hartmann <felix.hartmann@inrae.fr>\n"
 "Language-Team: Esperanto\n"
@@ -15,87 +15,139 @@ msgstr ""
 "Generated-By: pygettext.py 1.5\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: view.py:148
+#: interekt.py:268
+msgid "Loading data"
+msgstr "Enlegado de datumoj"
+
+#: interekt.py:318
+msgid "List of open images"
+msgstr "Listo de malfermitaj bildoj"
+
+#: interekt.py:471
 msgid "Export time series"
 msgstr "Eksporti tempajn seriojn"
 
-#: view.py:217
+#: interekt.py:541
 msgid "Export time series and skeletons"
 msgstr "Eksporti tempajn seriojn kaj skeletojn"
 
-#: view.py:431 view.py:3678 view.py:3816
-msgid "Tip angle and length"
-msgstr "Pintangulo kaj longo"
+#: interekt.py:613
+msgid "Choose a directory for saving organ data"
+msgstr "Elektu dosierujon por konservi datenojn de organo"
 
-#: view.py:565 view.py:3682 view.py:3819
-msgid "Mean radius and curvature"
-msgstr "Averaĝa radio kaj kurbeco"
-
-#: view.py:588
-msgid "mean radius"
-msgstr "averaĝa radiuso"
-
-#: view.py:595
-msgid "mean curvature"
-msgstr "averaĝa kurbeco"
-
-#: view.py:672
+#: interekt.py:691 interekt.py:1631 interekt.py:1808
 msgid ""
 "Spatiotemporal heatmaps cannot be created from a series of less then two "
 "images."
 msgstr ""
 "Ne eblas krei spacotempajn varmomapojn el serio da malpli ol du bildoj."
 
-#: view.py:673
+#: interekt.py:692 interekt.py:1632 interekt.py:1809
 msgid "Not enough images"
 msgstr "Ne sufiĉe da bildoj"
 
-#: view.py:829 view.py:3688 view.py:3823
+#: interekt.py:705
+msgid "Export curvature heatmap"
+msgstr "Eksporti kurbeco-varmomapojn"
+
+#: interekt.py:746
+msgid "Image processing"
+msgstr "Bildotraktado"
+
+#: interekt.py:1072
+msgid "Export data from organ"
+msgstr "Eksporti organodatumojn"
+
+#: interekt.py:1148
+msgid "Settings for organ"
+msgstr "Organo-agordoj"
+
+#: interekt.py:1153
+msgid "Organ name:"
+msgstr "Organonomo:"
+
+#: interekt.py:1158
+msgid "Threshold sensitivity:"
+msgstr "Sojla distingivo:"
+
+#: interekt.py:1168
+msgid "Diameter detection range:"
+msgstr "Diametra amplekso por detekto:"
+
+#: interekt.py:1180 interekt.py:3807
+msgid "Save"
+msgstr "Konservi"
+
+#: interekt.py:1185
+msgid "Export organ at"
+msgstr "Eksporti la organon ĉe"
+
+#: interekt.py:1186
+msgid "to csv."
+msgstr "al csv."
+
+#: interekt.py:1243 interekt.py:4763 interekt.py:4857
+msgid "Tip angle and length"
+msgstr "Pintangulo kaj longo"
+
+#: interekt.py:1377 interekt.py:4767 interekt.py:4860
+msgid "Mean radius and curvature"
+msgstr "Averaĝa radio kaj kurbeco"
+
+#: interekt.py:1401
+msgid "mean radius"
+msgstr "averaĝa radiuso"
+
+#: interekt.py:1408
+msgid "mean curvature"
+msgstr "averaĝa kurbeco"
+
+#: interekt.py:1499 interekt.py:4770 interekt.py:4862
 msgid "Angles and curvatures"
 msgstr "Anguloj kaj kurbecoj"
 
-#: view.py:980
-msgid "Estimation of the growth rate for organ"
-msgstr "Pritakso de la kreskorapideco por la organo"
+#: interekt.py:2013
+msgid "Estimation of the growth rate"
+msgstr "Pritakso de la kreskorapideco"
 
-#: view.py:1196
+#: interekt.py:2229
 msgid "Not implemented"
 msgstr "Ne realigita"
 
-#: view.py:1197
+#: interekt.py:2230
 msgid ""
 "The estimation of the growth length has not beem implemented for this model."
 msgstr "La pritakso de la kreskolongo ne estas realigita por tiu modelo."
 
-#: view.py:1254
-msgid "Estimation of the growth length for organ"
-msgstr "Pritakso de la kreskolongo por la organo"
+#: interekt.py:2288
+msgid "Estimation of the growth length"
+msgstr "Pritakso de la kreskolongo"
 
-#: view.py:1357
+#: interekt.py:2391
 msgid "The growth rate has to be estimated before the growth length."
 msgstr "La kreskorapideco devas esti pritaksata antaŭ ol la kreskolongo."
 
-#: view.py:1603
-msgid "Estimation of beta for organ"
-msgstr "Pritakso de beta por la organo"
+#: interekt.py:2637
+msgid "Estimation of beta"
+msgstr "Pritakso de beta"
 
-#: view.py:1607
-msgid "Estimation of beta tilde for organ"
-msgstr "Pritakso de beta tildo por la organo"
+#: interekt.py:2641
+msgid "Estimation of beta tilde"
+msgstr "Pritakso de beta tildo"
 
-#: view.py:1660
+#: interekt.py:2696
 msgid "The growth length has to be estimated before beta."
 msgstr "La kreskolongo devas esti pritaksata antaŭ ol B."
 
-#: view.py:1688
+#: interekt.py:2724
 msgid "The growth rate has to be estimated before beta."
 msgstr "La kreskorapideco devas esti pritaksata antaŭ ol beta."
 
-#: view.py:1917
+#: interekt.py:2962
 msgid "No times associated with photographs"
 msgstr "Neniu tempo ligita al fotoj"
 
-#: view.py:1918
+#: interekt.py:2963
 msgid ""
 "Without time data, the computation of gamma will be meaningless. The "
 "computation of gamma_tilde is still possible."
@@ -103,394 +155,359 @@ msgstr ""
 "Sen tempodatumoj, la komputado de gamo estos sensifgnifa. La komputado de "
 "gamo_tilde malgraŭe eblas."
 
-#: view.py:1925
-msgid "Estimation of gamma for organ"
-msgstr "Pritakso de gama por la organo"
+#: interekt.py:2971
+msgid "Estimation of gamma"
+msgstr "Pritakso de gama"
 
-#: view.py:1929
-msgid "Estimation of gamma tilde for organ"
-msgstr "Pritakso de gama tildo por la organo"
+#: interekt.py:2975
+msgid "Estimation of gamma tilde"
+msgstr "Pritakso de gama tildo"
 
-#: view.py:1993
+#: interekt.py:3041
 msgid "The growth length has to be estimated before gamma."
 msgstr "La kreskolongo devas esti pritaksata antaŭ ol gama."
 
-#: view.py:2000
+#: interekt.py:3048
 msgid ""
 "Time units do not match. Compute the growth rate and growth length again."
 msgstr ""
 "Tempaj mezurunuoj ne kongruas. Rekomputu la kreskorapidecon kaj la "
 "kreskolongon."
 
-#: view.py:2053 view.py:2057
+#: interekt.py:3101 interekt.py:3105
 msgid "base"
 msgstr "bazo"
 
-#: view.py:2053 view.py:2057
+#: interekt.py:3101 interekt.py:3105
 msgid "tip"
 msgstr "pinto"
 
-#: view.py:2250
+#: interekt.py:3298
 msgid "No steady-state image selected"
 msgstr "Neniu senmovostata bildo selektita"
 
-#: view.py:2251
+#: interekt.py:3299
 msgid "Please select first the steady-state image."
 msgstr "Bonvolu unue selekti la senmovostatan bildon."
 
-#: view.py:2290
+#: interekt.py:3338
 msgid "The growth length has to be estimated before B."
 msgstr "La kreskolongo devas esti pritaksata antaŭ ol B."
 
-#: view.py:2305
-msgid "B for organ"
-msgstr "B por la organo"
-
-#: view.py:2779 view.py:3579
+#: interekt.py:3647 interekt.py:4612
 msgid "Scale"
 msgstr "Skalo"
 
-#: view.py:2795
+#: interekt.py:3663
 msgid "pixels"
 msgstr "rastrumeroj"
 
-#: view.py:2801
+#: interekt.py:3669
 msgid "Measure distance"
 msgstr "Mezuri distancon"
 
-#: view.py:2805
+#: interekt.py:3673
 msgid "Update scale"
 msgstr "Ĝisdatigi skalon"
 
-#: view.py:2816 view.py:3584
+#: interekt.py:3684 interekt.py:4617
 msgid "Stepsize for skeleton detection"
 msgstr "Paŝlongo por skeletodetekto"
 
-#: view.py:2820
+#: interekt.py:3688
 msgid "Size of the detection step (in pixels):"
 msgstr "Longo de la detektopaŝo (en rastrumeroj):"
 
-#: view.py:2875
+#: interekt.py:3743
 msgid "Points to remove from organ"
 msgstr "Punktoj forigotaj el organo"
 
-#: view.py:2881
+#: interekt.py:3749
 msgid "Number of points to remove from the end of the organ:"
 msgstr "Nombro de punktoj forigotaj el la organfino:"
 
-#: view.py:2887
+#: interekt.py:3755
 msgid "Apply"
 msgstr "Apliki"
 
-#: view.py:2904
+#: interekt.py:3772
 msgid "Steady-state image"
 msgstr "Senmovostata bildo"
 
-#: view.py:2933
+#: interekt.py:3801
 msgid "Exclude image from time series"
 msgstr "Ekskludi la bildon el la tempajn seriojn."
 
-#: view.py:2939 view.py:3387
-msgid "Save"
-msgstr "Konservi"
-
-#: view.py:3028
+#: interekt.py:3895
 msgid "Choose the number of knots in splines"
 msgstr "Selektu nombron de nodoj en splajnoj"
 
-#: view.py:3129
+#: interekt.py:3996
 msgid "Number of inner knots in splines used for smoothing time series:"
 msgstr ""
 "Nombro de internaj nodoj en splajnoj uzitaj por glatigi tempajn seriojn:"
 
-#: view.py:3168
+#: interekt.py:4035
 msgid "Export phenotyping data"
 msgstr "Eksporti datumojn de fenotipado"
 
-#: view.py:3345
-msgid "Settings for organ"
-msgstr "Organo-agordoj"
+#: interekt.py:4202 interekt.py:4608
+msgid "Time settings"
+msgstr "Tempaj agordoj"
 
-#: view.py:3351
-msgid "Organ name:"
-msgstr "Organonomo:"
+#: interekt.py:4223
+msgid "Timestamps not found"
+msgstr "Tempindikoj netrovitaj"
 
-#: view.py:3358
-msgid "Threshold sensitivity:"
-msgstr "Sojla distingivo:"
+#: interekt.py:4224
+msgid "The creation timestamp can not be extracted for all images."
+msgstr "Ne eblas eltiri la kreo-tempindikon por ĉiuj bildoj."
 
-#: view.py:3371
-msgid "Diameter detection range:"
-msgstr "Diametra amplekso por detekto:"
+#: interekt.py:4233
+msgid "Use image creation timestamps"
+msgstr "Uzi kreo-tempindikojn de bildoj."
 
-#: view.py:3425
-msgid "version"
-msgstr "versio"
+#: interekt.py:4242
+msgid "Otherwise, you can enter a fixed time interval between images"
+msgstr "Alikaze, vi povas entajpi fiksitan tempo-intervalon inter bildoj"
 
-#: view.py:3479
-msgid "Average time series"
-msgstr "Averaĝaj tempaj serioj"
+#: interekt.py:4243
+msgid "in minutes"
+msgstr "en minutoj"
 
-#: view.py:3483
-msgid "Time series for each organ"
-msgstr "Tempaj serioj por ĉiu organo"
+#: interekt.py:4256
+msgid "Save and close"
+msgstr "Konservi kaj fermi"
 
-#: view.py:3487
-msgid "Global time series (tip angle and length)"
-msgstr "Ĝeneralaj tempaj serioj (pintangulo kaj longo)"
+#: interekt.py:4276
+msgid "Invalid interval"
+msgstr "Nevalida intervalo"
 
-#: view.py:3491
-msgid "Global time series + skeletons"
-msgstr "Ĝeneralaj tempaj serioj + skeletoj"
+#: interekt.py:4277
+msgid "Please enter a valid number for the image time interval."
+msgstr "Bonvolu entajpi validan nombron por la tempo-intervalo de bildoj"
 
-#: view.py:3495
-msgid "Curvature heatmaps"
-msgstr "Kurbeco-varmomapoj"
+#: interekt.py:4307 interekt.py:6073
+msgid "Export average curvature"
+msgstr "Eksporti averaĝan kurbecon"
 
-#: view.py:3499
-msgid "Phenotype (graviception, proprioception)"
-msgstr "Fenotipo (gravitsenso, propriocepto)"
+#: interekt.py:4322
+msgid "all organs"
+msgstr "ĉiuj organoj"
 
-#: view.py:3502
+#: interekt.py:4342
+msgid "Averaging zone"
+msgstr "Mezuma zono"
+
+#: interekt.py:4355
+msgid "Whole organ"
+msgstr "Tuta organo"
+
+#: interekt.py:4362
+msgid "Growth zone"
+msgstr "Kreskozono"
+
+#: interekt.py:4369
+msgid "Manually defined"
+msgstr "Permane difinita"
+
+#: interekt.py:4383
+msgid "Start (distance from tip):"
+msgstr "Komenco (distance el la pinto)"
+
+#: interekt.py:4404
+msgid "End (distance from tip):"
+msgstr "Fino (distance el la pinto)"
+
+#: interekt.py:4451 interekt.py:4588
 msgid "Export"
 msgstr "Eksporti"
 
-#: view.py:3506 view.py:3677 view.py:3681 view.py:3815 view.py:3818
+#: interekt.py:4457
+msgid "Close"
+msgstr "Fermi"
+
+#: interekt.py:4510 interekt.py:4517 interekt.py:6142
+msgid "Error"
+msgstr "Eraro"
+
+#: interekt.py:4511
+msgid "Please enter numerical values."
+msgstr "Bonvolu entajpi nombrajn valorojn."
+
+#: interekt.py:4518
+msgid "The start value has to be greater than the end value."
+msgstr "La komencovaloro estu pli granda ol la finvaloron."
+
+#: interekt.py:4548
+msgid "version"
+msgstr "versio"
+
+#: interekt.py:4562
+msgid "Time series for each organ"
+msgstr "Tempaj serioj por ĉiu organo"
+
+#: interekt.py:4566
+msgid "Global time series (tip angle and length)"
+msgstr "Ĝeneralaj tempaj serioj (pintangulo kaj longo)"
+
+#: interekt.py:4570
+msgid "Global time series + skeletons"
+msgstr "Ĝeneralaj tempaj serioj + skeletoj"
+
+#: interekt.py:4574
+msgid "Average curvature"
+msgstr "Averaĝa kurbeco"
+
+#: interekt.py:4581
+msgid "Curvature heatmaps"
+msgstr "Kurbeco-varmomapoj"
+
+#: interekt.py:4585
+msgid "Phenotype (graviception, proprioception)"
+msgstr "Fenotipo (gravitsenso, propriocepto)"
+
+#: interekt.py:4592 interekt.py:4762 interekt.py:4766 interekt.py:4856
+#: interekt.py:4859
 msgid "Time series"
 msgstr "Tempaj serioj"
 
-#: view.py:3507
+#: interekt.py:4593
 msgid "Plots"
 msgstr "Grafikaĵoj"
 
-#: view.py:3523
-msgid "Use photo timestamp"
-msgstr "Uzi tempindikilon de fotoj"
-
-#: view.py:3541
-msgid "Angle modulo 360 (0->360)"
-msgstr "Angulo module 360 (0->360)"
-
-#: view.py:3575
-msgid "Smooth skeletons with splines"
-msgstr "Glatigi skeletojn per splajnoj"
-
-#: view.py:3592
+#: interekt.py:4625
 msgid "Select steady-state image"
 msgstr "Selekti senmovostatan bildon"
 
-#: view.py:3600
+#: interekt.py:4631
+msgid "Angle modulo 360 (0->360)"
+msgstr "Angulo module 360 (0->360)"
+
+#: interekt.py:4664
+msgid "Smooth skeletons with splines"
+msgstr "Glatigi skeletojn per splajnoj"
+
+#: interekt.py:4680
+msgid "Root"
+msgstr "Radiko"
+
+#: interekt.py:4688
 msgid "Options"
 msgstr "Opcioj"
 
-#: view.py:3607
+#: interekt.py:4695
 msgid "No model"
 msgstr "Neniu modelo"
 
-#: view.py:3610
+#: interekt.py:4698
 msgid "Linear growth"
 msgstr "Lineara kresko"
 
-#: view.py:3622
+#: interekt.py:4710
 msgid "Model"
 msgstr "Modelo"
 
-#: view.py:3633
+#: interekt.py:4722
 msgid "Open"
 msgstr "Malfermi"
 
-#: view.py:3635
+#: interekt.py:4724
 msgid "Image list"
 msgstr "Bildolisto"
 
-#: view.py:3638
+#: interekt.py:4727
 msgid "Add a base"
 msgstr "Aldoni bazon"
 
-#: view.py:3641
+#: interekt.py:4730
 msgid "Suppress all bases"
 msgstr "Forigi ĉiujn bazojn"
 
-#: view.py:3644
+#: interekt.py:4733
 msgid "Process"
 msgstr "Trakti"
 
-#: view.py:3647
+#: interekt.py:4736
 msgid "Add a mark"
 msgstr "Aldoni markon"
 
-#: view.py:3650
+#: interekt.py:4739
 msgid "Suppress all marks"
 msgstr "Forigi ĉiujn markojn"
 
-#: view.py:3693 view.py:3885
+#: interekt.py:4781 interekt.py:4927
 msgid "Settings"
 msgstr "Agordoj"
 
-#: view.py:3696 view.py:3887
+#: interekt.py:4784 interekt.py:4929
 msgid "Suppress the base"
 msgstr "Forigi la bazon"
 
-#: view.py:3744
-msgid "organ"
-msgstr "organo"
-
-#: view.py:3745
-msgid "Organ"
-msgstr "Organo"
-
-#: view.py:3746
-msgid "for organ"
-msgstr "por la organo"
-
-#: view.py:3747
-msgid "image"
-msgstr "bildo"
-
-#: view.py:3748
-msgid "image number"
-msgstr "numero de bildo"
-
-#: view.py:3749
-msgid "photo"
-msgstr "foto"
-
-#: view.py:3750
-msgid "photo number"
-msgstr "numero de foto"
-
-#: view.py:3751
-msgid "time"
-msgstr "tempo"
-
-#: view.py:3752
-msgid "Time"
-msgstr "Tempo"
-
-#: view.py:3753
-msgid "min"
-msgstr "min"
-
-#: view.py:3754
-msgid "days"
-msgstr "tagoj"
-
-#: view.py:3755
-msgid "hours"
-msgstr "horoj"
-
-#: view.py:3756
-msgid "length"
-msgstr "longo"
-
-#: view.py:3757
-msgid "curvilinear abscissa"
-msgstr "kurba absciso"
-
-#: view.py:3758
-msgid "radius"
-msgstr "radiuso"
-
-#: view.py:3759
-msgid "angle"
-msgstr "angulo"
-
-#: view.py:3760
-msgid "tip angle"
-msgstr "pintangulo"
-
-#: view.py:3761
-msgid "(deg)"
-msgstr "(deg)"
-
-#: view.py:3762
-msgid "curvature"
-msgstr "kurbeco"
-
-#: view.py:3763
-msgid "Spatiotemporal heatmaps"
-msgstr "Spacotempaj varmomapoj"
-
-#: view.py:3764
-msgid "growth length"
-msgstr "kreskolongo"
-
-#: view.py:3765
-msgid "residuals"
-msgstr "Reziduoj"
-
-#: view.py:3766
-msgid "initial"
-msgstr "unua"
-
-#: view.py:3767
-msgid "Missing data"
-msgstr "Mankantaj datumoj"
-
-#: view.py:3768
-msgid "Unit mismatch"
-msgstr "Mezurunuoj malkongruas"
-
-#: view.py:3833 view.py:3852
+#: interekt.py:4875 interekt.py:4894
 msgid "Estimate growth length"
 msgstr "Pritaksi la kreskolongon"
 
-#: view.py:3837
+#: interekt.py:4879
 msgid "Estimate β (beta)"
 msgstr "Pritaksi β (beta)"
 
-#: view.py:3839
+#: interekt.py:4881
 msgid "Estimate γ (gamma)"
 msgstr "Pritaksi γ (gama)"
 
-#: view.py:3842 view.py:3866
+#: interekt.py:4884 interekt.py:4908
 msgid "Estimate B"
 msgstr "Pritaksi B"
 
-#: view.py:3848
+#: interekt.py:4890
 msgid "Estimate growth rate"
 msgstr "Pritaksi la kreskorapidecon"
 
-#: view.py:3860
+#: interekt.py:4902
 msgid "Estimate β̃ (beta tilde)"
 msgstr "Pritaksi β̃ (beta kun tildo)"
 
-#: view.py:3864
+#: interekt.py:4906
 msgid "Estimate γ̃ (gamma tilde)"
 msgstr "Pritaksi γ̃ (gama kun tildo)"
 
-#: view.py:3873
+#: interekt.py:4915
 msgid "Number of knots for time splines"
 msgstr "Nombro de nodoj en tempaj splajnoj"
 
-#: view.py:3876
+#: interekt.py:4918
 msgid "Estimate Δα(t) (Delta alpha)"
 msgstr "Pritaksi Δα(t) (Delta alpha)"
 
-#: view.py:3881
+#: interekt.py:4923
 msgid "Remove end points"
 msgstr "Forigi finpunktoj"
 
-#: view.py:4164
-msgid "List of open images"
-msgstr "Listo de malfermitaj bildoj"
-
-#: view.py:4302
+#: interekt.py:5299
 msgid "Load images or result file"
 msgstr ""
 "Malfermu bildojn\n"
 "aŭ\n"
 "dosieron de rezultoj (.h5)"
 
-#: view.py:4809
-msgid "Select images or result (.h5) file"
-msgstr "Elektu bildojn aŭ dosieron de rezultoj (.h5)"
+#: interekt.py:5871
+msgid "Choose images to process"
+msgstr "Elekti traktontajn bildojn"
 
-#: view.py:4837
+#: interekt.py:5886
+msgid "contains no image"
+msgstr "entenas neniun bildon"
+
+#: interekt.py:5887
+msgid "No image"
+msgstr "Neniu bildo"
+
+#: interekt.py:5909
 msgid "The file can not be open"
 msgstr "Ne eblas malfermi la dosieron"
 
-#: view.py:4838
+#: interekt.py:5910
 msgid ""
 "In Python 3, Interekt does not read pkl files. If no corresponding h5 file "
 "exists, use a Python 2 version of Interekt to convert the pkl file into hdf5."
@@ -499,16 +516,16 @@ msgstr ""
 "dosiero ekzistas, uzu Python2-version de Interekt por konverti la pkl-"
 "dosierion en hdf5-dosieron."
 
-#: view.py:4859
+#: interekt.py:5929
 msgid "A file 'interekt_data.h5' already exists"
 msgstr "Dosiero 'interekt_data.h5' jam ekzistas"
 
-#: view.py:4860
+#: interekt.py:5930
 msgid "The file 'interekt_data.h5' already exists. Do you want to replace it?"
 msgstr ""
 "La dosiero 'interekt_data.h5' jam ekzistas. Ĉu vi volas anstataŭigi ĝin?"
 
-#: view.py:4902
+#: interekt.py:5953
 msgid ""
 "Creating the file interekt_data.h5\n"
 "in the folder"
@@ -516,7 +533,7 @@ msgstr ""
 "Kreado de dosiero interekt_data.h5\n"
 "en la dosierujo"
 
-#: view.py:4903
+#: interekt.py:5954
 msgid ""
 "\n"
 "Converting images..."
@@ -524,27 +541,134 @@ msgstr ""
 "\n"
 "Konvertado de bildoj..."
 
-#: view.py:4966
-msgid "Image processing"
-msgstr "Bildotraktado"
+#: interekt.py:6143
+msgid "The growth length has not been estimated."
+msgstr "La kreskolongo ankoraŭ ne estis taksita."
 
-#~ msgid "Loading data"
-#~ msgstr "Enlegado de datumoj"
+#: interekt.py:6225
+msgid "organ"
+msgstr "organo"
 
-#~ msgid "Export curvature heatmap"
-#~ msgstr "Eksporti kurbeco-varmomapojn"
+#: interekt.py:6226
+msgid "Organ"
+msgstr "Organo"
 
-#~ msgid "Export data from organ"
-#~ msgstr "Eksporti organodatumojn"
+#: interekt.py:6227
+msgid "for organ"
+msgstr "por la organo"
 
-#~ msgid "Export organ at"
-#~ msgstr "Eksporti la organon ĉe"
+#: interekt.py:6228
+msgid "image"
+msgstr "bildo"
 
-#~ msgid "to csv."
-#~ msgstr "al csv."
+#: interekt.py:6229
+msgid "image number"
+msgstr "numero de bildo"
 
-#~ msgid "Choose images to process"
-#~ msgstr "Elekti traktontajn bildojn"
+#: interekt.py:6230
+msgid "photo"
+msgstr "foto"
+
+#: interekt.py:6231
+msgid "photo number"
+msgstr "numero de foto"
+
+#: interekt.py:6232
+msgid "time"
+msgstr "tempo"
+
+#: interekt.py:6233
+msgid "Time"
+msgstr "Tempo"
+
+#: interekt.py:6234
+msgid "min"
+msgstr "min"
+
+#: interekt.py:6235
+msgid "days"
+msgstr "tagoj"
+
+#: interekt.py:6236
+msgid "hours"
+msgstr "horoj"
+
+#: interekt.py:6237
+msgid "length"
+msgstr "longo"
+
+#: interekt.py:6238
+msgid "curvilinear abscissa"
+msgstr "kurba absciso"
+
+#: interekt.py:6239
+msgid "radius"
+msgstr "radiuso"
+
+#: interekt.py:6240
+msgid "angle"
+msgstr "angulo"
+
+#: interekt.py:6241
+msgid "tip angle"
+msgstr "pintangulo"
+
+#: interekt.py:6242
+msgid "(deg)"
+msgstr "(deg)"
+
+#: interekt.py:6243
+msgid "curvature"
+msgstr "kurbeco"
+
+#: interekt.py:6244
+msgid "curving"
+msgstr "kurbiĝo"
+
+#: interekt.py:6245
+msgid "Spatiotemporal heatmaps"
+msgstr "Spacotempaj varmomapoj"
+
+#: interekt.py:6246
+msgid "Curvature heatmap"
+msgstr "Kurbeco-varmomapo"
+
+#: interekt.py:6247
+msgid "Curving heatmap"
+msgstr "Kurbiĝo-varmomapo"
+
+#: interekt.py:6248
+msgid "Curvature and curving heatmap"
+msgstr "Kurbeco- kaj kurbiĝo-varmomapo"
+
+#: interekt.py:6249
+msgid "growth length"
+msgstr "kreskolongo"
+
+#: interekt.py:6250
+msgid "residuals"
+msgstr "reziduoj"
+
+#: interekt.py:6251
+msgid "initial"
+msgstr "unua"
+
+#: interekt.py:6252
+msgid "Missing data"
+msgstr "Mankantaj datumoj"
+
+#: interekt.py:6253
+msgid "Unit mismatch"
+msgstr "Mezurunuoj malkongruas"
+
+#~ msgid "B for organ"
+#~ msgstr "B por la organo"
+
+#~ msgid "Average time series"
+#~ msgstr "Averaĝaj tempaj serioj"
+
+#~ msgid "Extract photo time"
+#~ msgstr "Eltiri fototempojn"
 
 #~ msgid "Export skeleton"
 #~ msgstr "Eksporti skeleton"
@@ -557,3 +681,171 @@ msgstr "Bildotraktado"
 
 #~ msgid "Angles and curvatures for organ"
 #~ msgstr "Anguloj kaj kurbecoj por la organo"
+
+msgid "Detection step"
+msgstr "Detekta paŝo"
+
+msgid ":"
+msgstr ":"
+
+msgid "At least two images are needed for this analysis."
+msgstr "Tiu analizo bezonas almenaŭ du bildojn."
+
+msgid "Average time series"
+msgstr "Averaĝaj tempaj serioj"
+
+msgid "Choose a directory for exporting time series"
+msgstr "Elektu dosierujon por eksporti la tempajn seriojn"
+
+msgid "Distance"
+msgstr "Distanco"
+
+msgid "End"
+msgstr "Fino"
+
+msgid "Export organ on this image"
+msgstr "Eksporti la organon en tiu bildo"
+
+msgid "Export phenotype"
+msgstr "Eksporti la fenotipon"
+
+msgid "Image can not be saved"
+msgstr "La bildo ne povas esti konservita"
+
+msgid "Invalid name"
+msgstr "Nevalida nomo"
+
+msgid "Invalid value"
+msgstr "Nevalida valoro"
+
+msgid "Mean curvature"
+msgstr "Averaĝa kurbeco"
+
+msgid "Mean radius"
+msgstr "Averaĝa radio"
+
+msgid "No organ found"
+msgstr "Neniu organo trovita"
+
+msgid "No series selected"
+msgstr "Neniu serio selektita"
+
+msgid "Not enough points"
+msgstr "Ne sufiĉe da punktoj"
+
+msgid "Organ length"
+msgstr "Longo de la organo"
+
+msgid "Photo timestamps"
+msgstr "Dato kaj horo de la fotoj"
+
+msgid "Pixel-to-centimeter conversion"
+msgstr "Konverto de pikseloj al centimetroj"
+
+msgid "Please enter a number between 0 and 10."
+msgstr "Bonvolu entajpi nombron inter 0 kaj 10."
+
+msgid "Please enter a positive integer."
+msgstr "Bonvolu entajpi pozitivan entjeron."
+
+msgid "Please enter two positive distances."
+msgstr "Bonvolu entajpi du pozitivajn distancojn."
+
+msgid "Please select at least one time series."
+msgstr "Bonvolu selekti almenaŭ unu tempan serion."
+
+msgid "Please select first a model."
+msgstr "Bonvolu unue selekti modelon."
+
+msgid "Scale settings"
+msgstr "Agordoj de la skalo"
+
+msgid "Select images or result (.h5) file"
+msgstr "Selektu bildojn aŭ rezultodosieron (.h5)"
+
+msgid "Start"
+msgstr "Komenco"
+
+msgid "Step detection setting"
+msgstr "Agordo de la detekta paŝo"
+
+msgid "The creation timestamp can not be extracted for all images."
+msgstr "La dato de kreado ne povas esti eltirita por ĉiuj bildoj."
+
+msgid "The data file"
+msgstr "La datumdosiero"
+
+msgid "The end value has to be greater than the start value."
+msgstr "La fina valoro devas esti pli granda ol la komenca valoro."
+
+msgid "The file can not be saved"
+msgstr "La dosiero ne povas esti konservita"
+
+msgid "The growth length has not been estimated"
+msgstr "La kreskolongo ankoraŭ ne estis taksita"
+
+msgid "The growth length has to be estimated first."
+msgstr "La kreskolongo devas unue esti pritaksata."
+
+msgid "The growth rate has to be estimated first."
+msgstr "La kreskorapideco devas unue esti pritaksata."
+
+msgid "The image"
+msgstr "La bildo"
+
+msgid "The image processing has failed"
+msgstr "La traktado de la bildoj malsukcesis"
+
+msgid "The images can not be saved in the h5 file"
+msgstr "La bildoj ne povas esti konservitaj en la h5-dosiero"
+
+msgid "The images have to be processed first."
+msgstr "La bildoj devas unue esti traktitaj."
+
+msgid "The mark has to cross a processed organ."
+msgstr "La marko devas trairi jam traktitan organon."
+
+msgid "The name is empty, or already used by another organ."
+msgstr "La nomo estas malplena, aŭ jam uzata de alia organo."
+
+msgid "The organ was not detected on this image."
+msgstr "La organo ne estis detektita en tiu bildo."
+
+msgid "There are not enough valid points for this estimation."
+msgstr "Ne estas sufiĉe da validaj punktoj por tiu pritakso."
+
+msgid "Time series to export"
+msgstr "Tempaj serioj eksportotaj"
+
+msgid "Time series with averages"
+msgstr "Tempaj serioj kun averaĝoj"
+
+msgid "Time since the first image"
+msgstr "Tempo ekde la unua bildo"
+
+msgid "Tip angle"
+msgstr "Pintangulo"
+
+msgid "Units do not match, because the scale or the image times have changed. Estimate the growth rate and the growth length again."
+msgstr "La mezurunuoj ne kongruas, ĉar la skalo aŭ la tempoj de la bildoj ŝanĝiĝis. Pritaksu denove la kreskorapidecon kaj la kreskolongon."
+
+msgid "Validate and close"
+msgstr "Validigi kaj fermi"
+
+msgid "average"
+msgstr "averaĝo"
+
+msgid "distance from tip, in"
+msgstr "distanco ekde la pinto, en"
+
+msgid "in cm"
+msgstr "en cm"
+
+msgid "in pixels"
+msgstr "en pikseloj"
+
+msgid "mark"
+msgstr "marko"
+
+msgid "The detection of the organ skeleton is a step-by-step process, starting from the base and progressing toward the tip.\nThe detection step is the length of a single step, in pixels."
+msgstr "La skeleto de la organo estas detektata paŝon post paŝo, de la bazo al la pinto.\nLa detekta paŝo estas la longo de unu paŝo, en pikseloj."
