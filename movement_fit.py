@@ -25,6 +25,7 @@ from analysis import AnalysisError, PER_HOUR, fit_range
 NB_POINTS = 80      # points along the organ
 MIN_STEPS = 300     # time steps over the whole range
 MARGIN = 0.03       # fraction of the length ignored at both ends
+SHAPE_WEIGHT = 2    # weight of the first image in the fit of the initial shape
 SHAPE_DEGREE = 3    # degree of the polynomial describing the initial angles
 MAX_RATE = 300      # upper bound of β × L and γ, per duration of the time range
 # Above this misfit (see 'lasting_misfit'), in degrees, the model does not describe
@@ -156,7 +157,8 @@ def fit_movement(times, s, angles, time_unit, t1=None, t2=None):
 
     # The initial shape is adjusted too, as a polynomial. Taking the angles
     # measured on the first image instead would bias β and γ by about 5%,
-    # because the model would have to keep their errors.
+    # because the model would have to keep their errors. The shape is kept close
+    # to the first image, or it would hide a delay of the reaction.
     basis = np.polynomial.legendre.legvander(np.linspace(-1, 1, NB_POINTS), SHAPE_DEGREE)
     shape = np.linalg.lstsq(basis, measured[0], rcond=None)[0]
 
@@ -167,14 +169,19 @@ def fit_movement(times, s, angles, time_unit, t1=None, t2=None):
     # Parameters without dimension: β L T, γ T, s_gz / L, initial shape.
     free = [np.inf] * len(shape)
     bounds = [0, 0, 0] + [-np.inf] * len(shape), [MAX_RATE, MAX_RATE, 0.95] + free
-    results = [least_squares(lambda p: (model(p) - measured).ravel(), [*start, *shape],
+
+    def differences(p):
+        return np.concatenate([(model(p) - measured).ravel(),
+                               SHAPE_WEIGHT * (basis @ (p[3:] - shape))])
+
+    results = [least_squares(differences, [*start, *shape],
                              bounds=bounds, x_scale=[1, 1, .1] + [.1] * len(shape),
                              diff_step=[1e-3] * 3 + [1e-4] * len(shape))
                for start in ([3, 1, .1], [3, 3, .5])]  # local minima are possible
     best = min(results, key=lambda result: result.cost)
     fitted = model(best.x)
     residuals = fitted - measured
-    errors = standard_errors(best.jac, residuals)[:3]
+    errors = standard_errors(best.jac[:residuals.size], residuals)[:3]
 
     per_hour = PER_HOUR[time_unit]
     units = np.array([per_hour / (L * duration), per_hour / duration, L])
@@ -189,10 +196,13 @@ def fit_movement(times, s, angles, time_unit, t1=None, t2=None):
             "rms": np.rad2deg(np.sqrt(np.mean(residuals**2))),
             "misfit": lasting_misfit(residuals)}
 
-    at_bound = best.x[:2] > 0.99 * MAX_RATE
+    # At a bound, the errors are meaningless. If γ is null, B is infinite.
+    at_bound = (best.x[:2] > 0.99 * MAX_RATE) | (best.x[:2] < 0.01)
     # An error which is not a number means that the parameter is undetermined.
     determined = (not at_bound.any() and beta_error <= beta / 2
                   and gamma_error <= max(gamma, 0.1 * per_hour / duration) / 2)
+    if not determined:
+        data["B"] = np.nan
     data["warning"] = ("undetermined" if not determined else
                        "misfit" if data["misfit"] > MISFIT_THRESHOLD else "")
     return data, s_grid, measured, fitted

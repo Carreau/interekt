@@ -66,3 +66,16 @@ def test_time_range():
     assert data["beta"] == pytest.approx(BETA, rel=0.05)
     with pytest.raises(AnalysisError, match="not enough points"):
         fit(simulate(), t1=2, t2=3)
+
+
+def test_no_balance_number_without_proprioception():
+    data = fit(simulate(gamma=0))
+    assert data["warning"] == "undetermined"
+    assert np.isnan(data["B"])
+
+
+def test_delay_is_not_hidden_by_the_initial_shape():
+    """The organ does not move during the first two hours."""
+    angles = simulate()
+    delayed = np.concatenate([np.repeat(angles[:1], 4, axis=0), angles[:-4]])
+    assert fit(delayed)["warning"] == "misfit"
