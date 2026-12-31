@@ -867,3 +867,6 @@ msgstr "Averto: ĉi tiu movo ne sufiĉas\npor determini β kaj γ."
 
 msgid " (± are minimum errors)"
 msgstr " (±: minimumaj eraroj)"
+
+msgid "delay at the base"
+msgstr "prokrasto ĉe la bazo"

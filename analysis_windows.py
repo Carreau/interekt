@@ -1001,6 +1001,8 @@ class MovementFitWindow(InteractiveWindow):
                  r"$L_{gz} = %0.2f \pm %0.2f$ %s" % (
                      data["Lgz"], data["Lgz_error"], length_unit),
                  r"$B = %0.2f$" % data["B"],
+                 _("delay at the base") + " = %0.2f %s" % (
+                     data["delay"], data["delay_unit"]),
                  "RMS = %0.2f°" % data["rms"] + _(" (± are minimum errors)")]
         if data["warning"] == "misfit":
             lines.append(_("Warning: the model does not describe\nthis movement well."))

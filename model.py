@@ -1379,6 +1379,7 @@ class Interekt:
         data["length_unit"] = series.length_unit
         data["beta_unit"] = f"{series.inv_length_unit}.{series.rate_unit}"
         data["gamma_unit"] = series.rate_unit
+        data["delay_unit"] = "image" if series.time_unit == "image" else "h"
         self.replace_organ_data_dict("movement_data", data, organ_index)
         return result
 
@@ -1830,6 +1831,9 @@ class Interekt:
                         row[f"movement_{key} ({unit})"] = movement[key]
                         row[f"movement_{key}_error ({unit})"] = movement[f"{key}_error"]
                     row["movement_B"] = movement["B"]
+                    if "delay" in movement:
+                        unit = as_text(movement["delay_unit"])
+                        row[f"movement_delay ({unit})"] = movement["delay"]
                     row["movement_rms (deg)"] = movement["rms"]
                     row["movement_warning"] = as_text(movement["warning"])
 

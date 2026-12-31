@@ -883,3 +883,6 @@ msgstr ""
 
 msgid " (± are minimum errors)"
 msgstr ""
+
+msgid "delay at the base"
+msgstr ""

@@ -9,6 +9,12 @@ is solved numerically, and its parameters are adjusted to the angles measured at
 all points and all times.
 See Bastien et al. (2013), https://doi.org/10.1073/pnas.1214301109
 
+Real organs hardly move at first. The angle in the first term is therefore the
+angle sensed some time before, with a delay which increases from the tip to the
+base. This is not a part of the published model. On 29 wheat coleoptiles
+(https://zenodo.org/records/1100953), it makes β much less dependent on the time
+range, but the misfit remains well above the detection errors.
+
 Limits:
 - The orientation of the organ with respect to gravity must not change over the
   selected time range. In particular, it must not contain a clinostat phase.
@@ -23,22 +29,25 @@ from scipy.optimize import least_squares
 from analysis import AnalysisError, PER_HOUR, fit_range
 
 NB_POINTS = 80      # points along the organ
-MIN_STEPS = 300     # time steps over the whole range
+NB_STEPS = 400      # time steps over the whole range
 MARGIN = 0.03       # fraction of the length ignored at both ends
+MAX_DELAY = 0.5     # upper bound of the delay, per duration of the time range
 SHAPE_WEIGHT = 2    # weight of the first image in the fit of the initial shape
 SHAPE_DEGREE = 3    # degree of the polynomial describing the initial angles
-MAX_RATE = 300      # upper bound of β × L and γ, per duration of the time range
+MAX_RATE = 150      # upper bound of β × L and γ, per duration of the time range
 # Above this misfit (see 'lasting_misfit'), in degrees, the model does not describe
 # the movement well. On synthetic images, it is 0.3 to 0.5° when the model is
 # right, and 0.9 to 1.1° when growth is not uniform in the growth zone.
 MISFIT_THRESHOLD = 0.7
 
 
-def solve(times, s, initial_angles, beta, gamma, s_gz):
+def solve(times, s, initial_angles, beta, gamma, s_gz, delay=0):
     """
     Angles A(t, s) according to the AC model, from the angles at times[0].
 
-    's' has to be regularly spaced. Rates are per unit of 'times'.
+    's' has to be regularly spaced. Rates are per unit of 'times'. The reaction to
+    gravity has a delay, which increases linearly from 0 at the tip to 'delay' at
+    the base. No point moves before its delay has elapsed.
     """
     ds = s[1] - s[0]
     # Fraction of the cell around each point which is in the growth zone, for the
@@ -47,32 +56,37 @@ def solve(times, s, initial_angles, beta, gamma, s_gz):
     # partial cell would also reach steady state, and enlarge the growth zone.
     zone = np.clip((s - s_gz) / ds + 0.5, 0, 1)
     initial_curvature = np.gradient(initial_angles, ds)
+    curvature = initial_curvature.copy()
 
-    def angles(change):
-        """Angles, given the change in curvature since the first image."""
-        change = zone * change
-        integral = np.empty_like(change)
-        integral[0] = 0
-        np.cumsum((change[1:] + change[:-1]) * (ds / 2), out=integral[1:])
-        return initial_angles + integral
+    h = (times[-1] - times[0]) / NB_STEPS
+    delay_steps = delay / h * (s[-1] - s) / (s[-1] - s[0])
+    points = np.arange(len(s))
+    history = np.empty((NB_STEPS + 1, len(s)))
+    history[0] = initial_angles
+    for i in range(NB_STEPS):
+        # Angle sensed in the middle of the step, from the past angles
+        position = i + 0.5 - delay_steps
+        before = np.clip(np.floor(position).astype(int), 0, max(i - 1, 0))
+        after = np.minimum(before + 1, i)
+        sensed = history[before, points] + np.maximum(position - before, 0) * (
+            history[after, points] - history[before, points])
 
-    def rate(change):
-        return (-beta * np.sin(angles(change))
-                - gamma * (initial_curvature + change))
+        # Exact solution of dC/dt = -β sin(sensed) - γ C over the part of the
+        # step which is after the delay
+        duration = h * np.clip(i + 1 - delay_steps, 0, 1)
+        decay = -np.expm1(-gamma * duration)
+        gain = decay / gamma if gamma > 1e-9 else duration
+        curvature = curvature * (1 - decay) - beta * np.sin(sensed) * gain
 
-    change = np.zeros_like(s)
-    result = [np.array(initial_angles, dtype=float)]
-    for interval in np.diff(times):
-        nb_steps = max(int(np.ceil(MIN_STEPS * interval / (times[-1] - times[0]))), 1)
-        h = interval / nb_steps
-        for _ in range(nb_steps):  # Runge-Kutta method, order 4
-            k1 = rate(change)
-            k2 = rate(change + h/2 * k1)
-            k3 = rate(change + h/2 * k2)
-            k4 = rate(change + h * k3)
-            change = change + h/6 * (k1 + 2*k2 + 2*k3 + k4)
-        result.append(angles(change))
-    return np.array(result)
+        change = zone * (curvature - initial_curvature)
+        history[i + 1, 0] = initial_angles[0]
+        history[i + 1, 1:] = initial_angles[1:] + np.cumsum(
+            (change[1:] + change[:-1]) * (ds / 2))
+
+    position = (times - times[0]) / h
+    before = np.minimum(position.astype(int), NB_STEPS - 1)
+    fraction = (position - before)[:, None]
+    return history[before] * (1 - fraction) + history[before + 1] * fraction
 
 
 def angles_on_grid(s, angles, s_grid):
@@ -120,9 +134,9 @@ def lasting_misfit(residuals):
     return np.rad2deg(np.sqrt(np.mean(residuals**2)))
 
 
-def fit_movement(times, s, angles, time_unit, t1=None, t2=None):
+def fit_movement(times, s, angles, time_unit, t1=None, t2=None, with_delay=True):
     """
-    Estimate β, γ, and the beginning of the growth zone.
+    Estimate β, γ, the beginning of the growth zone, and the delay of the reaction.
 
     Parameters
     ----------
@@ -131,12 +145,14 @@ def fit_movement(times, s, angles, time_unit, t1=None, t2=None):
         Arc lengths, and angles from the vertical in radians.
     t1, t2 : floats
         Time range of the fit, both included. By default, the whole recording.
+    with_delay : bool
+        If False, use the original AC model, without delay.
 
     Returns
     -------
     data : dict
         "beta" (per length and per hour), "gamma" (per hour), "s_gz", "Lgz",
-        "B", standard errors ("beta_error", "gamma_error", "Lgz_error"), "rms" and
+        "delay" (at the base of the organ, in hours), "B", standard errors ("beta_error", "gamma_error", "Lgz_error"), "rms" and
         "misfit" (differences between measured and fitted angles, degrees), the time
         range ("t1", "t2", "i1", "i2") and "warning": "", "misfit" or "undetermined".
     s_grid : 1-D array
@@ -163,21 +179,23 @@ def fit_movement(times, s, angles, time_unit, t1=None, t2=None):
     shape = np.linalg.lstsq(basis, measured[0], rcond=None)[0]
 
     def model(p):
-        return solve(t, s_grid, basis @ p[3:], p[0] / (L * duration),
-                     p[1] / duration, p[2] * L)
+        return solve(t, s_grid, basis @ p[4:], p[0] / (L * duration),
+                     p[1] / duration, p[2] * L, p[3] * duration)
 
-    # Parameters without dimension: β L T, γ T, s_gz / L, initial shape.
+    # Parameters without dimension: β L T, γ T, s_gz / L, delay / T, initial shape.
     free = [np.inf] * len(shape)
-    bounds = [0, 0, 0] + [-np.inf] * len(shape), [MAX_RATE, MAX_RATE, 0.95] + free
+    max_delay = MAX_DELAY if with_delay else 1e-9
+    bounds = ([0, 0, 0, 0] + [-np.inf] * len(shape),
+              [MAX_RATE, MAX_RATE, 0.95, max_delay] + free)
 
     def differences(p):
         return np.concatenate([(model(p) - measured).ravel(),
-                               SHAPE_WEIGHT * (basis @ (p[3:] - shape))])
+                               SHAPE_WEIGHT * (basis @ (p[4:] - shape))])
 
     results = [least_squares(differences, [*start, *shape],
-                             bounds=bounds, x_scale=[1, 1, .1] + [.1] * len(shape),
-                             diff_step=[1e-3] * 3 + [1e-4] * len(shape))
-               for start in ([3, 1, .1], [3, 3, .5])]  # local minima are possible
+                             bounds=bounds, x_scale=[1, 1, .1, .1] + [.1] * len(shape),
+                             diff_step=[1e-3] * 4 + [1e-4] * len(shape))
+               for start in ([3, 1, .1, .1 * max_delay], [3, 3, .5, .4 * max_delay])]  # local minima are possible
     best = min(results, key=lambda result: result.cost)
     fitted = model(best.x)
     residuals = fitted - measured
@@ -191,6 +209,7 @@ def fit_movement(times, s, angles, time_unit, t1=None, t2=None):
     data = {"t1": t1, "t2": t2, "i1": i1, "i2": i2,
             "beta": beta, "beta_error": beta_error,
             "gamma": gamma, "gamma_error": gamma_error,
+            "delay": best.x[3] * duration / per_hour,
             "s_gz": s_gz, "Lgz": Lgz, "Lgz_error": s_gz_error,
             "B": beta * Lgz / gamma if gamma > 0 else np.nan,
             "rms": np.rad2deg(np.sqrt(np.mean(residuals**2))),

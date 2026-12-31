@@ -78,4 +78,20 @@ def test_delay_is_not_hidden_by_the_initial_shape():
     """The organ does not move during the first two hours."""
     angles = simulate()
     delayed = np.concatenate([np.repeat(angles[:1], 4, axis=0), angles[:-4]])
-    assert fit(delayed)["warning"] == "misfit"
+    data = fit(delayed, with_delay=False)
+    assert data["warning"] and data["misfit"] > 1
+
+
+@pytest.mark.parametrize("delay", [0, 1.5])
+def test_delay_is_found(delay):
+    """The delay increases from the tip to the base."""
+    s = S[::4]
+    angles = movement_fit.solve(TIMES, s, np.full(len(s), np.pi/2), BETA, GAMMA,
+                                S_GZ, delay)
+    angles = np.array([np.interp(S, s, A) for A in angles])
+    noise = np.random.default_rng(0).normal(0, np.deg2rad(0.5), (len(TIMES), 25))
+    angles += np.array([np.interp(S, np.linspace(0, L, 25), n) for n in noise])
+    data = fit(angles)
+    assert data["delay"] == pytest.approx(delay, abs=0.1)
+    assert data["beta"] == pytest.approx(BETA, rel=0.03)
+    assert data["gamma"] == pytest.approx(GAMMA, rel=0.03)

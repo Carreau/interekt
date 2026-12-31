@@ -873,3 +873,6 @@ msgstr "Attention : ce mouvement ne suffit pas\npour déterminer β et γ."
 
 msgid " (± are minimum errors)"
 msgstr " (± : erreurs minimales)"
+
+msgid "delay at the base"
+msgstr "délai à la base"
