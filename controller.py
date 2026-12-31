@@ -404,6 +404,10 @@ class Controller():
         """Estimate and save the proprioceptive sensitivities γ and γ̃."""
         return self.model.estimate_gamma(organ_index, t1, t2)
 
+    def fit_movement(self, organ_index, t1=None, t2=None):
+        """Estimate and save β, γ and the growth zone from the whole movement."""
+        return self.model.fit_movement(organ_index, t1, t2)
+
     def estimate_balance_number(self, organ_index):
         """Estimate and save the balance number B."""
         return self.model.estimate_balance_number(organ_index)

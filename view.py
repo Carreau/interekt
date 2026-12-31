@@ -1288,6 +1288,8 @@ class View():
                 if growth_data is not None and growth_data.get("Lgz") is not None:
                     self.floatmenu.add_command(label=_("Estimate B"),
                                                command=self.opener(windows.BalanceNumberWindow))
+                self.floatmenu.add_command(label=_("Fit the whole movement (β, γ, B)"),
+                                           command=self.opener(windows.MovementFitWindow))
                 self.floatmenu.add_separator()
 
             if model == "Linear growth" or model == "ACE":

@@ -849,3 +849,24 @@ msgstr "marko"
 
 msgid "The detection of the organ skeleton is a step-by-step process, starting from the base and progressing toward the tip.\nThe detection step is the length of a single step, in pixels."
 msgstr "La skeleto de la organo estas detektata paŝon post paŝo, de la bazo al la pinto.\nLa detekta paŝo estas la longo de unu paŝo, en pikseloj."
+
+msgid "Fit the whole movement (β, γ, B)"
+msgstr "Alĝustigi la tutan movon (β, γ, B)"
+
+msgid "Fit of the whole movement"
+msgstr "Alĝustigo de la tuta movo"
+
+msgid "measured − fitted angle (deg)"
+msgstr "mezurita − alĝustigita angulo (grado)"
+
+msgid "Warning: the model does not describe\nthis movement well."
+msgstr "Averto: la modelo ne bone priskribas\nĉi tiun movon."
+
+msgid "Warning: this movement is not enough\nto determine β and γ."
+msgstr "Averto: ĉi tiu movo ne sufiĉas\npor determini β kaj γ."
+
+msgid " (± are minimum errors)"
+msgstr " (±: minimumaj eraroj)"
+
+msgid "delay at the base"
+msgstr "prokrasto ĉe la bazo"

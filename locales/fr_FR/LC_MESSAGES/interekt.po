@@ -855,3 +855,24 @@ msgstr "La détection du squelette de l'organe se fait pas à pas, de la base ve
 
 msgid "curving"
 msgstr "vitesse de courbure"
+
+msgid "Fit the whole movement (β, γ, B)"
+msgstr "Ajuster tout le mouvement (β, γ, B)"
+
+msgid "Fit of the whole movement"
+msgstr "Ajustement de tout le mouvement"
+
+msgid "measured − fitted angle (deg)"
+msgstr "angle mesuré − ajusté (deg)"
+
+msgid "Warning: the model does not describe\nthis movement well."
+msgstr "Attention : le modèle décrit mal\nce mouvement."
+
+msgid "Warning: this movement is not enough\nto determine β and γ."
+msgstr "Attention : ce mouvement ne suffit pas\npour déterminer β et γ."
+
+msgid " (± are minimum errors)"
+msgstr " (± : erreurs minimales)"
+
+msgid "delay at the base"
+msgstr "délai à la base"

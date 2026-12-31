@@ -910,6 +910,114 @@ class GammaWindow(FitWindow):
         self.exponential.set_data([], [])
 
 
+class MovementFitWindow(InteractiveWindow):
+    """
+    Estimation of β, γ, B and the growth zone of the AC model from the angles
+    at all points and all times. See the module 'movement_fit'.
+    """
+    figsize = (12, 8)
+    positions = (0.95, 0.65, 0.35)  # where angles are plotted, from base to tip
+
+    def get_title(self):
+        return _("Fit of the whole movement")
+
+    def estimate(self, *bounds):
+        self.data, self.s, self.measured, self.fitted = \
+            self.controller.fit_movement(self.organ_index, *bounds)
+
+    def load(self):
+        super().load()
+        if len(self.series.times) < 2:
+            raise AnalysisError("not enough images")
+        try:
+            self.estimate()
+        except AnalysisError:
+            # The previous time range may be too short.
+            self.estimate(self.series.times[0], self.series.times[-1])
+
+    def draw(self):
+        grid = plt.GridSpec(2, 3)
+        self.ax_profiles = self.figure.add_subplot(grid[:, 0])
+        self.plot_profiles(self.ax_profiles, steady_state=False)
+
+        # Angles over time: measured (points) and fitted (lines)
+        self.ax_fit = ax = self.figure.add_subplot(grid[0, 1:])
+        self.lines = []
+        for i, position in enumerate(self.positions):
+            points, = ax.plot([], [], '.', color=f"C{i}")
+            line, = ax.plot([], [], '-', color=f"C{i}", label=f"s = {position:.0%} L")
+            self.lines.append((points, line))
+        ax.set_xlabel(self.get_time_label())
+        ax.set_ylabel(f"{self.strings['angle']} {self.strings['degree']}")
+        ax.grid(True)
+        self.set_ticks(ax)
+
+        # Differences over space and time
+        self.ax_residuals = self.figure.add_subplot(grid[1, 1:])
+        self.ax_residuals.set_xlabel(f"s ({self.series.length_unit})")
+        self.ax_residuals.set_ylabel(self.get_time_label())
+        self.mesh = self.colorbar = None
+
+        self.show_estimation()
+        ax.legend(loc='best')
+        limits = ax.get_ylim()
+        self.bounds = [ax.plot([t, t], limits, 'b', lw=2, picker=5)[0]
+                       for t in (self.data["t1"], self.data["t2"])]
+        self.draggable = DraggableLines(self.bounds, directions=["h", "h"])
+        ax.set_ylim(limits)
+        ax.set_xlim(self.series.times[0], self.series.times[-1])
+        grid.tight_layout(self.figure, rect=[0, 0, 1, 0.98])
+
+    def update(self):
+        self.estimate(*[bound.get_xdata()[0] for bound in self.bounds])
+        self.show_estimation()
+
+    def show_estimation(self):
+        data = self.data
+        times = self.series.times[data["i1"]:data["i2"] + 1]
+        for position, (points, line) in zip(self.positions, self.lines):
+            i = int(position * (len(self.s) - 1))
+            points.set_data(times, rad2deg(self.measured[:, i]))
+            line.set_data(times, rad2deg(self.fitted[:, i]))
+        if self.mesh is None:
+            self.ax_fit.relim()
+            self.ax_fit.autoscale_view()
+        else:
+            self.mesh.remove()
+        self.mesh = self.ax_residuals.pcolormesh(
+            self.s, times, rad2deg(self.measured - self.fitted),
+            cmap="RdBu_r", norm=CenteredNorm(), rasterized=True)
+        if self.colorbar is None:
+            self.colorbar = self.figure.colorbar(self.mesh, ax=self.ax_residuals, pad=0.01)
+            self.colorbar.set_label(_("measured − fitted angle (deg)"))
+        else:
+            self.colorbar.update_normal(self.mesh)
+
+        length_unit = data["length_unit"]
+        lines = [r"$\beta = %0.5f \pm %0.5f$ %s" % (
+                     data["beta"], data["beta_error"], TeX(data["beta_unit"])),
+                 r"$\gamma = %0.4f \pm %0.4f$ %s" % (
+                     data["gamma"], data["gamma_error"], TeX(data["gamma_unit"])),
+                 r"$L_{gz} = %0.2f \pm %0.2f$ %s" % (
+                     data["Lgz"], data["Lgz_error"], length_unit),
+                 r"$B = %0.2f$" % data["B"],
+                 _("delay at the base") + " = %0.2f %s" % (
+                     data["delay"], data["delay_unit"]),
+                 "RMS = %0.2f°" % data["rms"] + _(" (± are minimum errors)")]
+        if data["warning"] == "misfit":
+            lines.append(_("Warning: the model does not describe\nthis movement well."))
+        elif data["warning"] == "undetermined":
+            lines.append(_("Warning: this movement is not enough\nto determine β and γ."))
+        self.show_results("\n".join(lines))
+
+    def show_error(self, error):
+        super().show_error(error)
+        for points, line in self.lines:
+            points.set_data([], [])
+            line.set_data([], [])
+        self.mesh.set_visible(False)
+
+
 class BalanceNumberWindow(AnalysisWindow):
     """
     Estimation of the balance number B, as defined by the AC model of

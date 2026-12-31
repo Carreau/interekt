@@ -390,6 +390,26 @@ def test_estimations(app, name):
     open_window(app, "BalanceNumberWindow")
 
 
+def test_movement_fit(app):
+    set_model(app, "AC")
+    window = open_window(app, "MovementFitWindow")
+    assert r"\beta" in window.ax_profiles.get_title(loc="left")
+    y = np.mean(window.ax_fit.get_ylim())
+    drag(window, window.bounds[0], (0, y), (31, y))
+    data = app.controller.get_postprocessed_dict("movement_data", organ_index=0)
+    assert data["t1"] == pytest.approx(31, abs=1)
+    # Too short a range is not an error
+    drag(window, window.bounds[0], (31, y), (data["t2"], y))
+    assert "not enough" in window.ax_profiles.get_title(loc="left").lower()
+    drag(window, window.bounds[0], (data["t2"], y), (31, y))
+    assert window.mesh.get_visible()
+    # The range is kept
+    window = open_window(app, "MovementFitWindow")
+    assert window.data["t1"] == pytest.approx(31, abs=1)
+    phenotypes = app.model.get_phenotypes()
+    assert phenotypes["movement_B"][0] == pytest.approx(window.data["B"])
+
+
 def test_missing_data_are_reported(app):
     import analysis_windows
     set_model(app, "ACE")
