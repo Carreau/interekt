@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 import sys
 
 import matplotlib
@@ -7,6 +8,40 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "tests")]
+
+
+def start_private_display():
+    """Start a virtual display for this process, and return the Xvfb process.
+
+    Programs which share a display take the keyboard focus from each other, and
+    Tk sometimes crashes. Therefore each worker of pytest-xdist has its own.
+    """
+    read_end, write_end = os.pipe()
+    server = subprocess.Popen(
+        ["Xvfb", "-displayfd", str(write_end), "-screen", "0", "1280x1024x24",
+         "-nolisten", "tcp"],
+        pass_fds=[write_end], stderr=subprocess.DEVNULL)
+    os.close(write_end)
+    with os.fdopen(read_end) as pipe:
+        number = pipe.readline().strip()  # empty if the server could not start
+    if not number:
+        server.wait()
+        return None
+    os.environ["DISPLAY"] = f":{number}"
+    return server
+
+
+private_display = None
+if (os.environ.get("PYTEST_XDIST_WORKER") and shutil.which("Xvfb")
+        and sys.platform.startswith("linux")):
+    private_display = start_private_display()
+
+
+def pytest_unconfigure():
+    if private_display is not None:
+        private_display.terminate()
+        private_display.wait()
+
 
 if not os.environ.get("DISPLAY") and sys.platform.startswith("linux"):
     matplotlib.use("Agg")

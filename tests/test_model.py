@@ -1,5 +1,6 @@
 """Tests of the Model: skeleton detection, analyses, marks and exports."""
 
+import multiprocessing
 import os
 
 import numpy as np
@@ -198,3 +199,11 @@ def test_curvature_from_splines(model, method, monkeypatch):
     expected = 1.2 / 210
     np.testing.assert_allclose(abs(curvatures[n//10:-n//6]), expected,
                                atol=0.15 * expected)
+
+
+def test_workers_have_exited_when_detection_ends(model):
+    """A remaining worker could keep the HDF5 file locked."""
+    model.launch_process()
+    result = model.data_out.get(timeout=60)
+    assert not isinstance(result, Exception)
+    assert multiprocessing.active_children() == []
