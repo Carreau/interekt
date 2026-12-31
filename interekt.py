@@ -44,13 +44,14 @@ Changes:
 20/05/2015: [Hugo] Première version
 """
 
-import sys, os
+import sys, os, ast
+import datetime
 import queue
 
 import tkinter as Tk
 from tkinter import filedialog, messagebox
-from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, Entry, Scale,
-                         Checkbutton)
+from tkinter.ttk import (Style, Button, Frame, Progressbar, Label, LabelFrame, Entry,
+                         Scale, Checkbutton, Radiobutton, Combobox)
 
 import matplotlib
 matplotlib.use('TkAgg')
@@ -62,13 +63,13 @@ matplotlib.rcParams['keymap.forward'] = 'v'
 import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 from matplotlib.ticker import MultipleLocator
-from matplotlib.colors import SymLogNorm
+from matplotlib.colors import SymLogNorm, CenteredNorm
 from matplotlib.widgets import RectangleSelector
 from matplotlib.backend_bases import key_press_handler
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 
 from numpy import (array, arange, zeros_like, zeros, ones, linspace, newaxis, nan, isnan,
-                   hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean,
+                   hstack, ma, exp, log, arctan2, sqrt, sin, cos, pi, mean, nanmean,
                    timedelta64, argmin, argsort, nonzero, flatnonzero, diff, gradient,
                    rad2deg, deg2rad, quantile, nanquantile, sign,
                    )
@@ -88,14 +89,15 @@ import gettext  # internationalization
 from new_libgravimacro import (ProcessImages, traite_tiges2, traite_tige2,
                                moving_average, compute_moving_window_size,
                                integrate_diff_arc_length,
+                               interpolate_on_regularly_spaced_grid,
                                get_tige_curvatures, get_tige_curvatures_for_one_image,
-                               plot_sequence, do_intersect)
+                               plot_sequence, do_intersect, nearest_index)
 
 import interekt_hdf5_store as h5store
 
 from Extrawidgets import DraggableLines, DraggablePoints
 
-__version__ = '2024-10-25'
+__version__ = '2026-12-01'
 
 ########################## GLOBAL DATA ########################################
 strings = dict()  # strings for the user interface, with gettext
@@ -275,26 +277,16 @@ def load_hdf5_tiges(hdf5file, display_message=True):
 
 def load_hdf5_file(hdf5file):
     """Load a hdf5 file into Interekt."""
-    global dtphoto
 
-    # Load organ data
-    load_hdf5_tiges(hdf5file)
-
-    interekt.get_photo_datetime.set(True)
-
-    dtphoto = h5store.get_images_datetimes(hdf5file)
-
-    # Check whether all elements in dtphoto are not None.
-    # Otherwise, reduce dtphoto to an empty list.
-    for t in dtphoto:
-        if t is None:
-            print("Error: No timestamp for all photos; photo numbers are used instead.")
-            dtphoto = []
-            break
+    # Set image times
+    interekt.set_image_times()
 
     # If dtphoto is empty, set 'get_photo_datetime' to False in the GUI.
     if not dtphoto:
         interekt.get_photo_datetime.set(False)
+
+    # Load organ data
+    load_hdf5_tiges(hdf5file)
 
     # Retrieve the space step for organ skeleton detection from the hdf5 file
     detection_step = h5store.get_detection_step(hdf5file)
@@ -399,7 +391,7 @@ def get_time_data():
     else:
         excluded_image = None
 
-    if interekt.get_photo_datetime.get() and dtphoto:
+    if dtphoto:
         # photos have timestamps
 
         # time in minutes
@@ -472,66 +464,68 @@ def _export_to_csv():
     """
 
     if len(base_tiges) > 0:
-        proposed_filename = "time_series_tipangle_length.csv"
-        outfileName = filedialog.asksaveasfilename(
+        proposed_filename = "time_series.csv"
+        output_filename = filedialog.asksaveasfilename(
                 parent=root,
                 filetypes=[("Comma Separated Value, csv","*.csv")],
                 title=_("Export time series"),
-                #title=_("Export séries temporelles"),
                 initialfile=proposed_filename,
                 initialdir=base_dir_path)
 
-    if len(outfileName) > 0:
+    if len(output_filename) > 0:
 
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
-        tiges_names = h5store.get_tiges_names(hdf5file)
-        pictures_names = h5store.get_images_names(hdf5file)
+        # Retrieve i=organ indices in the hdf5 file
+        organ_hdf_indices = h5store.get_tiges_indices(hdf5file)
+        organ_names = h5store.get_tiges_names(hdf5file)
+        image_names = h5store.get_images_names(hdf5file)
 
-        # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto:
-            tps = dtphoto
+        # Retrieve image times (usually as timestamps)
+        if dtphoto:
+            image_times = dtphoto
         else:
-            tps = arange(len(pictures_names))
+            image_times = arange(len(image_names))
+
+        # Compute times with a unit
+        times, time_units = get_time_data()[:2]
+        time_unit = time_units["time unit"]
 
         output = []
         # Loop over organs
         for i in range(len(base_tiges)):
 
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
-            tige_name = tiges_names[i]
+            hdfid = organ_hdf_indices[i]
+            organ_x, organ_y, organ_s, organ_length, d, organ_tip_angle, \
+                organ_curvature, organ_radius, d = load_postprocessed_data(hdf5file, hdfid)
+            organ_radius_mean = organ_radius.mean(1)
+            organ_curvature_mean = organ_curvature.mean(1)
+            organ_name = organ_names[i]
 
-            data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
-                                     'angle': tige_tip_angle, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1)})
+            # Scaling
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            scale_cmpix = h5store.get_pixelscale(hdf5file)
+            if scale_cmpix is not None:
+                length_unit, inv_length_unit = "cm", "cm-1"
+                organ_length *= scale_cmpix
+                organ_radius_mean *= scale_cmpix
+                organ_curvature_mean /= scale_cmpix
+
+            data_tmp = pd.DataFrame(
+                    {'organ': organ_name,
+                     'image name': image_names,
+                     'time': image_times,
+                     f'delta t ({time_unit})': times,
+                     'tip_angle': organ_tip_angle,
+                     f"length ({length_unit})": organ_length,
+                     f"mean radius ({length_unit})": organ_radius_mean,
+                     f"mean curvature ({inv_length_unit})": organ_curvature_mean})
+
             output.append(data_tmp)
 
         data_out = pd.concat(output)
 
-        # Add some usefull data
-        output = []
-        for tige, datatige in data_out.groupby('tige'):
-            # print(dataout.tige)
+        print("Saved in %s" % output_filename)
+        data_out.to_csv(output_filename, index=False)
 
-            #Compute dt (min)
-            if interekt.get_photo_datetime.get():
-                dtps = (datatige['temps']-datatige['temps'].min())/timedelta64(1,'m')
-                datatige.loc[:,'dt (min)'] = dtps
-
-            datatige.loc[:,'pictures name'] = pictures_names
-
-            # Trouve la position de la tige dans les données du GUI
-            itige = tiges_names.index(tige)
-
-            datatige.loc[:,'x base (pix)'] = [tiges_data.xc[itige,:,0].mean()]*len(datatige.index)
-            output += [datatige]
-
-        dataout = pd.concat(output, ignore_index=True)
-        print("Saved in %s" % outfileName)
-        dataout.to_csv(outfileName, index=False)
 
 def _export_time_series_and_skeletons_to_csv():
     """
@@ -541,104 +535,71 @@ def _export_time_series_and_skeletons_to_csv():
 
     if len(base_tiges) > 0:
         proposed_filename = "time_series_and_skeletons.csv"
-        outfileName = filedialog.asksaveasfilename(
+        output_filename = filedialog.asksaveasfilename(
                 parent=root,
                 filetypes=[("Comma Separated Value, csv","*.csv")],
                 title=_("Export time series and skeletons"),
                 initialfile=proposed_filename,
                 initialdir=base_dir_path)
 
-    if len(outfileName) > 0:
+    if len(output_filename) > 0:
 
-        # Retrieving organ ids from the h5 file
-        hdf_organ_ids = h5store.get_tiges_indices(hdf5file)
+        # Retrieve i=organ indices in the hdf5 file
+        organ_hdf_indices = h5store.get_tiges_indices(hdf5file)
         organ_names = h5store.get_tiges_names(hdf5file)
         image_names = h5store.get_images_names(hdf5file)
 
-        # Retrieving times
-        if interekt.get_photo_datetime.get() and dtphoto:
-            times = dtphoto
+        # Retrieve image times (usually as timestamps)
+        if dtphoto:
+            image_times = dtphoto
         else:
-            times = arange(len(image_names))
+            image_times = arange(len(image_names))
+
+        # Compute times with a unit
+        times, time_units = get_time_data()[:2]
+        time_unit = time_units["time unit"]
 
         output = []
+        # Loop over organs
         for i in range(len(base_tiges)):
 
-            hdfid = hdf_organ_ids[i]
-            x, y, s, lengths, angles, tip_angles, curvatures, lines \
-                    = load_postprocessed_data(hdf5file, hdfid)
-            R = tiges_data.diam[i] / 2
+            hdfid = organ_hdf_indices[i]
+            organ_x, organ_y, organ_s, organ_length, d, organ_tip_angle, \
+                organ_curvature, organ_radius, d = load_postprocessed_data(hdf5file, hdfid)
+            organ_radius_mean = organ_radius.mean(1)
+            organ_curvature_mean = organ_curvature.mean(1)
             organ_name = organ_names[i]
 
+            # Scaling
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            scale_cmpix = h5store.get_pixelscale(hdf5file)
+            if scale_cmpix is not None:
+                length_unit, inv_length_unit = "cm", "cm-1"
+                organ_x *= scale_cmpix
+                organ_x *= scale_cmpix
+                organ_length *= scale_cmpix
+                organ_radius_mean *= scale_cmpix
+                organ_curvature_mean /= scale_cmpix
+
             data_tmp = pd.DataFrame(
-                    {'organ': organ_name,  'image name': image_names,'time': times,
-                     'tip angle': tip_angles, 'length': lengths,
-                     'mean radius': R.mean(1), 'mean curvature': curvatures.mean(1),
-                     'x': x.tolist(), 'y': y.tolist()})
+                    {'organ': organ_name,
+                     'image name': image_names,
+                     'time': image_times,
+                     f'delta t ({time_unit})': times,
+                     'tip_angle': organ_tip_angle,
+                     f"length ({length_unit})": organ_length,
+                     f"mean radius ({length_unit})": organ_radius_mean,
+                     f"mean curvature ({inv_length_unit})": organ_curvature_mean,
+                     f"x ({length_unit})": organ_x.tolist(),
+                     f"y ({length_unit})": organ_y.tolist()})
+
             output.append(data_tmp)
 
-        data_out = pd.concat(output, ignore_index=True)
-        print("Saved in %s" % outfileName)
-        data_out.to_csv(outfileName, index=False)
+        data_out = pd.concat(output)
 
-def _export_mean_to_csv():
-    """
-    Fonction qui exporte la courbe moyennée pour toutes les tiges de
-    l'angle et taille en fonction du temps
-    """
+        print("Saved in %s" % output_filename)
+        data_out.to_csv(output_filename, index=False)
 
-    if len(base_tiges) > 0:
-        proposed_filename = "Serie_tempotelle_moyenne.csv"
-        outfileName = filedialog.asksaveasfilename(
-                parent=root,
-                filetypes=[("Comma Separated Value, csv","*.csv")],
-                title="Export serie temporelle",
-                initialfile=proposed_filename,
-                initialdir=base_dir_path)
-
-    if len(outfileName) > 0:
-
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
-        tiges_names = h5store.get_tiges_names(hdf5file)
-        pictures_names = h5store.get_images_names(hdf5file)
-
-        # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto:
-            tps = dtphoto
-        else:
-            tps = arange(len(pictures_names))
-
-        output = []
-        for i in range(len(base_tiges)):
-
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                    tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
-            tige_name = tiges_names[i]
-
-            data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
-                                     'angle': tige_tip_angle, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1)})
-            output.append(data_tmp)
-
-        data_out = pd.concat(output, ignore_index=True)
-
-        #Creation de la moyenne
-        datamoy = data_out.groupby('temps').mean()
-        datamoy['temps'] = data_out.temps.unique()
-        datamoy['tige'] = ['%s->%s'%(str(data_out['tige'].min()),
-                                     str(data_out['tige'].max()))]*len(datamoy['temps'])
-
-        #Convert to timedelta in minute
-        if interekt.get_photo_datetime.get():
-            dtps = (datamoy['temps']-datamoy['temps'][0])/timedelta64(1,'m')
-            datamoy['dt (min)'] = dtps
-
-        datamoy['pictures name'] = pictures_names
-        print("Saved to %s"%outfileName)
-        datamoy.to_csv(outfileName, index=False)
 
 def _export_meandata_for_each_tiges():
     """
@@ -649,53 +610,64 @@ def _export_meandata_for_each_tiges():
 
     # Ask for a directory where to save all files
     outdir = filedialog.askdirectory(
-            title="Choisir un répertoire pour sauvegarder les tiges")
+            title=_("Choose a directory for saving organ data"))
 
     if len(outdir) > 0:
 
-        # Récupérations des id des tiges dans le fichier h5
-        hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
-        tiges_names = h5store.get_tiges_names(hdf5file)
-        pictures_names = h5store.get_images_names(hdf5file)
+        # Retrieve i=organ indices in the hdf5 file
+        organ_hdf_indices = h5store.get_tiges_indices(hdf5file)
+        organ_names = h5store.get_tiges_names(hdf5file)
+        image_names = h5store.get_images_names(hdf5file)
 
-        # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto:
-            tps = dtphoto
+        # Retrieve image times (usually as timestamps)
+        if dtphoto:
+            image_times = dtphoto
         else:
-            tps = arange(len(pictures_names))
+            image_times = arange(len(image_names))
+
+        # Compute times with a unit
+        times, time_units = get_time_data()[:2]
+        time_unit = time_units["time unit"]
 
         output = []
+        # Loop over organs
         for i in range(len(base_tiges)):
 
-            hdfid = hdf_tiges_id[i]
-            tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, \
-                    tige_curvature, dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
-            tige_name = tiges_names[i]
+            hdfid = organ_hdf_indices[i]
+            organ_x, organ_y, organ_s, organ_length, d, organ_tip_angle, \
+                organ_curvature, organ_radius, d = load_postprocessed_data(hdf5file, hdfid)
+            organ_radius_mean = organ_radius.mean(1)
+            organ_curvature_mean = organ_curvature.mean(1)
+            organ_name = organ_names[i]
 
-            data_tmp = pd.DataFrame({'tige': tige_name, 'temps': tps,
-                                     'angle': tige_tip_angle, 'taille': tige_taille,
-                                     'rayon': tige_R.mean(1)})
+            # Scaling
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            scale_cmpix = h5store.get_pixelscale(hdf5file)
+            if scale_cmpix is not None:
+                length_unit, inv_length_unit = "cm", "cm-1"
+                organ_length *= scale_cmpix
+                organ_radius_mean *= scale_cmpix
+                organ_curvature_mean /= scale_cmpix
+
+            data_tmp = pd.DataFrame(
+                    {'organ': organ_name,
+                     'image name': image_names,
+                     'time': image_times,
+                     f'delta t ({time_unit})': times,
+                     'tip_angle': organ_tip_angle,
+                     f"length ({length_unit})": organ_length,
+                     f"mean radius ({length_unit})": organ_radius_mean,
+                     f"mean curvature ({inv_length_unit})": organ_curvature_mean})
+
             output.append(data_tmp)
 
         data_out = pd.concat(output, ignore_index=True)
 
-        #Loop over tiges
-        for tige, datatige in data_out.groupby('tige'):
-            #Compute dt (min)
-            if interekt.get_photo_datetime.get():
-                dtps = (datatige['temps']-datatige['temps'][datatige.index[0]])/timedelta64(1,'m')
-                datatige['dt (min)'] = dtps
-
-            datatige['pictures name'] = pictures_names
-            # Trouve la position de la tige dans les données du GUI
-            itige = tiges_names.index(tige)
-            datatige['x base (pix)'] = [tiges_data.xc[itige,:,0].mean()]*len(datatige.index)
-
-            #print datatige.head()
-            outfileName = outdir+'/data_mean_for_tige_%s.csv'%str(tige)
-            print("Sauvegardé dans %s"%outfileName)
-            datatige.to_csv(outfileName, index=False)
+        # Loop over organs
+        for organ, organ_data in data_out.groupby('organ'):
+            output_filename = outdir + '/data_mean_for_organ_%s.csv'%str(organ)
+            print("Saved in %s"%output_filename)
+            organ_data.to_csv(output_filename, index=False)
 
 
 def export_curvature_heatmaps():
@@ -705,8 +677,8 @@ def export_curvature_heatmaps():
     The values of C(s, t) will be stored in the following format:
 
         s1          s2          s3          ...
-    t1  C(s1, t1)   C(s2, t1)   C(s2, t1)   ...
-    t2  C(s1, t2)   C(s2, t2)   C(s2, t2)   ...
+    t1  C(s1, t1)   C(s2, t1)   C(s3, t1)   ...
+    t2  C(s1, t2)   C(s2, t2)   C(s3, t2)   ...
     .   .           .           .           .
     .   .           .           .           .
     .   .           .           .           .
@@ -739,7 +711,10 @@ def export_curvature_heatmaps():
             s, C = load_postprocessed_data(hdf5file, organ_id)[2::4]
 
             # Scaling
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            scale_cmpix = h5store.get_pixelscale(hdf5file)
             if scale_cmpix is not None:
+                length_unit, inv_length_unit = "cm", "cm-1"
                 s *= scale_cmpix
                 C /= scale_cmpix
 
@@ -750,12 +725,11 @@ def export_curvature_heatmaps():
                 s = s[mask]
                 C = C[mask]
 
-            imax = flatnonzero(s[-1].mask == False).max() + 1
-            s = s[:,:imax]
-            C = C[:,:imax]
+            # Create regularly-spaced grids, not masked
+            s_reg, C_reg = interpolate_on_regularly_spaced_grid(s, C)
 
             # Convertion into Pandas DataFrame
-            df = pd.DataFrame(C, columns=s[-1], index=times)
+            df = pd.DataFrame(C_reg, columns=s_reg, index=times)
 
             # Export to CSV file
             df.to_csv(file_name)
@@ -1004,10 +978,11 @@ def Traite_data(save_to_hdf5=False):
     cutoffs = h5store.get_number_of_points_to_remove_from_organ_end(hdf5file)
 
     tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles, tiges_tip_angles, \
-            tiges_curvatures, tiges_lines, tiges_measure_zone = traite_tiges2(
+            tiges_curvatures, tiges_radii, tiges_lines, tiges_measure_zone = traite_tiges2(
                     tiges_data, step=detection_step, cutoffs=cutoffs,
                     spline_smoothing=interekt.spline_smoothing.get(),
                     angle_0_360=interekt.angle_0_360.get(),
+                    is_root=interekt.is_root.get(),
                     return_measure_zone=True)
 
     if save_to_hdf5:
@@ -1019,13 +994,15 @@ def Traite_data(save_to_hdf5=False):
                         "angle": tiges_angles[id_tige],
                         "angle_au_bout": tiges_tip_angles[id_tige],
                         "curvatures": tiges_curvatures[id_tige],
+                        "radii": tiges_radii[id_tige],
                         "angle_zone_de_mesure": tiges_measure_zone[id_tige]}
 
             tigeidhdf = get_hdf5_tigeid(hdf5file, id_tige)
             h5store.save_tige_dict_to_hdf(hdf5file, tigeidhdf, data_tmp)
     else:
         return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
-                tiges_tip_angles, tiges_curvatures, tiges_lines, tiges_measure_zone)
+                tiges_tip_angles, tiges_curvatures, tiges_radii,
+                tiges_lines, tiges_measure_zone)
 
 
 def load_postprocessed_data(hdf5file, hdf_tige_id, return_measure_zone=False):
@@ -1045,6 +1022,7 @@ def load_postprocessed_data(hdf5file, hdf_tige_id, return_measure_zone=False):
     tiges_angles = h5store.get_postprocessing(hdf5file, 'angle', hdf_tige_id)
     tiges_tip_angles = h5store.get_postprocessing(hdf5file, 'angle_au_bout', hdf_tige_id)
     tiges_curvatures = h5store.get_postprocessing(hdf5file, 'curvatures', hdf_tige_id)
+    tiges_radii = h5store.get_postprocessing(hdf5file, 'radii', hdf_tige_id)
     if return_measure_zone:
         tiges_measure_zone = h5store.get_postprocessing(hdf5file, 'angle_zone_de_mesure',
                                                         hdf_tige_id).tolist()
@@ -1061,15 +1039,17 @@ def load_postprocessed_data(hdf5file, hdf_tige_id, return_measure_zone=False):
     tiges_angles = ma.masked_equal(tiges_angles, badval)
     tiges_tip_angles = ma.masked_equal(tiges_tip_angles, badval)
     tiges_curvatures = ma.masked_equal(tiges_curvatures, badval)
+    tiges_radii = ma.masked_equal(tiges_radii, badval)
 
     tiges_lines = ma.dstack((tiges_x, tiges_y))
 
     if return_measure_zone:
         return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
-                tiges_tip_angles, tiges_curvatures, tiges_lines, tiges_measure_zone)
+                tiges_tip_angles, tiges_curvatures, tiges_radii,
+                tiges_lines, tiges_measure_zone)
     else:
         return (tiges_x, tiges_y, tiges_s, tiges_lengths, tiges_angles,
-                tiges_tip_angles, tiges_curvatures, tiges_lines)
+                tiges_tip_angles, tiges_curvatures, tiges_radii, tiges_lines)
 
 ###############################################################################
 
@@ -1101,9 +1081,10 @@ def export_one_tige():
         #Creation du tableau avec pandas
         tx = tiges_data.xc[cur_tige,cur_image]
         ty = tiges_data.yc[cur_tige,cur_image]
-        tsmoothx, tsmoothy, ts, tangles, tcurvatures = traite_tige2(
+        tsmoothx, tsmoothy, ts, tangles, tcurvatures, tradii = traite_tige2(
                 tx, ty, tiges_data.diam[cur_tige, cur_image]/2, detection_step,
                 spline_smoothing=interekt.spline_smoothing.get(),
+                is_root=interekt.is_root.get(),
                 angle_0_360=interekt.angle_0_360.get())
         tsmoothx = tsmoothx[:-1]
         tsmoothy = tsmoothy[:-1]
@@ -1229,7 +1210,7 @@ def show_time_series(tige_id=None):
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as time-indexed arrays
-    x, y, s, lengths, angles, tip_angles, curvatures, lines = \
+    x, y, s, lengths, angles, tip_angles, curvatures, R, lines = \
             load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Scaling
@@ -1259,7 +1240,8 @@ def show_time_series(tige_id=None):
 
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    fig_time = plt.figure(' %s — '%(tige_name) + _("Tip angle and length"), figsize=(14, 7))
+    start_title = _("Tip angle and length") + " " + strings["for organ"]
+    fig_time = plt.figure(start_title + ' %s'%(tige_name), figsize=(14, 7))
 
     grid = plt.GridSpec(4, 3)
 
@@ -1353,11 +1335,11 @@ def show_mean_radius_and_curvature():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as time-indexed arrays
-    x, y, s, lengths, angles, tip_angles, curvatures, lines = \
+    x, y, s, lengths, angles, tip_angles, curvatures, radii, lines = \
             load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Space-average radii along the organ to have mean radii over time
-    R_mean = tiges_data.diam[cur_tige].mean(axis=1) / 2
+    R_mean = radii.mean(axis=1)
 
     # The same for curvatures
     C_mean = curvatures.mean(axis=1)
@@ -1392,8 +1374,8 @@ def show_mean_radius_and_curvature():
 
     # Create the figure with the tige name
     tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    fig_radius_curvature = plt.figure(
-            ' %s — '%(tige_name) + _("Mean radius and curvature"), figsize=(14, 7))
+    start_title = _("Mean radius and curvature") + " " + strings["for organ"]
+    fig_radius_curvature = plt.figure(start_title + ' %s'%(tige_name), figsize=(14, 7))
 
     grid = plt.GridSpec(4, 3)
 
@@ -1480,149 +1462,6 @@ def show_mean_radius_and_curvature():
     fig_radius_curvature.show()
 
 
-def show_heatmaps():
-    """
-    Displays the spatiotemporal variations of geometric variables as heatmaps.
-
-    These variables are:
-      - the curvature C
-      - the radius R
-      - the product CR
-    """
-    # Force la fermeture du menu popup dans tk
-    interekt.floatmenuisopen = False
-
-    # Retrieving the tige id from the hdf5 file
-    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
-
-    # Retrieving useful data as spacetime 2D-arrays
-    R = tiges_data.diam[cur_tige] / 2
-    s, C = load_postprocessed_data(hdf5file, tige_hdf_id)[2::4]
-
-    if len(s) <= 1:  # if the time series is too short, no heatmap
-        msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
-        messagebox.showerror(_("Not enough images"), msg)
-        return
-
-    # Scaling
-    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
-    scale_cmpix = h5store.get_pixelscale(hdf5file)
-    if scale_cmpix is not None:
-        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
-        s *= scale_cmpix
-        R *= scale_cmpix
-        C /= scale_cmpix
-
-    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
-    cur_time = times[cur_image]
-
-    # If the steady-state image has to be excluded from time series
-    # (for instance because it has been taken a very long time after other images)
-    if excluded_image is not None:
-        times = times[mask]
-        s = s[mask]
-        R = R[mask]
-        C = C[mask]
-
-    imax = flatnonzero(s[-1].mask == False).max() + 1
-    s = s[:,:imax]
-    C = C[:,:imax]
-    R = R[:,:imax]
-    CR = C * R
-
-    # Create the figure with the tige name
-    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
-    start_title = strings["Spatiotemporal heatmaps"] + " " + strings["for organ"]
-    fig_heatmaps = plt.figure(start_title + " %s"%(tige_name), figsize=(12, 10))
-
-    grid = plt.GridSpec(3, 1)
-
-    cmap = plt.get_cmap('jet')
-
-    # Curvature heatmap
-    axC = fig_heatmaps.add_subplot(grid[0,:])
-
-    t_max, s_max = times.max(), s.max()
-    axC.set_xlim([-s_max/100, s_max + s_max/100])
-    axC.set_ylim([-t_max/50, t_max + t_max/50])
-    axC.set_ylabel(time_label)
-
-    if not interekt.spline_smoothing.get():
-        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
-        # threshold value, 'linear_max'. This way, rare extreme values fall in the
-        # logarithmic part of the scale, and have therefore little influence.
-        # 'linear_max' is defined such that only the top percentile of curvatures fall in
-        # the logarithmic part of the scale.
-        linear_max = nanquantile(abs(C.filled(nan)), 0.99)
-        cmeshC = axC.pcolormesh(s[-1], times, C,
-                                norm=SymLogNorm(linthresh=linear_max, linscale=4),
-                                cmap=cmap, rasterized=True)
-    else:
-        cmeshC = axC.pcolormesh(s[-1], times, C, cmap=cmap, rasterized=True)
-
-    cbarC = plt.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
-    cbarC.ax.tick_params(labelsize=8)
-    cbarC.ax.get_yaxis().labelpad = 15
-    cbarC.ax.set_ylabel(strings["curvature"] + " (%s)"%inv_length_unit, rotation=270)
-
-    if excluded_image == cur_image:
-        # If the steady-state image has to be excluded from time series and is the current
-        # image, just create empty Line2D.
-        time_select, = axC.plot(axC.get_xlim(), [None, None], 'k--', lw=2)
-    else:
-        # Otherwise mark the current time as a horizontal dotted line.
-        time_select, = axC.plot(axC.get_xlim(), [cur_time]*2, 'k--', lw=2)
-
-    def on_press(event):
-        if event.ydata is not None and axC.contains(event)[0]:
-            # image closest to clicked point
-            image = ((times - event.ydata)**2).argmin()
-            time_select.set_ydata([times[image], times[image]])
-            # redraw figure
-            fig_heatmaps.canvas.draw()
-            # Change figure on main frame
-            interekt.plot_image(image, keep_zoom=True)
-
-    # Radius heatmap
-    axR = fig_heatmaps.add_subplot(grid[1,:])
-
-    axR.set_xlim([-s_max/100, s_max + s_max/100])
-    axR.set_ylim([-t_max/50, t_max + t_max/50])
-    axR.set_ylabel(time_label)
-
-    cmeshR = axR.pcolormesh(s[-1], times, R, cmap=cmap, rasterized=True)
-
-    cbarR = plt.colorbar(cmeshR, use_gridspec=True, pad=0.01, extend='both')
-    cbarR.ax.tick_params(labelsize=8)
-    cbarR.ax.get_yaxis().labelpad = 15
-    cbarR.ax.set_ylabel(strings["radius"] + " (%s)"%length_unit, rotation=270)
-
-    # Curvature × Radius heatmap
-    axCR = fig_heatmaps.add_subplot(grid[2,:])
-
-    axCR.set_xlim([-s_max/100, s_max + s_max/100])
-    axCR.set_ylim([-t_max/50, t_max + t_max/50])
-    axCR.set_xlabel(strings["s"] + ' (%s)'%length_unit)
-    axCR.set_ylabel(time_label)
-
-    if not interekt.spline_smoothing.get():
-        linear_max = nanquantile(abs(CR.filled(nan)), 0.99)
-        cmeshCR = axCR.pcolormesh(s[-1], times, CR,
-                                  norm=SymLogNorm(linthresh=linear_max, linscale=4),
-                                  cmap=cmap, rasterized=True)
-    else:
-        cmeshCR = axCR.pcolormesh(s[-1], times, CR, cmap=cmap, rasterized=True)
-
-    cbarCR = plt.colorbar(cmeshCR, use_gridspec=True, pad=0.01, extend='both')
-    cbarCR.ax.tick_params(labelsize=8)
-    cbarCR.ax.get_yaxis().labelpad = 15
-    cbarCR.ax.set_ylabel(strings["curvature"] + " × " + strings["radius"], rotation=270)
-
-    fig_heatmaps.canvas.mpl_connect('button_press_event', on_press)
-    grid.tight_layout(fig_heatmaps)
-    fig_heatmaps.show()
-
-
 def show_angle_and_curvature():
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
@@ -1631,7 +1470,7 @@ def show_angle_and_curvature():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data ('d' is for 'dummy')
-    d, d, s, d, angles, d, curvatures, lines = \
+    d, d, s, d, angles, d, curvatures, R, lines = \
             load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Number of points past a mark over which the curvature is average
@@ -1769,16 +1608,378 @@ def show_angle_and_curvature():
     fig_curvature.show()
 
 
+def show_heatmaps():
+    """
+    Displays the spatiotemporal variations of geometric variables as heatmaps.
+
+    These variables are:
+      - the curvature C
+      - the radius R
+      - the product CR
+    """
+    # Force closing the popup menu in the main GUI
+    interekt.floatmenuisopen = False
+
+    # Retrieving the tige id from the hdf5 file
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+
+    # Retrieving useful data as spacetime 2D-arrays
+    # 'd' is for dummy
+    d, d, s, d, d, d, C, R, d = load_postprocessed_data(hdf5file, tige_hdf_id)
+
+    if len(s) <= 1:  # if the time series is too short, no heatmap
+        msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
+        messagebox.showerror(_("Not enough images"), msg)
+        return
+
+    # Scaling
+    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+    if scale_cmpix is not None:
+        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
+        s *= scale_cmpix
+        R *= scale_cmpix
+        C /= scale_cmpix
+
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+    cur_time = times[cur_image]
+
+    # If the steady-state image has to be excluded from time series
+    # (for instance because it has been taken a very long time after other images)
+    if excluded_image is not None:
+        times = times[mask]
+        s = s[mask]
+        R = R[mask]
+        C = C[mask]
+
+    # position of organ as a function of time
+    organ_end = s.max(axis=1)
+
+    # Create regularly-spaced grids, not masked
+    s_reg, C_reg, R_reg = interpolate_on_regularly_spaced_grid(s, C, R)
+
+    CR = C_reg * R_reg
+
+    # Max time and arclength
+    t_max, s_max = times.max(), s_reg.max()
+
+    # Create the figure with the organ name
+    organ_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title = strings["Spatiotemporal heatmaps"] + " " + strings["for organ"]
+    fig_heatmaps = plt.figure(start_title + " %s"%(organ_name), figsize=(12, 10))
+
+    # Create a plot grid with three plots in one column
+    grid = plt.GridSpec(3, 1)
+
+    #####################
+    # Curvature heatmap #
+    #####################
+    axC = fig_heatmaps.add_subplot(grid[0,:])
+    axC.set_xlim([-s_max/100, s_max + s_max/100])
+    axC.set_ylim([-t_max/50, t_max + t_max/50])
+    axC.set_ylabel(time_label)
+
+    # which colormap to use for curvatures
+    if interekt.is_root.get():
+        # diverging colormap
+        cmap_C = plt.get_cmap('PiYG')
+    else:
+        cmap_C = plt.get_cmap('jet')
+
+    # Plot heatmap as colormesh
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
+        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+        # threshold value, 'linear_max'. This way, rare extreme values fall in the
+        # logarithmic part of the scale, and have therefore little influence.
+        # 'linear_max' is defined such that only the top percentile of curvatures fall in
+        # the logarithmic part of the scale.
+        linear_max = nanquantile(abs(C_reg), 0.99)
+        cmeshC = axC.pcolormesh(s_reg, times, C_reg,
+                                norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                cmap=cmap_C, rasterized=True)
+    else:
+        cmeshC = axC.pcolormesh(s_reg, times, C_reg, cmap=cmap_C, norm=CenteredNorm(),
+                                rasterized=True)
+
+    # Add a graduated colorbar
+    cbarC = plt.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
+    cbarC.ax.tick_params(labelsize=8)
+    cbarC.ax.get_yaxis().labelpad = 15
+    cbarC.ax.set_ylabel(strings["curvature"] + " (%s)"%inv_length_unit, rotation=270)
+
+    # movable horizontal line associated with the current time
+    if excluded_image == cur_image:
+        # If the steady-state image has to be excluded from time series and is the current
+        # image, just create empty Line2D.
+        time_select, = axC.plot(axC.get_xlim(), [None, None], 'k--', lw=2)
+    else:
+        # Otherwise mark the current time as a horizontal dotted line.
+        time_select, = axC.plot(axC.get_xlim(), [cur_time]*2, 'k--', lw=2)
+
+    def on_press(event):
+        """Move the horizontal line to a new time and update main view."""
+        if event.ydata is not None and axC.contains(event)[0]:
+            # image closest to clicked point
+            image = ((times - event.ydata)**2).argmin()
+            time_select.set_ydata([times[image], times[image]])
+            # redraw figure
+            fig_heatmaps.canvas.draw()
+            # Change figure on main frame
+            interekt.plot_image(image, keep_zoom=True)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axC.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        axC.plot(organ_end, times, 'k-')
+
+    ##################
+    # Radius heatmap #
+    ##################
+    axR = fig_heatmaps.add_subplot(grid[1,:])
+    axR.set_xlim([-s_max/100, s_max + s_max/100])
+    axR.set_ylim([-t_max/50, t_max + t_max/50])
+    axR.set_ylabel(time_label)
+
+    # Plot heatmap as colormesh
+    cmeshR = axR.pcolormesh(s_reg, times, R_reg,
+                            cmap=plt.get_cmap('jet'), rasterized=True)
+
+    # Add a graduated colorbar
+    cbarR = plt.colorbar(cmeshR, use_gridspec=True, pad=0.01, extend='both')
+    cbarR.ax.tick_params(labelsize=8)
+    cbarR.ax.get_yaxis().labelpad = 15
+    cbarR.ax.set_ylabel(strings["radius"] + " (%s)"%length_unit, rotation=270)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axR.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        axR.plot(organ_end, times, 'k-')
+
+    ##############################
+    # Curvature × Radius heatmap #
+    ##############################
+    axCR = fig_heatmaps.add_subplot(grid[2,:])
+    axCR.set_xlim([-s_max/100, s_max + s_max/100])
+    axCR.set_ylim([-t_max/50, t_max + t_max/50])
+    axCR.set_xlabel(strings["s"] + ' (%s)'%length_unit)
+    axCR.set_ylabel(time_label)
+
+    # Plot heatmap as colormesh
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
+        linear_max = nanquantile(abs(CR), 0.99)
+        cmeshCR = axCR.pcolormesh(s_reg, times, CR,
+                                  norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                  cmap=cmap_C, rasterized=True)
+    else:
+        cmeshCR = axCR.pcolormesh(s_reg, times, CR, cmap=cmap_C, norm=CenteredNorm(),
+                                  rasterized=True)
+
+    # Add a graduated colorbar
+    cbarCR = plt.colorbar(cmeshCR, use_gridspec=True, pad=0.01, extend='both')
+    cbarCR.ax.tick_params(labelsize=8)
+    cbarCR.ax.get_yaxis().labelpad = 15
+    cbarCR.ax.set_ylabel(strings["curvature"] + " × " + strings["radius"], rotation=270)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axCR.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        axCR.plot(organ_end, times, 'k-')
+
+    fig_heatmaps.canvas.mpl_connect('button_press_event', on_press)
+    grid.tight_layout(fig_heatmaps)
+    fig_heatmaps.show()
+
+
+def show_curvature_heatmap():
+    """Display curvature and curving rates as parallel heatmaps."""
+    # Force closing the popup menu in the main GUI
+    interekt.floatmenuisopen = False
+
+    # Retrieving the organ id from the hdf5 file
+    organ_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+
+    # Retrieving useful data as spacetime 2D-arrays
+    d, d, s, d, d, d, C, R, d = load_postprocessed_data(hdf5file, organ_hdf_id)
+
+    if len(s) <= 1:  # if the time series is too short, no heatmap
+        msg = _("Spatiotemporal heatmaps cannot be created from a series of less then two images.")
+        messagebox.showerror(_("Not enough images"), msg)
+        return
+
+    # Scaling
+    length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
+    scale_cmpix = h5store.get_pixelscale(hdf5file)
+    if scale_cmpix is not None:
+        length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
+        s *= scale_cmpix
+        C /= scale_cmpix
+
+    times, time_units, time_label, graduation, excluded_image, mask = get_time_data()
+    cur_time = times[cur_image]
+
+    # If the steady-state image has to be excluded from time series
+    # (for instance because it has been taken a very long time after other images)
+    if excluded_image is not None:
+        times = times[mask]
+        s = s[mask]
+        C = C[mask]
+
+    # position of organ as a function of time
+    organ_end = s.max(axis=1)
+
+    # Create regularly-spaced grids, not masked
+    s_reg, C_reg = interpolate_on_regularly_spaced_grid(s, C)
+
+    # Max time and arclength
+    t_max, s_max = times.max(), s_reg.max()
+
+    # Smooth curvatures over time, before differentiating
+    smoothed_C = zeros_like(C_reg)
+    for i, C_s in enumerate(C_reg.T):  # loop over positions along the organ
+        smoothed_C[:,i] = moving_average(C_s, window_width=6)
+
+    # differentiate with respect to time to get the curving rates
+    dCdt = gradient(smoothed_C, times, axis=0)
+
+    # Create unit strings
+    time_unit = time_units["time unit"]
+    inv_time_unit_TeX = time_unit + r"$^{-1}$"
+    curving_unit = length_unit + "-1" + "." + time_unit + "-1"
+    curving_unit_TeX = inv_length_unit + "." + inv_time_unit_TeX
+
+    # Create the figure with the organ name
+    organ_name = h5store.get_tiges_names(hdf5file, organ_hdf_id)
+    start_title = strings["Curvature heatmap"] + " " + strings["for organ"]
+    fig_curvature_heatmap = plt.figure(start_title + " %s"%(organ_name), figsize=(14, 8))
+
+    grid = plt.GridSpec(3, 2)
+
+    # which colormap to use for curvatures
+    if interekt.is_root.get():
+        # diverging colormap
+        cmap_C = plt.get_cmap('PiYG')
+    else:
+        cmap_C = plt.get_cmap('jet')
+
+    #####################
+    # Curvature heatmap #
+    #####################
+    axC = fig_curvature_heatmap.add_subplot(grid[:,0])
+
+    axC.set_xlim([-s_max/100, s_max + s_max/100])
+    axC.set_ylim([-t_max/50, t_max + t_max/50])
+    axC.set_ylabel(time_label)
+
+    # Plot heatmap as colormesh
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
+        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+        # threshold value, 'linear_max'. This way, rare extreme values fall in the
+        # logarithmic part of the scale, and have therefore little influence.
+        # 'linear_max' is defined such that only the top percentile of curvatures fall in
+        # the logarithmic part of the scale.
+        linear_max = nanquantile(abs(C_reg), 0.99)
+        cmeshC = axC.pcolormesh(s_reg, times, C_reg,
+                                norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                cmap=cmap_C, rasterized=True)
+    else:
+        cmeshC = axC.pcolormesh(s_reg, times, C_reg, cmap=cmap_C, norm=CenteredNorm(),
+                                rasterized=True)
+
+    # Add a graduated colorbar
+    cbarC = plt.colorbar(cmeshC, use_gridspec=True, pad=0.01, extend='both')
+    cbarC.ax.tick_params(labelsize=8)
+    cbarC.ax.get_yaxis().labelpad = 15
+    cbarC.ax.set_ylabel(strings["curvature"] + " (%s)"%inv_length_unit, rotation=270)
+
+    # movable horizontal line associated with the current time
+    if excluded_image == cur_image:
+        # If the steady-state image has to be excluded from time series and is the current
+        # image, just create empty Line2D.
+        time_select_C, = axC.plot(axC.get_xlim(), [None, None], 'k--', lw=2)
+    else:
+        # Otherwise mark the current time as a horizontal dotted line.
+        time_select_C, = axC.plot(axC.get_xlim(), [cur_time]*2, 'k--', lw=2)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        axC.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        axC.plot(organ_end, times, 'k-')
+
+    ###################
+    # Curving heatmap #
+    ###################
+    ax_dCdt = fig_curvature_heatmap.add_subplot(grid[:,1])
+
+    ax_dCdt.set_xlim([-s_max/100, s_max + s_max/100])
+    ax_dCdt.set_ylim([-t_max/50, t_max + t_max/50])
+
+    # Plot heatmap as color
+    if not interekt.spline_smoothing.get() and not interekt.is_root.get():
+        # The scale of the curvature heatmap is linear around 0, and logarithmic above a
+        # threshold value, 'linear_max'. This way, rare extreme values fall in the
+        # logarithmic part of the scale, and have therefore little influence.
+        # 'linear_max' is defined such that only the top percentile of curvatures fall in
+        # the logarithmic part of the scale.
+        linear_max = nanquantile(abs(dCdt), 0.99)
+        cmesh_dCdt = ax_dCdt.pcolormesh(s_reg, times, dCdt,
+                                        norm=SymLogNorm(linthresh=linear_max, linscale=4),
+                                        cmap=cmap_C, rasterized=True)
+    else:
+        cmesh_dCdt = ax_dCdt.pcolormesh(s_reg, times, dCdt, cmap=cmap_C, norm=CenteredNorm(),
+                                        rasterized=True)
+
+    # Add a graduated colorbar
+    cbar_dCdt = plt.colorbar(cmesh_dCdt, use_gridspec=True, pad=0.01, extend='both')
+    cbar_dCdt.ax.tick_params(labelsize=8)
+    cbar_dCdt.ax.get_yaxis().labelpad = 15
+    cbar_dCdt.ax.set_ylabel(strings["curving"] + r" (%s)"%curving_unit_TeX, rotation=270)
+
+    # movable horizontal line associated with the current time
+    if excluded_image == cur_image:
+        # If the steady-state image has to be excluded from time series and is the current
+        # image, just create empty Line2D.
+        time_select_dCdt, = ax_dCdt.plot(ax_dCdt.get_xlim(), [None, None], 'k--', lw=2)
+    else:
+        # Otherwise mark the current time as a horizontal dotted line.
+        time_select_dCdt, = ax_dCdt.plot(ax_dCdt.get_xlim(), [cur_time]*2, 'k--', lw=2)
+
+    if interekt.is_root.get():
+        # y-axis with decreasing values
+        ax_dCdt.yaxis.set_inverted(True)
+        # plot organ end as a line in spacetime
+        ax_dCdt.plot(organ_end, times, 'k-')
+
+    def on_press(event):
+        if event.ydata is not None and (
+                    axC.contains(event)[0] or ax_dCdt.contains(event)[0]):
+            # image closest to clicked point
+            image = ((times - event.ydata)**2).argmin()
+            time_select_C.set_ydata([times[image], times[image]])
+            time_select_dCdt.set_ydata([times[image], times[image]])
+            # redraw figure
+            fig_curvature_heatmap.canvas.draw()
+            # Change figure on main frame
+            interekt.plot_image(image, keep_zoom=True)
+
+    fig_curvature_heatmap.canvas.mpl_connect('button_press_event', on_press)
+    grid.tight_layout(fig_curvature_heatmap)
+    fig_curvature_heatmap.show()
+
+
 def show_growth_rate():
     """Interactive estimation of the growth rate."""
     # Force la fermeture du menu popup dans tk
     interekt.floatmenuisopen = False
 
     # Recup l'id de la tige dans le fichier h5
-    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Récuperation des données dont on a besoin
-    x, y, d, lengths, d, d, d, lines = load_postprocessed_data(hdf5file, hdf_tige_id)
+    x, y, d, lengths, d, d, d, d, lines = load_postprocessed_data(hdf5file, tige_hdf_id)
     # 'd' stands for 'dummy'
 
     # Scaling factor (conversion from pixels to cm)
@@ -1807,9 +2008,10 @@ def show_growth_rate():
 
     t_min, t_max = times.min(), times.max()
 
-    # Creating the figure
-    start_title = _("Estimation of the growth rate for organ")
-    fig_growth_rate = plt.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title = _("Estimation of the growth rate") + " " + strings["for organ"]
+    fig_growth_rate = plt.figure(start_title + " %s"%str(tige_name), figsize=(12, 10))
 
     grid = plt.GridSpec(3, 3)
 
@@ -1904,7 +2106,7 @@ def show_growth_rate():
                        "RER_unit": RER_unit, "RER_unit_TeX": RER_unit_TeX}
 
         # Saving growth_data in the hdf5 file
-        h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'growth_data': growth_data})
+        h5store.save_tige_dict_to_hdf(hdf5file, tige_hdf_id, {'growth_data': growth_data})
 
         if plot_residuals:
             if i1 == "out":
@@ -1921,7 +2123,7 @@ def show_growth_rate():
 
         return dLdt
 
-    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
     if growth_data is not None:
         t1, t2 = growth_data['t1'], growth_data['t2']
         t1, t2 = max(t1, t_min), min(t2, t_max)
@@ -2030,10 +2232,10 @@ def show_growth_length():
         return
 
     # Get the organ id from the hdf5 file
-    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieve useful data ('d' stands for 'dummy')
-    d, d, s, d, angles, d, curvatures, d = load_postprocessed_data(hdf5file, hdf_tige_id)
+    d, d, s, d, angles, d, curvatures, d, d = load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Scaling factor (conversion from pixels to cm)
     scale_cmpix = h5store.get_pixelscale(hdf5file)
@@ -2081,9 +2283,10 @@ def show_growth_length():
     else:  # if there is a proper time unit
         line_label = "t = %.1f "%time + time_unit
 
-    # Creating the figure
-    start_title = _("Estimation of the growth length for organ")
-    fig_growth_length = plt.figure(start_title + " %i"%(cur_tige+1), figsize=(12, 10))
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title = _("Estimation of the growth length") + " " + strings["for organ"]
+    fig_growth_length = plt.figure(start_title + " %s"%str(tige_name), figsize=(12, 10))
 
     grid = plt.GridSpec(2, 2)
 
@@ -2150,7 +2353,7 @@ def show_growth_length():
     cbar.ax.tick_params(labelsize=8)
 
     # The growth length will be stored in growth_data.
-    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
     if growth_data is None:
         growth_data = {}
 
@@ -2261,7 +2464,7 @@ def show_growth_length():
 
     # Saving growth_data in the hdf5 file
     h5store.save_tige_dict_to_hdf(
-            hdf5file, hdf_tige_id, {'growth_data': growth_data})
+            hdf5file, tige_hdf_id, {'growth_data': growth_data})
 
     text_infos = plt.figtext(
             .5, 0.01,
@@ -2343,7 +2546,7 @@ def show_growth_length():
 
             # Saving growth_data in the hdf5 file
             h5store.save_tige_dict_to_hdf(
-                    hdf5file, hdf_tige_id, {'growth_data': growth_data})
+                    hdf5file, tige_hdf_id, {'growth_data': growth_data})
 
             text_infos.set_text(
                     strings["growth length"] + " (Lgz): %0.2f%s"%(Lgz, length_unit))
@@ -2375,22 +2578,21 @@ def show_beta():
     interekt.floatmenuisopen = False
 
     # Retrieving the tige id from the hdf5 file
-    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
-    # Tige name
-    tige_name = h5store.get_tiges_names(hdf5file, hdf_tige_id)
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
+
     # Retrieving scaling data from the hdf5 file
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Retrieving useful data
-    radius = tiges_data.diam[cur_tige].mean() / 2.   # tige radius
-    x, y, s, lengths, angles, tip_angles, dummy, lines =\
-            load_postprocessed_data(hdf5file, hdf_tige_id)
+    x, y, s, lengths, angles, tip_angles, dummy, radii, lines =\
+            load_postprocessed_data(hdf5file, tige_hdf_id)
+    mean_radius = radii.mean()
 
     # Scaling
     length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
     if scale_cmpix is not None:
         length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
-        radius *= scale_cmpix
+        mean_radius *= scale_cmpix
         x *= scale_cmpix
         y *= scale_cmpix
         s *= scale_cmpix
@@ -2430,15 +2632,18 @@ def show_beta():
     # If the selected model is ACĖ, beta tilde will be also estimated
     model = interekt.model.get()
 
+    # Create the figure with the tige name
     if model == "AC":
-        start_title = _("Estimation of beta for organ")
+        start_title = _("Estimation of beta")
         figsize = (10, 6)
         grid = plt.GridSpec(1, 3)
     elif model == "ACE":
-        start_title = _("Estimation of beta tilde for organ")
+        start_title = _("Estimation of beta tilde")
         figsize = (10, 8)
         grid = plt.GridSpec(2, 3)
 
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title +=  " " + strings["for organ"]
     fig_beta = plt.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
 
     # Displaying tige profiles
@@ -2481,7 +2686,7 @@ def show_beta():
                                 axProfiles.get_ylim()[-1], '')
     text_R2 = axAngle.text(.9, .9, '', ha='right', va='top', transform=axAngle.transAxes)
 
-    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+    growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
 
     if model == "AC":
         # The growth length should have been alreedy estimated and stored in growth_data.
@@ -2511,7 +2716,7 @@ def show_beta():
         axLength.set_ylabel(strings["length"] + " (%s)"%length_unit)
 
         # The growth rate should have been alreedy estimated and stored in growth_data.
-        growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', hdf_tige_id)
+        growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
         try:
             dLdt = growth_data["dLdt"]
             dLdt_unit_TeX = growth_data["dLdt_unit_TeX"].astype(str)
@@ -2560,9 +2765,19 @@ def show_beta():
         dAdt, intercept = fit_tip_angles[0], fit_tip_angles[1]
         plfit_angles.set_data(times[fit_zone], dAdt * times[fit_zone] + intercept)
 
-        S_res = res[0]
-        S_tot = ma.sum((tip_angles[fit_zone] - mean(tip_angles[fit_zone]))**2)
-        R2 = 1 - S_res / S_tot
+        try:
+            S_res = res[0]
+        except IndexError:
+            # It happens that the residuals cannot be computed
+            S_res = None
+
+        # If the residuals have been computed, compute R².
+        # Otherwise, set R² to -1
+        if S_res is not None:
+            S_tot = ma.sum((tip_angles[fit_zone] - mean(tip_angles[fit_zone]))**2)
+            R2 = 1 - S_res / S_tot
+        else:
+            R2 = -1
 
         dAdt = abs(deg2rad(dAdt))
         # If photo timestamps are given, the Relative Elongation Rate (RER) is in h¯¹.
@@ -2589,7 +2804,7 @@ def show_beta():
                          'beta_unit':beta_unit, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
                          "dAdt_unit":dAdt_unit}
         elif model == "ACE":
-            beta_tilde = radius / sin(angle_init) * (dAdt / dLdt)
+            beta_tilde = mean_radius / sin(angle_init) * (dAdt / dLdt)
             text_beta.set_text(r"""$\tilde{\beta} = %0.2f$"""
                                """\n"""
                                r"""$R = %0.2f$ %s"""
@@ -2599,11 +2814,11 @@ def show_beta():
                                r"""$\frac{dA}{dt} = %0.2f$ %s"""
                                """\n"""
                                r"""$\frac{dL}{dt} = %0.4f$ %s"""
-                               """\n""" %(beta_tilde, radius, length_unit,
+                               """\n""" %(beta_tilde, mean_radius, length_unit,
                                           angle_init*180/pi, dAdt, dAdt_unit_TeX,
                                           dLdt, dLdt_unit_TeX))
             beta_data = {"t1":t1, "t2":t2, 'i1':i1, 'i2':i2, 'beta_tilde':beta_tilde,
-                         "radius":radius, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
+                         "radius":mean_radius, "Ainit":angle_init, "dAdt":dAdt, 'R2':R2,
                          "dAdt_unit":dAdt_unit}
 
 
@@ -2612,7 +2827,7 @@ def show_beta():
         fig_beta.canvas.draw_idle()
 
         # Sauvegarde des données dans le fichier hdf5
-        h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'beta_data': beta_data})
+        h5store.save_tige_dict_to_hdf(hdf5file, tige_hdf_id, {'beta_data': beta_data})
 
     def init_fit():
         # Retrieving beta_data in the hdfR file
@@ -2622,7 +2837,7 @@ def show_beta():
             t1, t2 = beta_data['t1'], beta_data['t2']
             if "Ainit(rad)" in beta_data:
                 # Data from outdated version, should be deleted.
-                h5store.save_tige_dict_to_hdf(hdf5file, hdf_tige_id, {'beta_data':None})
+                h5store.save_tige_dict_to_hdf(hdf5file, tige_hdf_id, {'beta_data':None})
         else:
             # Automatic setting of the boundaries for the fit
             i2 = tip_angles.argmax() - 2
@@ -2703,13 +2918,12 @@ def show_gamma():
 
     # Retrieving the tige id from the hdf5 file
     hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
-    # Tige name
-    tige_name = h5store.get_tiges_names(hdf5file, hdf_tige_id)
+
     # Retrieving scaling data from the hdf5 file
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Retrieving useful data
-    x, y, s, lengths, angles, tip_angles, d, lines =\
+    x, y, s, lengths, angles, tip_angles, d, d, lines =\
             load_postprocessed_data(hdf5file, hdf_tige_id)
 
     # Scaling
@@ -2752,15 +2966,18 @@ def show_gamma():
     # If the selected model is ACĖ, gammaa tilde will be also estimated
     model = interekt.model.get()
 
+    # Create the figure with the tige name
     if model == "AC":
-        start_title = _("Estimation of gamma for organ")
+        start_title = _("Estimation of gamma")
         figsize = (10, 6)
         grid = plt.GridSpec(4, 3)
     elif model == "ACE":
-        start_title = _("Estimation of gamma tilde for organ")
+        start_title = _("Estimation of gamma tilde")
         figsize = (10, 8)
         grid = plt.GridSpec(6, 3)
+    start_title +=  " " + strings["for organ"]
 
+    tige_name = h5store.get_tiges_names(hdf5file, hdf_tige_id)
     fig_gamma = plt.figure(start_title + ' %s'%str(tige_name), figsize=figsize)
 
     # Displaying tige profiles
@@ -3066,10 +3283,10 @@ def show_B(tige_id=None):
     interekt.floatmenuisopen = False
 
     # Recup l'id de la tige dans le fichier h5
-    hdf_tige_id = get_hdf5_tigeid(hdf5file, cur_tige)
+    tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Data will be stored in B_data
-    B_data = h5store.get_postprocessing(hdf5file, 'B_data', hdf_tige_id)
+    B_data = h5store.get_postprocessing(hdf5file, 'B_data', tige_hdf_id)
 
     ss_image = interekt.steady_state_image
     if ss_image is None:
@@ -3086,7 +3303,7 @@ def show_B(tige_id=None):
     scale_cmpix = h5store.get_pixelscale(hdf5file)
 
     # Récuperation des données dont on a besoin
-    d, d, s, d, angles, d, d, d = load_postprocessed_data(hdf5file, hdf_tige_id)
+    d, d, s, d, angles, d, d, d, d = load_postprocessed_data(hdf5file, hdf_tige_id)
     # 'd' is for 'dummy'
 
     # We just need the steady state
@@ -3133,8 +3350,10 @@ def show_B(tige_id=None):
     smooth_angles_gz = smooth_angles[i_gz:]
     smooth_angles_deg_gz = smooth_angles_deg[i_gz:]
 
-    start_title = _("B for organ")
-    fig_B = plt.figure(start_title + ' %i'%(cur_tige), figsize=(12,10))
+    # Create the figure with the tige name
+    tige_name = h5store.get_tiges_names(hdf5file, tige_hdf_id)
+    start_title = "B " + strings["for organ"]
+    fig_B = plt.figure(start_title + ' %s'%str(tige_name), figsize=(12,10))
 
     grid = plt.GridSpec(2,2)
 
@@ -3160,7 +3379,7 @@ def show_B(tige_id=None):
     ss_photo_cropped = ss_photo[imgymi:imgyma, imgxmi:imgxma]
     axProfiles.imshow(ss_photo_cropped, 'gray')
 
-    # Plot the skeleton of the tige, from i_gz (i.e. only the growing zone)
+    # Plot the skeleton of the tige, from i_gz (i.e. only the growth zone)
     axProfiles.plot(tiges_data.xc[cur_tige, ss_image, i_gz:] - imgxmi,
                     tiges_data.yc[cur_tige, ss_image, i_gz:] - imgymi, 'r-', lw=2)
 
@@ -3316,7 +3535,7 @@ def plot_moyenne():
         scale_cmpix = h5store.get_pixelscale(hdf5file)
 
         # Récupère le temps
-        if interekt.get_photo_datetime.get() and dtphoto != []:
+        if dtphoto:
             tps = dtphoto
         else:
             tps = arange(len(pictures_names))
@@ -3327,8 +3546,7 @@ def plot_moyenne():
 
             hdfid = hdf_tiges_id[i]
             tige_x, tige_y, tige_s, tige_taille, tige_angle, tige_tip_angle, curvatures, \
-                    dummy = load_postprocessed_data(hdf5file, hdfid)
-            tige_R = tiges_data.diam[i] / 2
+                    tige_R, dummy = load_postprocessed_data(hdf5file, hdfid)
             tige_name = tiges_names[i]
 
             data_tmp[i] = pd.DataFrame({'tige': tige_name, 'angle': tige_tip_angle,
@@ -3636,8 +3854,7 @@ def choose_number_of_knots_for_time_splines():
     tige_hdf_id = get_hdf5_tigeid(hdf5file, cur_tige)
 
     # Retrieving useful data as spacetime 2D-arrays
-    R = tiges_data.diam[cur_tige] / 2
-    s, angles, C = load_postprocessed_data(hdf5file, tige_hdf_id)[2:7:2]
+    d, d, s, d, angle, d, C, R, d = load_postprocessed_data(hdf5file, tige_hdf_id)
 
     # Scaling
     length_unit, inv_length_unit = "pix", r"pix$^{-1}$"
@@ -3973,6 +4190,351 @@ def _export_tige_id_mapper_to_csv(summary=True):
         print("Saved to %s"%outfileName)
 
 
+class TimeSettingsPopup(Tk.Toplevel):
+    """Popup window to display and change how image times are defined."""
+    def __init__(self, parent, app):
+        Tk.Toplevel.__init__(self, master=parent)
+        self.app = app
+
+        # Inform the view when closed
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        self.title(_("Time settings"))
+
+        tk_frame_settings = Tk.Frame(self)
+
+        # The user can choose whether image creation timestamps should be used
+        # for setting a time to each image.
+
+        self.tk_use_timestamps = Tk.BooleanVar()
+        if self.app.get_photo_datetime.get():
+            self.tk_use_timestamps.set(True)
+        else:
+            self.tk_use_timestamps.set(False)
+
+        def on_change_use_timestamps(*args):
+            """Called when 'tk_use_timestamps' is toggled."""
+            use_timestamps = self.tk_use_timestamps.get()
+            if use_timestamps:
+                if not self.app.all_images_have_timestamp():
+                    # If the user asks to use creation timestamps but not all images
+                    # have a creation timestamp, open a warning popup and uncheck the box.
+                    messagebox.showerror(
+                            _("Timestamps not found"),
+                            _("The creation timestamp can not be extracted for all images."))
+                    self.tk_use_timestamps.set(False)
+                else:
+                    # If image timestamps can be used, clear the 'image_time_interval'
+                    # entry field.
+                    self.entry_image_time_interval.insert(0, '')
+
+        Tk.Checkbutton(
+                tk_frame_settings, width=30,
+                text=_("Use image creation timestamps"),
+                variable=self.tk_use_timestamps,
+                command=on_change_use_timestamps,
+                onvalue=True, offvalue=False).pack(pady=10)
+
+        # If image creation timestamps are not used or do not exist,
+        # the user can enter a fixed time interval between successive images
+        # in a dedicated entry field.
+        label_text = \
+                _("Otherwise, you can enter a fixed time interval between images") \
+                + " (" + _("in minutes") + ")"
+        Tk.Label(tk_frame_settings, text=label_text).pack()
+        self.entry_image_time_interval = Tk.Entry(tk_frame_settings, width=5)
+        self.entry_image_time_interval.pack()
+
+        # If possible, fill the field with the image time interval previously entered.
+        current_image_time_interval = self.app.get_image_time_interval()
+        if current_image_time_interval is not None:
+            self.entry_image_time_interval.insert(0, str(current_image_time_interval))
+
+        tk_frame_settings.pack(fill='x', expand=True)
+
+        # Button for saving the time settings and cloosing the popup window.
+        Tk.Button(tk_frame_settings, text=_("Save and close"),
+                  command=self.save_time_settings).pack(side=Tk.BOTTOM)
+
+    def save_time_settings(self):
+        """Save the new time settings in the Model and close the popup."""
+
+        use_timestamps = self.tk_use_timestamps.get()
+        self.app.get_photo_datetime.set(use_timestamps)
+
+        if use_timestamps:
+            # It image timestamps are used, set image time interval to None.
+            self.app.set_image_time_interval(None)
+        else:
+            # Use the image time interval entered.
+            interval = self.entry_image_time_interval.get()
+            interval = self.app.make_image_time_interval_valid_or_None(interval)
+            # print(f"The time interval is {interval}")
+            if interval is None:  # if the value entered is not an empty string
+                # If the user entered an invalid interval, open a warning popup.
+                messagebox.showerror(
+                        _("Invalid interval"),
+                        _("Please enter a valid number for the image time interval."))
+                return
+            else:
+                try:
+                    # Save new image time interval
+                    self.app.set_image_time_interval(interval)
+                except Exception as e:
+                    print("Failed to update time settings")
+                    print(e)
+
+        self.on_close()
+
+    def on_close(self):
+        """Inform the View that the settings popup has been closed."""
+        self.app.tk_toplevel_time_settings = None
+        self.destroy()
+
+
+class AverageCurvatureExportPopup(Tk.Toplevel):
+    """
+    Popup window to choose how to export the average curvature if an
+    organ, over time and over a given zone.
+    """
+    def __init__(self, parent, app):
+        Tk.Toplevel.__init__(self, master=parent)
+        self.app = app
+
+        # Inform the view when closed
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        self.title(_("Export average curvature"))
+        self.resizable(False, False)
+
+        # ==============================================================
+        # 1. Choosing the organ
+        # ==============================================================
+
+        organ_frame = LabelFrame(
+            self,
+            text=strings["Organ"],
+            padding=10
+        )
+        organ_frame.pack(padx=15, pady=(15, 10), fill="x")
+
+        # List of organ names, plus the "all organs" option
+        self.organ_list = tiges_names + [_("all organs")]
+
+        self.organ_var = Tk.StringVar()
+        self.organ_var.set(self.organ_list[0])
+
+        organ_combobox = Combobox(
+            organ_frame,
+            textvariable=self.organ_var,
+            values=self.organ_list,
+            state="readonly",
+            width=30
+        )
+        organ_combobox.pack(fill="x")
+
+        # ==============================================================
+        # 2. Choosing the domain over which the curvature is averaged
+        # ==============================================================
+
+        options_frame = LabelFrame(
+            self,
+            text=_("Averaging zone"),
+            padding=10
+        )
+        options_frame.pack(padx=15, pady=10, fill="x")
+
+        self.averaging_option = Tk.StringVar(value="whole_organ")
+        # If possible, set the option previously selected.
+        current_option = self.app.get_curvature_averaging_zone_option()
+        if current_option is not None:
+            self.averaging_option.set(current_option)
+
+        Radiobutton(
+            options_frame,
+            text=_("Whole organ"),
+            variable=self.averaging_option,
+            value="whole_organ"
+        ).pack(anchor="w", pady=3)
+
+        Radiobutton(
+            options_frame,
+            text=_("Growth zone"),
+            variable=self.averaging_option,
+            value="growth_zone"
+        ).pack(anchor="w", pady=3)
+
+        Radiobutton(
+            options_frame,
+            text=_("Manually defined"),
+            variable=self.averaging_option,
+            value="manually_defined"
+        ).pack(anchor="w", pady=3)
+
+        # ==============================================================
+        # 3. Limits of the manually-defined averaging zone
+        # ==============================================================
+
+        values_frame = Frame(options_frame)
+        values_frame.pack(fill="x", padx=20, pady=(8, 0))
+
+        Label(
+            values_frame,
+            text=_("Start (distance from tip):")
+        ).grid(row=0, column=0, sticky="w", padx=(0, 5), pady=3)
+
+        self.start, self.end = Tk.StringVar(), Tk.StringVar()
+
+        # If possible, set the bounds previously entered.
+        current_start, current_end = self.app.get_curvature_averaging_zone_bounds()
+        if current_start is not None and current_end is not None:
+            self.start.set(current_start)
+            self.end.set(current_end)
+
+        start_entry = Entry(
+            values_frame,
+            textvariable=self.start,
+            width=12,
+            state="disabled"
+        )
+        start_entry.grid(row=0, column=1, pady=3)
+
+        Label(
+            values_frame,
+            text=_("End (distance from tip):")
+        ).grid(row=1, column=0, sticky="w", padx=(0, 5), pady=3)
+
+        end_entry = Entry(
+            values_frame,
+            textvariable=self.end,
+            width=12,
+            state="disabled"
+        )
+        end_entry.grid(row=1, column=1, pady=3)
+
+        # ==============================================================
+        # 4. Activation/deactivation of numerical entries
+        # ==============================================================
+
+        def update_entries(*args):
+            option = self.averaging_option.get()
+            try:
+                option = ast.literal_eval(option).decode("utf-8")
+            except ValueError:
+                print("ValueError when decoding option.")
+                pass
+            if option == "manually_defined":
+                start_entry.config(state="normal")
+                end_entry.config(state="normal")
+            else:
+                start_entry.config(state="disabled")
+                end_entry.config(state="disabled")
+
+        self.averaging_option.trace_add("write", update_entries)
+
+        # Initialize the entry state
+        update_entries()
+
+        # ==============================================================
+        # 5. Buttons
+        # ==============================================================
+
+        buttons_frame = Frame(self)
+        buttons_frame.pack(
+            padx=15,
+            pady=(5, 15),
+            fill="x"
+        )
+
+        Button(
+            buttons_frame,
+            text=_("Export"),
+            command=self.export
+        ).pack(side="right")
+
+        Button(
+            buttons_frame,
+            text=_("Close"),
+            command=self.on_close
+        ).pack(side="right", padx=(0, 8))
+
+    # ==============================================================
+    # Export method
+    # ==============================================================
+
+    def export(self):
+        """
+        Call the Model's 'export_average_curvature' method with the
+        adequate arguments.
+        """
+        #print("'export' called")
+        organ_name = self.organ_var.get()
+        if organ_name == self.organ_list[-1]:
+            # If the user chose "all organs"
+            organ_names = tiges_names
+        else:
+            # If a specific organ was selected
+            organ_names = [organ_name]
+
+        option = self.averaging_option.get()
+
+        try:
+            option = ast.literal_eval(option).decode("utf-8")
+        except ValueError:
+            print("ValueError in export")
+            pass
+
+        # Save option
+        self.app.set_curvature_averaging_zone_option(option)
+
+        # print(f"Option is {option}")
+        if option == "whole_organ":
+            #print("In whole_organ")
+            self.app.export_average_curvature(
+                organ_names=organ_names,
+                option=option
+            )
+
+        elif option == "growth_zone":
+            self.app.export_average_curvature(
+                organ_names=organ_names,
+                option=option
+            )
+
+        elif option == "manually_defined":
+            try:
+                start = float(self.start.get().replace(',', '.'))
+                end = float(self.end.get().replace(',', '.'))
+            except ValueError:
+                messagebox.showerror(
+                    _("Error"),
+                    _("Please enter numerical values.")
+                )
+                return
+
+            if start >= end:
+                messagebox.showerror(
+                    _("Error"),
+                    _("The start value has to be greater than the end value.")
+                )
+                return
+
+            # Save bounds
+            self.app.set_curvature_averaging_zone_bounds(start, end)
+
+            self.app.export_average_curvature(
+                organ_names=organ_names,
+                option=option,
+                start=start,
+                end=end
+            )
+
+    def on_close(self):
+        """Inform the View that the export popup has been closed."""
+        self.app.tk_toplevel_export_average_curvature = None
+        self.destroy()
+
+
 ###############################################################################
 
 ############################# Interekt class ##################################
@@ -3990,12 +4552,11 @@ class Interekt:
         #TOP MENU BAR
         menubar = Tk.Menu(self.master)
 
-        # Export menu
-        exportmenu = Tk.Menu(menubar, tearoff=0)
+        #############################################################
+        ####################### Export menu #########################
+        #############################################################
 
-        exportmenu.add_command(
-                label=_("Average time series"),
-                command=_export_mean_to_csv)
+        exportmenu = Tk.Menu(menubar, tearoff=0)
 
         exportmenu.add_command(
                 label=_("Time series for each organ"),
@@ -4008,6 +4569,13 @@ class Interekt:
         exportmenu.add_command(
                 label=_("Global time series + skeletons"),
                 command=_export_time_series_and_skeletons_to_csv)
+
+        exportmenu.add_command(
+                label=_("Average curvature"),
+                command=self.show_export_average_curvature)
+
+        # Tkinter top-level windows for exporting average curvature
+        self.tk_toplevel_export_average_curvature = None
 
         exportmenu.add_command(
                 label=_("Curvature heatmaps"),
@@ -4030,8 +4598,32 @@ class Interekt:
         # If photo time has to be extracted from EXIFS data
         self.get_photo_datetime = Tk.BooleanVar()
         self.get_photo_datetime.set(True)
-        options_menu.add_checkbutton(label=_("Extract photo time"),
-                onvalue=True, offvalue=False, variable=self.get_photo_datetime)
+#        options_menu.add_checkbutton(label=_("Extract photo time"),
+#                onvalue=True, offvalue=False, variable=self.get_photo_datetime)
+
+        # Tkinter top-level windows
+        self.tk_toplevel_time_settings = None
+
+        # Menu item to open a popup window for time settings
+        options_menu.add_command(label=_("Time settings"),
+                                 command=self.show_time_settings)
+
+        # Set the scale
+        options_menu.add_command(label=_("Scale"), command=pixel_calibration)
+
+        # Set the space step for skeleton detection process
+        self.detection_step = Tk.DoubleVar()
+        self.detection_step.set(0.3)
+        options_menu.add_command(label=_("Stepsize for skeleton detection"),
+                                 command=detection_step_setting)
+
+        # If we want to select an image as steady state
+        self.steady_state_image = None  # number of the image at steady state
+        self.exclude_steady_state_from_time_series = Tk.BooleanVar()
+        self.exclude_steady_state_from_time_series.set(False)
+        options_menu.add_command(
+                label=_("Select steady-state image"),
+                command=select_steady_state_image)
 
         # If we want to keep angles between 0 and 360 degrees
         self.angle_0_360 = Tk.BooleanVar()
@@ -4067,27 +4659,26 @@ class Interekt:
             else:  # if no spline was plotted, plot them
                 self.plot_image(cur_image, keep_zoom=True)
 
-        self.spline_smoothing.trace('w', on_change_spline_smoothing)
+        self.spline_smoothing.trace_add('write', on_change_spline_smoothing)
 
         options_menu.add_checkbutton(label=_("Smooth skeletons with splines"),
                 onvalue=True, offvalue=False, variable=self.spline_smoothing)
 
-        # Set the scale
-        options_menu.add_command(label=_("Scale"), command=pixel_calibration)
+        # If the organs are roots
+        self.is_root = Tk.BooleanVar()
+        self.is_root.set(False)
 
-        # Set the space step for skeleton detection process
-        self.detection_step = Tk.DoubleVar()
-        self.detection_step.set(0.3)
-        options_menu.add_command(label=_("Stepsize for skeleton detection"),
-                                 command=detection_step_setting)
+        def on_change_is_root(*args):
+            """Called when 'is_root' is toggled.
 
-        # If we want to select an image as steady state
-        self.steady_state_image = None  # number of the image at steady state
-        self.exclude_steady_state_from_time_series = Tk.BooleanVar()
-        self.exclude_steady_state_from_time_series.set(False)
-        options_menu.add_command(
-                label=_("Select steady-state image"),
-                command=select_steady_state_image)
+            Recompute data based on the new setting.
+            """
+            Traite_data(save_to_hdf5=True)
+
+        self.is_root.trace_add('write', on_change_is_root)
+
+        options_menu.add_checkbutton(label=_("Root"),
+                onvalue=True, offvalue=False, variable=self.is_root)
 
         #TODO: Pour trier ou non les photos
         #sort_photo_num = Tk.BooleanVar()
@@ -4176,11 +4767,14 @@ class Interekt:
                                           _("Mean radius and curvature"),
                                    command=show_mean_radius_and_curvature)
 
+        self.floatmenu.add_command(label=_("Angles and curvatures"),
+                                   command=show_angle_and_curvature)
+
         self.floatmenu.add_command(label=strings["Spatiotemporal heatmaps"],
                                    command=show_heatmaps)
 
-        self.floatmenu.add_command(label=_("Angles and curvatures"),
-                                   command=show_angle_and_curvature)
+        self.floatmenu.add_command(label=strings["Curvature heatmap"],
+                                   command=show_curvature_heatmap)
 
         self.floatmenu.add_separator()
 
@@ -4226,6 +4820,25 @@ class Interekt:
         self.canvas.mpl_connect('pick_event', self.onPick)
         self.canvas.mpl_connect("motion_notify_event", self.onmousemove)
 
+    def get_image_time_interval(self):
+        """Return image time interval from the HDF5 file.
+
+        Photo creation datestamps are extracted from EXIF data, if available.
+        Otherwise, it is possible to manually specify a fixed time interval
+        beteen images.
+        """
+        image_time_interval = None
+        if hdf5file is not None:
+            image_time_interval = self.get_value_from_hdf5_file("image_time_interval")
+        return image_time_interval
+
+    def set_image_time_interval(self, value):
+        """Save value in the HDF5 file and reset image times."""
+        if hdf5file is not None:
+            image_time_interval = self.make_image_time_interval_valid_or_None(value)
+            self.save_value_to_hdf5_file(image_time_interval, "image_time_interval")
+            self.set_image_times()
+
     def update_floatmenu(self, tige_hdf_id, line_type):
         """Set the available items in floatmenu depending on the context.
 
@@ -4246,10 +4859,12 @@ class Interekt:
             self.floatmenu.add_command(label=_("Time series") + " — " +
                                               _("Mean radius and curvature"),
                                        command=show_mean_radius_and_curvature)
-            self.floatmenu.add_command(label=strings["Spatiotemporal heatmaps"],
-                                       command=show_heatmaps)
             self.floatmenu.add_command(label=_("Angles and curvatures"),
                                        command=show_angle_and_curvature)
+            self.floatmenu.add_command(label=strings["Spatiotemporal heatmaps"],
+                                       command=show_heatmaps)
+            self.floatmenu.add_command(label=strings["Curvature heatmap"],
+                                       command=show_curvature_heatmap)
             self.floatmenu.add_separator()
 
             growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', tige_hdf_id)
@@ -4327,6 +4942,35 @@ class Interekt:
             # make sure to release the grab (Tk 8.0a1 only)
             self.floatmenu.grab_release()
             #pass
+
+    def show_time_settings(self):
+        """
+        Launch a popup window to display and change the time settings.
+        """
+        print(f"Toplevel settings: {self.tk_toplevel_time_settings}")
+        if self.tk_toplevel_time_settings is not None:
+            self.tk_toplevel_time_settings.lift()
+            print("The time settings window is already open.")
+            return
+
+        # Create and open a popup window
+        self.tk_toplevel_time_settings = TimeSettingsPopup(
+                self.master, self)
+        self.tk_toplevel_time_settings.lift()
+
+    def show_export_average_curvature(self):
+        """
+        Launch a popup window for choosing how to export average curvature.
+        """
+        if self.tk_toplevel_export_average_curvature is not None:
+            self.tk_toplevel_export_average_curvature.lift()
+            print("The curvature export window is already open.")
+            return
+
+        # Create and open a popup window
+        self.tk_toplevel_export_average_curvature = AverageCurvatureExportPopup(
+                self.master, self)
+        self.tk_toplevel_export_average_curvature.lift()
 
     def on_key_event(self, event):
         global nbclick, add_tige, add_mark
@@ -4427,7 +5071,7 @@ class Interekt:
                         mark = {"name": len(marks) + 1,
                                 "image": cur_image,
                                 "start": xy_scaled}
-                        if self.get_photo_datetime.get() and dtphoto != []:
+                        if dtphoto:
                             # Time in minutes
                             t = int((dtphoto[cur_image] - dtphoto[0]).total_seconds()
                                     / 60.)
@@ -4786,6 +5430,75 @@ class Interekt:
             self.update_imgid = self.master.after(350, self.plot_image_fullres)
 
 
+    ###############################################################################
+
+    ########################## HANDLING OF TIMES ##################################
+
+    def make_image_time_interval_valid_or_None(self, image_time_interval):
+        """
+        Try to convert the input into a valid image time interval.
+        If this is not possible, return None
+        """
+        if image_time_interval is None:
+            return None
+        else:
+            if isinstance(image_time_interval, str):
+                # In case a comma is used as a decimal seperator,
+                # replace it with a period.
+                image_time_interval = image_time_interval.replace(',', '.')
+            try:
+                image_time_interval = float(image_time_interval)
+#                print(f"The time interval is {image_time_interval:.1f}")
+            except ValueError:
+#                print(f"Incorrect time interval given: {image_time_interval}")
+                return None
+            if image_time_interval >= 0:
+                return image_time_interval
+            else:
+                return None
+
+    def set_image_times(self):
+        """
+        Create the sequence of times associated to images and set it as an attribute.
+
+        If a constant time interval between successive images was manually entered,
+        it is used for generating a sequence of time points.
+
+        Otherwise, we try to extract and use image creation timestamps.
+
+        If nothing works, or the image time interval is 0, set an empty list of image
+        times.
+        """
+        global dtphoto
+        nb_images = h5store.get_number_of_images(hdf5file)
+        if nb_images > 0:
+            # Check whether a valid time interval between successive images was given.
+            # If yes, use it to generate a sequence of image times.
+            interval = self.get_image_time_interval()
+            if interval is not None and interval > 0:
+                # Image times are multiples of the time interval
+                # between two successive images.
+                # To do this, we choose an arbitrary initial time t0,
+                # and we add multiples of the time interval delta_t.
+                t0 = datetime.datetime(year=1, month=1, day=1)
+                delta_t = datetime.timedelta(minutes=interval)
+                dtphoto = [t0 + i*delta_t for i in range(nb_images)]
+            elif interval == 0:
+                dtphoto = []
+            else:
+                # If no valid time interval was given, try to use image creation
+                # timestamps to generate a sequence of image times.
+                image_timestamps = h5store.get_images_datetimes(hdf5file)
+                if None in image_timestamps:
+                    # if not all images have a creation timestamp
+                    dtphoto = []
+                else:
+                    dtphoto = image_timestamps
+        else:  # no images
+            dtphoto = []
+
+    ###############################################################################
+
     ############################# ORGAN HANDLING ###############################
 
     def _addtige(self):
@@ -5018,7 +5731,7 @@ class Interekt:
                     hdf_tiges_id = h5store.get_tiges_indices(hdf5file)
                     hdfid = hdf_tiges_id[tige]
                     # 'd' is for 'dummy'
-                    smoothed_x, smoothed_y, s, d, angles, d, d, d = \
+                    smoothed_x, smoothed_y, s, d, angles, d, d, d, d = \
                             load_postprocessed_data(hdf5file, hdfid)
                     s, angles = s[image], angles[image]
                     # Remove non-valid values
@@ -5132,10 +5845,22 @@ class Interekt:
     ###########################################################################
 
     ########################## LOAD FILES #####################################
-    def _open_files(self):
-        """Load a file into the GUI.
 
-        This file can be hdf5, or a list of images for a new processing.
+    def all_images_have_timestamp(self):
+        """
+        Return True if all images in the HDF5 file have a creation timestamp.
+        """
+        image_timestamps = h5store.get_images_datetimes(hdf5file)
+        if None in image_timestamps:
+            # if not all images have a creation timestamp
+            return False
+        else:  # if all images have a creation timestamp
+            return True
+
+    def _open_files(self):
+        """Load a file or a list of files into the GUI.
+
+        It can be an hdf5 file, or a list of images for a new processing.
         """
         global base_dir_path, data_out, imgs_out, base_tiges
         global base_tiges, btige_plt, btige_text, dtphoto, cidkey
@@ -5145,131 +5870,112 @@ class Interekt:
         files = filedialog.askopenfilenames(parent=root,
                                             title=_("Choose images to process"))
 
-        if files != '' and len(files) > 0:
+        if not files:
+            # If no file has been selected, do nothing
+            return
 
-            base_dir_path = os.path.dirname(files[0]) + '/'
+        first_file = files[0]
+        base_dir_path = os.path.dirname(first_file) + '/'
 
-            # Check whether a processing file or images have been loaded
+        # Check whether a data file or images have been loaded
+        if '.h5' in first_file:  # regular hdf5 data file
 
-            if '.h5' in files[0]:  # regular hdf5 data file
+            # Check whether the hdf5 file contains images
+            if h5store.get_number_of_images(first_file) == 0:
+                msg = _("The data file") + " " + first_file + " " \
+                        + _("contains no image") + "."
+                messagebox.showerror(_("No image"), msg)
+                # Restore focus on the current canvas
+                self.canvas.get_tk_widget().focus_force()
+                return
 
-                reset_graph_data()
+            reset_graph_data()
 
-                # Reset all glabal variables in Interekt
-                reset_globals_data()
+            # Reset all glabal variables in Interekt
+            reset_globals_data()
 
-                # Save the path to hdf5file
-                hdf5file = files[0]
+            # Save the path to hdf5file
+            hdf5file = first_file
 
-                # Load the file
-                load_hdf5_file(hdf5file)
+            # Load the file
+            load_hdf5_file(hdf5file)
 
-                # Launch postprocessing, to make sure the right processing method was
-                # applied.
-                Traite_data(save_to_hdf5=True)
+            # Launch postprocessing, to make sure the right processing method was
+            # applied.
+            Traite_data(save_to_hdf5=True)
 
-            elif '.pkl' in files[0]:  # outdated cPickle data file
+        elif '.pkl' in first_file:  # outdated cPickle data file
 
-                    messagebox.showerror(_("""The file can not be open"""),
-                                         _("""In Python 3, Interekt does not read pkl """
-                                           """files. If no corresponding h5 file exists, """
-                                           """use a Python 2 version of Interekt to """
-                                           """convert the pkl file into hdf5."""))
+                messagebox.showerror(_("""The file can not be open"""),
+                                     _("""In Python 3, Interekt does not read pkl """
+                                       """files. If no corresponding h5 file exists, """
+                                       """use a Python 2 version of Interekt to """
+                                       """convert the pkl file into hdf5."""))
 
-                    # Restore focus on the current canvas
+                # Restore focus on the current canvas
+                self.canvas.get_tk_widget().focus_force()
+
+                return
+
+        else:  # hopefuly, a list of images
+
+            # Efile name
+            hdf5file = base_dir_path + 'interekt_data.h5'
+
+            # Does the h5 file already exist?
+            if os.path.exists(hdf5file):
+                # Does the user want remove the file and go on?
+                resp = messagebox.askokcancel(
+                    _("""A file 'interekt_data.h5' already exists"""),
+                    _("""The file 'interekt_data.h5' already exists. Do you """
+                      """want to replace it?"""))
+                if resp:
+                    # if the 'Ok' button has been clicked, remove the existing
+                    # file and go on
+                    os.unlink(hdf5file)
+                else:
+                    # if the 'Cancel' button has been clicked, abort opening and
+                    # restore focus on the current canvas
                     self.canvas.get_tk_widget().focus_force()
-
                     return
 
-            else:  # hopefuly, a list of images
+            # Start the opening process by resetting graph data
+            reset_graph_data()
+            base_tiges = []
 
-                # Efile name
-                hdf5file = base_dir_path + 'interekt_data.h5'
+            files_to_process = h5store.sort_list_of_image_files(
+                    files, use_timestamp=self.get_photo_datetime.get())
 
-                # Does the h5 file already exist?
-                if os.path.exists(hdf5file):
-                    # Does the user want remove the file and go on?
-                    resp = messagebox.askokcancel(
-                        _("""A file 'interekt_data.h5' already exists"""),
-                        _("""The file 'interekt_data.h5' already exists. Do you """
-                          """want to replace it?"""))
-                    if resp:
-                        # if the 'Ok' button has been clicked, remove the existing
-                        # file and go on
-                        os.unlink(hdf5file)
-                    else:
-                        # if the 'Cancel' button has been clicked, abort opening and
-                        # restore focus on the current canvas
-                        self.canvas.get_tk_widget().focus_force()
-                        return
+            # Loop over the photo files for adding them to a new HDF file
+            Nimgs = len(files_to_process)
+            for i, f in enumerate(files_to_process):
+                # On affiche l'état d'avancement
+                msg1 = _("""Creating the file interekt_data.h5\nin the folder""")
+                msg2 = _("""\nConverting images...""")
+                self.display_message(msg1 + " %s"%base_dir_path + msg2
+                                          + " (%i/%i)"%(i, Nimgs))
 
-                # Start the opening process by resetting graph data
-                reset_graph_data()
-                base_tiges = []
+                # Let's increase the progress bar of the GUI
+                dstep = 1/float(Nimgs) * 100.
+                self.prog_bar.step(dstep)
+                self.prog_bar.update_idletasks()
+                self.master.update()
 
-                # Load image names
-                files_to_process = [f.encode(sys.getfilesystemencoding()) for f in files]
+                # Save the resolution pyramid only for the last time step
+                store_resolutions = False
+                if i == Nimgs-1:
+                    store_resolutions = True
 
-                if self.get_photo_datetime.get():
-                    # Try to sort the photos according to their timestamp
-                    try:
-                        files_to_process = sorted(files_to_process,
-                                                  key=h5store.get_image_datetime)
-                        time_sorted = True
-                    except:
-                        time_sorted = False
+                h5store.image_to_hdf(hdf5file, f, i,
+                                     max_pyramid_layers=2,
+                                     save_resolutions=store_resolutions,
+                                     selected_resolutions=[0,2])
 
-                # Otherwise try to sort the photos according to the number in their name
-                if not self.get_photo_datetime.get() or not time_sorted:
-                    try:
-                        files_to_process = sorted(
-                            files_to_process,
-                            key=lambda x: int(
-                            ''.join(finddigits.findall(x.decode().split('/')[-1]))))
-                    except:
-                        print("""The images have not been sorted, because no """
-                              """number was found in their names.""")
-
-                # Loop over the photo files for adding them to a new HDF file
-                Nimgs = len(files_to_process)
-                for i, f in enumerate(files_to_process):
-                    # On affiche l'état d'avancement
-                    msg1 = _("""Creating the file interekt_data.h5\nin the folder""")
-                    msg2 = _("""\nConverting images...""")
-                    self.display_message(msg1 + " %s"%base_dir_path + msg2
-                                              + " (%i/%i)"%(i, Nimgs))
-
-                    # Let's increase the progress bar of the GUI
-                    dstep = 1/float(Nimgs) * 100.
-                    self.prog_bar.step(dstep)
-                    self.prog_bar.update_idletasks()
-                    self.master.update()
-
-                    # Save the resolution pyramid only for the last time step
-                    store_resolutions = False
-                    if i == Nimgs-1:
-                        store_resolutions = True
-
-                    h5store.image_to_hdf(hdf5file, f, i,
-                                         max_pyramid_layers=2,
-                                         save_resolutions=store_resolutions,
-                                         selected_resolutions=[0,2])
-
-
-                # Load times from the hdf5 file
-                dtphoto = h5store.get_images_datetimes(hdf5file)
-
-                # Check whether all elements in dtphoto are not None.
-                # Otherwise, reduce dtphoto to an empty list.
-                for t in dtphoto:
-                    if t is None:
-                        print("Error: No timestamp for all photos; photo numbers are used instead.")
-                        dtphoto = []
-                        break
-
-                # If dtphoto is empty, set 'get_photo_datetime' to False in the GUI.
-                if not dtphoto:
-                    interekt.get_photo_datetime.set(False)
+            # If a valid image time interval has been set, or if not all
+            # images have a timestamp, do not use image timestamps.
+            if (self.get_image_time_interval() is not None
+                    or not self.all_images_have_timestamp()):
+                self.use_photo_times.set(False)
 
         self.change_button_state()
         self.plot_image(0, force_clear=True)
@@ -5277,6 +5983,237 @@ class Interekt:
         # Restore focus on the current canvas
         self.canvas.get_tk_widget().focus_force()
 
+    ###########################################################################
+
+    ######################## EXPORT METHODS ###################################
+
+    def get_curvature_averaging_zone_option(self):
+        """
+        Return the previously chosen option for the curvature averaging zone.
+
+        There are three valid options:
+            * 'whole_organ'
+            * 'growth_zone'
+            * 'manually_defined'
+        """
+        option = None
+
+        if hdf5file is not None:
+            option = self.get_value_from_hdf5_file("curvature_averaging_zone_option")
+
+        return option
+
+    def set_curvature_averaging_zone_option(self, value):
+        """
+        Save in the HDF5 file the option chosen for averaging the curvature.
+        """
+        if hdf5file is not None:
+            self.save_value_to_hdf5_file(value, "curvature_averaging_zone_option")
+
+    def get_curvature_averaging_zone_bounds(self):
+        """
+        Return the previously chosen bounds the curvature averaging zone.
+        """
+        start, end = None, None
+
+        if hdf5file is not None:
+            start = self.get_value_from_hdf5_file("curvature_averaging_zone_start")
+            end = self.get_value_from_hdf5_file("curvature_averaging_zone_end")
+
+        return start, end
+
+    def set_curvature_averaging_zone_bounds(self, start, end):
+        """
+        Save in the HDF5 file the bounds of the curvature averaging zone.
+        """
+        if hdf5file is not None:
+            self.save_value_to_hdf5_file(start, "curvature_averaging_zone_start")
+            self.save_value_to_hdf5_file(end, "curvature_averaging_zone_end")
+
+    def export_average_curvature(
+            self,
+            organ_names,
+            option,
+            start=None,
+            end=None):
+        """
+        Export the average curvature of organs over time into a csv file.
+
+        Parameters
+        ----------
+        organ_names : list of str
+            Names of the organs, as they appear in the graphical interface.
+        option : str
+            Option chosen for the averaging zone.
+            There are three valid options:
+                * 'whole_organ'
+                * 'growth_zone'
+                * 'manually_defined'
+        start and end : float, default is None
+            Distances (in cm) of the start and end of the averaging zone,
+            measured from the tip.
+        """
+
+        # print(f"Organ : {organ_name}")
+        # print(f"Option : {option}")
+
+        if isinstance(organ_names, str):
+            # If a single name was given instead of a list of names,
+            # make it a list.
+            organ_names = [organ_names]
+
+        proposed_file_name = "average_curvature_for_organ"
+        for organ_name in organ_names:
+            proposed_file_name += "_" + organ_name
+        proposed_file_name += ".csv"
+
+        file_name = filedialog.asksaveasfilename(
+                parent=root,
+                filetypes=[("Comma Separated Value, csv","*.csv")],
+                title=_("Export average curvature"),
+                initialfile=proposed_file_name,
+                initialdir=base_dir_path)
+
+        if not file_name:
+            return
+
+        # Time and space scales
+        times, time_units, time_label, d, excluded_image, mask = get_time_data()
+        scale_cmpix = h5store.get_pixelscale(hdf5file)
+        if scale_cmpix is not None:
+            length_unit, inv_length_unit = "cm", "cm-1"
+            space_scaling = scale_cmpix
+        else:
+            length_unit, inv_length_unit = "pix", "pix-1}$"
+            space_scaling = 1
+
+        # We will create and populate a dictionary 'average_curvature_dict',
+        # with the following structure:
+        # {"time": times,
+        #  organ_1_name: average curvature array for organ 1,
+        #  organ_2_name: average curvature array for organ 2,
+        #  …,
+        # }
+        average_curvature_dict = {}  # list of curvature average arrays ({organ name: array})
+        time_index_name = f"{strings['time']} ({time_units['time unit']})"
+        average_curvature_dict[time_index_name] = times
+
+        for organ_name in organ_names:
+
+            organ_hdf5_index = h5store.get_organ_index_from_name(hdf5file, organ_name)
+
+            # Retrieving useful data as spacetime 2D-arrays ('d' is for 'dummy')
+            d, d, s, L, d, d, C = load_postprocessed_data(hdf5file, organ_hdf5_index)[:7]
+
+            # Scaling
+            s *= space_scaling
+            L *= space_scaling
+            C /= space_scaling
+
+            # If the steady-state image has to be excluded from time series
+            # (for instance because it has been taken a very long time after other images)
+            if excluded_image is not None:
+                times = times[mask]
+                s = s[mask]
+                L = L[mask]
+                C = C[mask]
+
+            # Create regularly-spaced grids, not masked
+            s_reg, C_reg = interpolate_on_regularly_spaced_grid(s, C)
+
+            # curvature column name for the output csv file
+            curvature_column_name = f"{organ_name} average curvature ({inv_length_unit})"
+
+            if option ==  "whole_organ":
+                # print("In whole organ")
+                C_average = nanmean(C_reg, axis=1)
+                # complements curvature column name
+                curvature_column_name += " for the whole organ"
+
+            elif option == "growth_zone":
+                # print("In growth zone")
+                # complements curvature column name
+                curvature_column_name += " in the growth zone"
+                growth_data = h5store.get_postprocessing(hdf5file, 'growth_data', organ_hdf5_index)
+                if growth_data is not None and 'Lgz' in growth_data:
+                    Lgz = growth_data['Lgz']
+                else:
+                    messagebox.showerror(
+                        _("Error"),
+                        _("The growth length has not been estimated.")
+                    )
+                    return
+                C_average = zeros_like(times)
+                for t_i, L_i in enumerate(L):
+                    i_gz = nearest_index(s_reg, L_i-Lgz)
+                    C_average[t_i] = nanmean(C_reg[t_i,i_gz:])
+
+            elif option == "manually_defined":
+                # print(
+                #     f"Export des données entre "
+                #     f"{start} et {maximum}"
+                # )
+                # complements curvature column name
+                curvature_column_name += f" between {start} {length_unit} and {end} {length_unit} from the tip"
+                C_average = zeros_like(times)
+                for t_i, L_i in enumerate(L):
+                    i_start = nearest_index(s_reg, L_i-end)
+                    i_end = nearest_index(s_reg, L_i-start)
+                    C_average[t_i] = nanmean(C_reg[t_i,i_start:i_end+1])
+
+            average_curvature_dict[curvature_column_name] = C_average
+
+        # Create a Pandas DataFrame from average_curvature_dict
+        df_average_curvature = pd.DataFrame(average_curvature_dict)
+        df_average_curvature.set_index(time_index_name, inplace=True)
+
+        # Export to CSV file
+        df_average_curvature.to_csv(file_name)
+
+    ###########################################################################
+
+    ######################## USEFUL METHODS ###################################
+
+    def save_value_to_hdf5_file(self, value, key, organ_index=None, type_converter=None):
+        """Save a value in the HDF5 file.
+
+        If the value is common to all organs, it is stored at the root '/' of the HDF5.
+
+        If the value is specific to organ i, it is stored in '/data/organi'.
+
+        Parameters
+        ----------
+        value : str (but can be of another type)
+            Value to store.
+        key : str
+            Name of the key associated with the value in the HDF5 file.
+        organ_index : int, default is None
+            Index of the organ with which the value is associated.
+            If None, the value is considered common to all organs.
+        type_converter : function, default is None
+            Function for converting the value to the desired type.
+        """
+        if hdf5file is not None:
+            h5store.save_value(hdf5file, value, key,
+                               organ_index=organ_index, type_converter=type_converter)
+
+    def get_value_from_hdf5_file(self, key, organ_index=None):
+        """Return a requested value from the HDF5 file.
+
+        If the value is not found, return None.
+
+        Parameters
+        ----------
+        key : str
+            Name of the key associated with the value in the HDF5 file.
+        organ_index : int, default is None
+            Index of the organ with which the value is associated.
+            If None, the value is considered common to all organs.
+        """
+        if hdf5file is not None:
+            return h5store.get_value(hdf5file, key, organ_index=organ_index)
+        else:
+            return None
 
 ###############################################################################
 
@@ -5304,7 +6241,11 @@ def set_string_variables():
     strings["tip angle"] = _("tip angle")
     strings["degree"] = _("(deg)")
     strings["curvature"] = _("curvature")
+    strings["curving"] = _("curving")
     strings["Spatiotemporal heatmaps"] = _("Spatiotemporal heatmaps")
+    strings["Curvature heatmap"] = _("Curvature heatmap")
+    strings["Curving heatmap"] = _("Curving heatmap")
+    strings["Curvature and curving heatmaps"] = _("Curvature and curving heatmap")
     strings["growth length"] = _("growth length")
     strings["residuals"] = _("residuals")
     strings["initial"] = _("initial")
@@ -5385,6 +6326,8 @@ if __name__ == '__main__':
     if len(sys.argv) > 1 and '.h5' in sys.argv[1]:
         hdf5file = sys.argv[1]
         base_dir = os.path.dirname(hdf5file)
+        if not base_dir:
+            base_dir = './'
         os.chdir(base_dir)
 
     def onclose():

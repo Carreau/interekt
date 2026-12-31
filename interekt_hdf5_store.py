@@ -1194,6 +1194,8 @@ def all_images_have_timestamp(image_path_list):
     """
     # Check every image for creation timestamp
     for path in image_path_list:
+        # Encode path
+#         path = path.encode(sys.getfilesystemencoding())
         if get_image_datetime(path) is None:
             return False  # image has no timestamp
     return True  # all images have a creation timestamp
@@ -1216,6 +1218,10 @@ def sort_list_of_image_files(image_path_list, use_timestamp=True):
     sorted_paths : list of strings
         Sorted (if possible) list of image file paths.
     """
+    # First, encode paths
+#     image_paths = [f.encode(sys.getfilesystemencoding())
+#                    for f in image_path_list]
+
     if use_timestamp and all_images_have_timestamp(image_path_list):
         # Sort the images according to their timestamp
         sorted_paths = sorted(image_path_list, key=get_image_datetime)
@@ -1285,8 +1291,6 @@ if __name__ == '__main__':
         save_tige_dict_to_hdf(hdf5name, tige_id, test_gamma_data)
 
 
-
-
     def test_get_names():
         tmp = get_images_names(hdf5name)
         print(tmp)
@@ -1302,4 +1306,3 @@ if __name__ == '__main__':
     test_get_names()
     test_get_datetime()
     test_get_sourcefiles()
-
