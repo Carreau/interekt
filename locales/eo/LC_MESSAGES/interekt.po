@@ -495,10 +495,6 @@ msgstr ""
 msgid "Choose images to process"
 msgstr "Elekti traktontajn bildojn"
 
-#: interekt.py:5885
-msgid "The data file"
-msgstr ""
-
 #: interekt.py:5886
 msgid "contains no image"
 msgstr "entenas neniun bildon"
@@ -685,3 +681,171 @@ msgstr "Mezurunuoj malkongruas"
 
 #~ msgid "Angles and curvatures for organ"
 #~ msgstr "Anguloj kaj kurbecoj por la organo"
+
+msgid "Detection step"
+msgstr "Detekta paŝo"
+
+msgid ":"
+msgstr ":"
+
+msgid "At least two images are needed for this analysis."
+msgstr "Tiu analizo bezonas almenaŭ du bildojn."
+
+msgid "Average time series"
+msgstr "Averaĝaj tempaj serioj"
+
+msgid "Choose a directory for exporting time series"
+msgstr "Elektu dosierujon por eksporti la tempajn seriojn"
+
+msgid "Distance"
+msgstr "Distanco"
+
+msgid "End"
+msgstr "Fino"
+
+msgid "Export organ on this image"
+msgstr "Eksporti la organon en tiu bildo"
+
+msgid "Export phenotype"
+msgstr "Eksporti la fenotipon"
+
+msgid "Image can not be saved"
+msgstr "La bildo ne povas esti konservita"
+
+msgid "Invalid name"
+msgstr "Nevalida nomo"
+
+msgid "Invalid value"
+msgstr "Nevalida valoro"
+
+msgid "Mean curvature"
+msgstr "Averaĝa kurbeco"
+
+msgid "Mean radius"
+msgstr "Averaĝa radio"
+
+msgid "No organ found"
+msgstr "Neniu organo trovita"
+
+msgid "No series selected"
+msgstr "Neniu serio selektita"
+
+msgid "Not enough points"
+msgstr "Ne sufiĉe da punktoj"
+
+msgid "Organ length"
+msgstr "Longo de la organo"
+
+msgid "Photo timestamps"
+msgstr "Dato kaj horo de la fotoj"
+
+msgid "Pixel-to-centimeter conversion"
+msgstr "Konverto de pikseloj al centimetroj"
+
+msgid "Please enter a number between 0 and 10."
+msgstr "Bonvolu entajpi nombron inter 0 kaj 10."
+
+msgid "Please enter a positive integer."
+msgstr "Bonvolu entajpi pozitivan entjeron."
+
+msgid "Please enter two positive distances."
+msgstr "Bonvolu entajpi du pozitivajn distancojn."
+
+msgid "Please select at least one time series."
+msgstr "Bonvolu selekti almenaŭ unu tempan serion."
+
+msgid "Please select first a model."
+msgstr "Bonvolu unue selekti modelon."
+
+msgid "Scale settings"
+msgstr "Agordoj de la skalo"
+
+msgid "Select images or result (.h5) file"
+msgstr "Selektu bildojn aŭ rezultodosieron (.h5)"
+
+msgid "Start"
+msgstr "Komenco"
+
+msgid "Step detection setting"
+msgstr "Agordo de la detekta paŝo"
+
+msgid "The creation timestamp can not be extracted for all images."
+msgstr "La dato de kreado ne povas esti eltirita por ĉiuj bildoj."
+
+msgid "The data file"
+msgstr "La datumdosiero"
+
+msgid "The end value has to be greater than the start value."
+msgstr "La fina valoro devas esti pli granda ol la komenca valoro."
+
+msgid "The file can not be saved"
+msgstr "La dosiero ne povas esti konservita"
+
+msgid "The growth length has not been estimated"
+msgstr "La kreskolongo ankoraŭ ne estis taksita"
+
+msgid "The growth length has to be estimated first."
+msgstr "La kreskolongo devas unue esti pritaksata."
+
+msgid "The growth rate has to be estimated first."
+msgstr "La kreskorapideco devas unue esti pritaksata."
+
+msgid "The image"
+msgstr "La bildo"
+
+msgid "The image processing has failed"
+msgstr "La traktado de la bildoj malsukcesis"
+
+msgid "The images can not be saved in the h5 file"
+msgstr "La bildoj ne povas esti konservitaj en la h5-dosiero"
+
+msgid "The images have to be processed first."
+msgstr "La bildoj devas unue esti traktitaj."
+
+msgid "The mark has to cross a processed organ."
+msgstr "La marko devas trairi jam traktitan organon."
+
+msgid "The name is empty, or already used by another organ."
+msgstr "La nomo estas malplena, aŭ jam uzata de alia organo."
+
+msgid "The organ was not detected on this image."
+msgstr "La organo ne estis detektita en tiu bildo."
+
+msgid "There are not enough valid points for this estimation."
+msgstr "Ne estas sufiĉe da validaj punktoj por tiu pritakso."
+
+msgid "Time series to export"
+msgstr "Tempaj serioj eksportotaj"
+
+msgid "Time series with averages"
+msgstr "Tempaj serioj kun averaĝoj"
+
+msgid "Time since the first image"
+msgstr "Tempo ekde la unua bildo"
+
+msgid "Tip angle"
+msgstr "Pintangulo"
+
+msgid "Units do not match, because the scale or the image times have changed. Estimate the growth rate and the growth length again."
+msgstr "La mezurunuoj ne kongruas, ĉar la skalo aŭ la tempoj de la bildoj ŝanĝiĝis. Pritaksu denove la kreskorapidecon kaj la kreskolongon."
+
+msgid "Validate and close"
+msgstr "Validigi kaj fermi"
+
+msgid "average"
+msgstr "averaĝo"
+
+msgid "distance from tip, in"
+msgstr "distanco ekde la pinto, en"
+
+msgid "in cm"
+msgstr "en cm"
+
+msgid "in pixels"
+msgstr "en pikseloj"
+
+msgid "mark"
+msgstr "marko"
+
+msgid "The detection of the organ skeleton is a step-by-step process, starting from the base and progressing toward the tip.\nThe detection step is the length of a single step, in pixels."
+msgstr "La skeleto de la organo estas detektata paŝon post paŝo, de la bazo al la pinto.\nLa detekta paŝo estas la longo de unu paŝo, en pikseloj."

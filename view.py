@@ -154,7 +154,7 @@ class TimeSettingsPopup(Tk.Toplevel):
                     # have a creation timestamp, open a warning popup and uncheck the box.
                     messagebox.showerror(
                             _("Timestamps not found"),
-                            _("The creation timestmp can not be extracted for all images."))
+                            _("The creation timestamp can not be extracted for all images."))
                     self.tk_use_timestamps.set(False)
                 else:
                     # If image timestamps can be used, clear the 'image_time_interval'
@@ -1697,13 +1697,13 @@ class View():
             fill="x"
         )
 
-        update_scale_button = Button(
+        Button(
             buttons_frame,
             text=_("Update scale"),
             command=self.update_scale_pixel_to_cm
         ).pack(side="right")
 
-        measure_button = Button(
+        Button(
             buttons_frame,
             text=_("Measure distance"),
             command=self.measure_pixels
@@ -2357,8 +2357,6 @@ class View():
 
             # Arc length of the mark along the tige
             s = mark["s"]
-            # Local curvature at the mark
-            curvature = mark.get("curvature")
             # Mean curvature in a zone after the mark
             mean_curvature = mark.get("mean_curvature")
 
@@ -2367,7 +2365,6 @@ class View():
                 length_unit, inv_length_unit = "cm", r"cm$^{-1}$"
 
             text += "\n{:.2f}{}".format(s, length_unit)
-#         text += "\n{:.2e}{}".format(curvature, inv_length_unit)
             if mean_curvature is not None:
                 text += "\n{:.2e}{}".format(mean_curvature, inv_length_unit)
 

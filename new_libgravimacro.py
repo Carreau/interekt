@@ -29,7 +29,7 @@ from math import factorial
 import numpy
 from numpy import (array, asarray, arange, linspace, ones, ones_like, uint8, ma,
                    zeros, zeros_like, flatnonzero, concatenate, insert,
-                   diff, convolve, gradient, sign, vstack, hstack,
+                   diff, append, convolve, gradient, sign, vstack, hstack,
                    sin, cos, tan, arctan2, rad2deg, deg2rad, pi,
                    sqrt, log, exp, std, cumsum, nan, isnan, nanmax,
                    searchsorted)
@@ -384,6 +384,15 @@ def get_min_max(z, coupure=0.1):
 
 
 
+def circular_mean(angles):
+    """
+    Circular mean of a few angles, in [0, 2π[.
+
+    Same result as 'scipy.stats.circmean', which is slow for small arrays.
+    """
+    return arctan2(sin(angles).mean(), cos(angles).mean()) % (2*pi)
+
+
 def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
                    seuil_coupure=0.2, percent_diam=1.4, show_tige=False, rayonfilter=True,
                    target=None, output_fig=None):
@@ -400,18 +409,12 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
     imp = image
     # Mon reglage avnt 0.9 et oliv 1.4
 
-    # Astuce pour petit grain de temps dans la boucle
-    add_tiges_pts = tige_table.add_point
-    tdiams = tige_table.diam
-    txcs = tige_table.xc
-    tycs = tige_table.yc
-    tthetas = tige_table.theta
-
-    # Pour test d'un buffer sur les distance
-    txb1 = tige_table.xb1
-    txb2 = tige_table.xb2
-    tyb1 = tige_table.yb1
-    tyb2 = tige_table.yb2
+    # Operations on masked arrays are slow: the loop works on the underlying
+    # data, and the points which were found are unmasked at the end.
+    columns = [tige_table.diam, tige_table.xc, tige_table.yc, tige_table.theta,
+               tige_table.xb1, tige_table.yb1, tige_table.xb2, tige_table.yb2]
+    diams, xcs, ycs, thetas, xb1s, yb1s, xb2s, yb2s = \
+        [ma.getdata(column)[id_tige] for column in columns]
 
     # ny, nx = shape(image)
     # fi = RectBivariateSpline(arange(nx), arange(ny), image.T, kx=1, ky=1 )
@@ -420,9 +423,9 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
     xc, yc, D, theta, b1, b2, cgray = get_tige_border(xi, yi, imp, seuil_coupure=seuil_coupure)
 
     # plot(xni, yni,'r')
-    # tige.add_point(cpt, D, xc, yc, theta, b1, b2, cgray)
     if b1 != 30000.0 and b2 != 30000.0:
-        add_tiges_pts(nbimage, id_tige, cpt, D, xc, yc, theta, b1[0], b1[1], b2[0], b2[1], cgray)
+        diams[cpt], xcs[cpt], ycs[cpt], thetas[cpt] = D, xc, yc, theta
+        (xb1s[cpt], yb1s[cpt]), (xb2s[cpt], yb2s[cpt]) = b1, b2
         cpt += 1
 
     # Pour le plot en live
@@ -437,8 +440,8 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
 
         # axt.imshow(image)
         linedetect, = axt.plot(xi, yi, color=(0, 1, 0), lw=2)
-        b1line, = axt.plot(txb1[id_tige, :], tyb1[id_tige, :], 'co', mec='c')
-        b2line, = axt.plot(txb2[id_tige, :], tyb2[id_tige, :], 'go', mec='g')
+        b1line, = axt.plot(xb1s[:cpt], yb1s[:cpt], 'co', mec='c')
+        b2line, = axt.plot(xb2s[:cpt], yb2s[:cpt], 'go', mec='g')
         # fig.show()
         fig.canvas.draw()
 
@@ -456,25 +459,22 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
             if show_tige:
                 # plt.figure('test')
                 linedetect.set_data(xi, yi)
-                b1line.set_data([txb1[id_tige, :], tyb1[id_tige, :]])
-                b2line.set_data([txb2[id_tige, :], tyb2[id_tige, :]])
+                b1line.set_data(xb1s[:cpt], yb1s[:cpt])
+                b2line.set_data(xb2s[:cpt], yb2s[:cpt])
                 # plot( [xi[0], xi[-1]], [yi[0], yi[-1]] , 'r--')
                 fig.canvas.draw()
 
             # print theta, xc, yc
             # Angle et projection pour le tir suivant ATTENTION AU MASQUE
             # 0ld 1.4
-            buffD = tdiams[id_tige, :cpt]
-            if len(buffD) > bufferangle:
-                RR = percent_diam * buffD[-bufferangle:].mean()
-            else:
-                RR = percent_diam * buffD.mean()
+            RR = percent_diam * diams[max(cpt - bufferangle, 0):cpt].mean()
+            sin_theta, cos_theta = sin(theta), cos(theta)
 
             # Oldway
-            x1n = xc - step * sin(theta) - RR * cos(theta)
-            y1n = yc - step * cos(theta) + RR * sin(theta)
-            x2n = xc - step * sin(theta) + RR * cos(theta)
-            y2n = yc - step * cos(theta) - RR * sin(theta)
+            x1n = xc - step * sin_theta - RR * cos_theta
+            y1n = yc - step * cos_theta + RR * sin_theta
+            x2n = xc - step * sin_theta + RR * cos_theta
+            y2n = yc - step * cos_theta - RR * sin_theta
 
             dx = (x2n - x1n) / float(Np - 1)
             dy = (y2n - y1n) / float(Np - 1)
@@ -488,23 +488,18 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
             if xc != 30000.0 and yc != 30000.0:
 
                 # Save tige data
+                diams[cpt], xcs[cpt], ycs[cpt], thetas[cpt] = D, xc, yc, thetat
+                (xb1s[cpt], yb1s[cpt]), (xb2s[cpt], yb2s[cpt]) = b1, b2
 
-                add_tiges_pts(nbimage, id_tige, cpt, D, xc, yc, thetat, b1[0], b1[1], b2[0], b2[1], cgray)
-
-                buffx = txcs[id_tige, :cpt]
-                buffy = tycs[id_tige, :cpt]
-                bufftheta = tthetas[id_tige, :cpt]
-
-                if len(buffx) > bufferangle:
-                    # OLD VERSION RACINE SANS THETATMP just bufferanglemean ... car bug quand entre une certaine valeur
-                    # CAR singularité quand on passe de -180 a +180 (vers le bas aligné avec g !!!!) ou de +0 à -0
-                    # BUG RESOLVED WITH CIRCMEAN
-
-                    thetatmp = circmean(arctan2(-diff(buffx[-bufferangle // 2:]),
-                                        -diff(buffy[-bufferangle // 2:])))
-                    theta = circmean(ma.hstack([bufftheta[-bufferangle:], thetatmp]))
-                    # print theta
-                    tthetas[id_tige, cpt] = theta
+                if cpt > bufferangle:
+                    # The angle is averaged over the previous points, with the
+                    # circular mean because of the singularity between -180 and
+                    # +180 (downward organ).
+                    last = slice(cpt - (bufferangle + 1) // 2, cpt)
+                    thetatmp = circular_mean(arctan2(-diff(xcs[last]), -diff(ycs[last])))
+                    theta = circular_mean(
+                        append(thetas[cpt - bufferangle:cpt], thetatmp))
+                    thetas[cpt] = theta
 
                 cpt += 1
 
@@ -513,7 +508,7 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
 
             # coupure sur le rayon si trop petit
             if rayonfilter:
-                buffR = tdiams[id_tige, :cpt]
+                buffR = diams[:cpt]
                 if len(buffR) > 10:
                     Rmean = buffR[:-10].mean()
                 else:
@@ -539,6 +534,10 @@ def MethodeOlivier(image, tige_table, id_tige, nbimage, xi, yi, step, Np,
             if not passflag:
                 # Stop iteration
                 break
+
+    for column in columns:
+        # 'column' was created by 'masked_equal': its mask is a full array
+        column[id_tige, :cpt] = ma.getdata(column)[id_tige, :cpt]
 
 
 ###############################################################################
@@ -1195,8 +1194,13 @@ def compute_splines(s, x, y, smoothing_prefactor=5*10**-2, endpoint_overweight=1
     if method == "penalized":
         weights = ones_like(s)
         weights[[0, -1]] *= endpoint_overweight
-        return (make_smoothing_spline(s, x, weights, lam=smoothing_prefactor).tck,
-                make_smoothing_spline(s, y, weights, lam=smoothing_prefactor).tck)
+        # On synthetic images, a penalty of 1 (first used with this method) leaves
+        # errors several times larger than the curvature itself. A penalty of 10^4
+        # gives errors similar to those of the "splrep" method. It depends on the
+        # detection step, and on the size of the organ in pixels.
+        penalty = 10**4 * smoothing_prefactor / (5*10**-2)
+        return (make_smoothing_spline(s, x, weights, lam=penalty).tck,
+                make_smoothing_spline(s, y, weights, lam=penalty).tck)
 
     # weights for x coordinates
     # (a perfectly straight horizontal or vertical organ has a null deviation)

@@ -462,3 +462,21 @@ def test_exports(app, tmp_path, monkeypatch):
     app.view.show_export_average_curvature()
     popup = app.view.tk_toplevel_export_average_curvature
     assert popup.averaging_option.get() == "manually_defined"
+
+
+def test_start_with_a_file(h5_file):
+    """Choose the language, then open the file given in command line."""
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    import matplotlib.pyplot as plt
+    plt.switch_backend("TkAgg")
+    import interekt_app
+    selector = interekt_app.LanguageSelector(root, h5_file)
+    selector.tk_lang.set("fr")
+    selector.launch()
+    root.update()
+    assert "img0" in root.title()
+    plt.close("all")
+    root.destroy()

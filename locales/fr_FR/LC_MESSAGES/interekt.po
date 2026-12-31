@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: 2022-08-04\n"
 "POT-Creation-Date: 2026-09-30 17:47+0200\n"
-"PO-Revision-Date: 2023-01-03 17:42+CET\n"
+"PO-Revision-Date: 2023-01-03 17:42+0100\n"
 "Last-Translator: Félix Hartmann <felix.hartmann@inrae.fr>\n"
 "Language-Team: French\n"
 "Language: fr\n"
@@ -500,10 +500,6 @@ msgstr ""
 msgid "Choose images to process"
 msgstr "Choisir les images à traiter"
 
-#: interekt.py:5885
-msgid "The data file"
-msgstr ""
-
 #: interekt.py:5886
 msgid "contains no image"
 msgstr "ne contient pas d'images"
@@ -623,15 +619,11 @@ msgstr "angle au bout"
 
 #: interekt.py:6242
 msgid "(deg)"
-msgstr "{deg}"
+msgstr "(deg)"
 
 #: interekt.py:6243
 msgid "curvature"
 msgstr "courbure"
-
-#: interekt.py:6244
-msgid "curving"
-msgstr ""
 
 #: interekt.py:6245
 msgid "Spatiotemporal heatmaps"
@@ -655,7 +647,7 @@ msgstr "longueur de croissance"
 
 #: interekt.py:6250
 msgid "residuals"
-msgstr "réwsidus"
+msgstr "résidus"
 
 #: interekt.py:6251
 msgid "initial"
@@ -692,3 +684,174 @@ msgstr "Unités incompatibles"
 
 #~ msgid "Angles and curvatures for organ"
 #~ msgstr "Angles et courbures pour l'organe"
+
+msgid "Detection step"
+msgstr "Pas de détection"
+
+msgid ":"
+msgstr " :"
+
+msgid "At least two images are needed for this analysis."
+msgstr "Cette analyse nécessite au moins deux images."
+
+msgid "Average time series"
+msgstr "Séries temporelles moyennes"
+
+msgid "Choose a directory for exporting time series"
+msgstr "Choisissez un dossier pour l'export des séries temporelles"
+
+msgid "Distance"
+msgstr "Distance"
+
+msgid "End"
+msgstr "Fin"
+
+msgid "Export organ on this image"
+msgstr "Exporter l'organe sur cette image"
+
+msgid "Export phenotype"
+msgstr "Exporter le phénotype"
+
+msgid "Image can not be saved"
+msgstr "L'image ne peut pas être enregistrée"
+
+msgid "Invalid name"
+msgstr "Nom non valide"
+
+msgid "Invalid value"
+msgstr "Valeur non valide"
+
+msgid "Mean curvature"
+msgstr "Courbure moyenne"
+
+msgid "Mean radius"
+msgstr "Rayon moyen"
+
+msgid "No organ found"
+msgstr "Aucun organe trouvé"
+
+msgid "No series selected"
+msgstr "Aucune série sélectionnée"
+
+msgid "Not enough points"
+msgstr "Pas assez de points"
+
+msgid "Organ length"
+msgstr "Longueur de l'organe"
+
+msgid "Photo timestamps"
+msgstr "Date et heure des photos"
+
+msgid "Pixel-to-centimeter conversion"
+msgstr "Conversion des pixels en centimètres"
+
+msgid "Please enter a number between 0 and 10."
+msgstr "Veuillez entrer un nombre entre 0 et 10."
+
+msgid "Please enter a positive integer."
+msgstr "Veuillez entrer un nombre entier positif."
+
+msgid "Please enter two positive distances."
+msgstr "Veuillez entrer deux distances positives."
+
+msgid "Please select at least one time series."
+msgstr "Veuillez sélectionner au moins une série temporelle."
+
+msgid "Please select first a model."
+msgstr "Veuillez d'abord sélectionner un modèle."
+
+msgid "Scale settings"
+msgstr "Réglages de l'échelle"
+
+msgid "Select images or result (.h5) file"
+msgstr "Sélectionnez des images ou un fichier de résultats (.h5)"
+
+msgid "Start"
+msgstr "Début"
+
+msgid "Step detection setting"
+msgstr "Réglage du pas de détection"
+
+msgid "The creation timestamp can not be extracted for all images."
+msgstr "La date de création n'a pas pu être extraite pour toutes les images."
+
+msgid "The data file"
+msgstr "Le fichier de données"
+
+msgid "The end value has to be greater than the start value."
+msgstr "La valeur de fin doit être supérieure à la valeur de début."
+
+msgid "The file can not be saved"
+msgstr "Le fichier ne peut pas être enregistré"
+
+msgid "The growth length has not been estimated"
+msgstr "La longueur de croissance n'a pas été estimée"
+
+msgid "The growth length has to be estimated first."
+msgstr "La longueur de croissance doit d'abord être estimée."
+
+msgid "The growth rate has to be estimated first."
+msgstr "La vitesse de croissance doit d'abord être estimée."
+
+msgid "The image"
+msgstr "L'image"
+
+msgid "The image processing has failed"
+msgstr "Le traitement des images a échoué"
+
+msgid "The images can not be saved in the h5 file"
+msgstr "Les images ne peuvent pas être enregistrées dans le fichier h5"
+
+msgid "The images have to be processed first."
+msgstr "Les images doivent d'abord être traitées."
+
+msgid "The mark has to cross a processed organ."
+msgstr "La marque doit traverser un organe déjà traité."
+
+msgid "The name is empty, or already used by another organ."
+msgstr "Le nom est vide, ou déjà utilisé par un autre organe."
+
+msgid "The organ was not detected on this image."
+msgstr "L'organe n'a pas été détecté sur cette image."
+
+msgid "There are not enough valid points for this estimation."
+msgstr "Il n'y a pas assez de points valides pour cette estimation."
+
+msgid "Time series to export"
+msgstr "Séries temporelles à exporter"
+
+msgid "Time series with averages"
+msgstr "Séries temporelles avec moyennes"
+
+msgid "Time since the first image"
+msgstr "Temps depuis la première image"
+
+msgid "Tip angle"
+msgstr "Angle au bout"
+
+msgid "Units do not match, because the scale or the image times have changed. Estimate the growth rate and the growth length again."
+msgstr "Les unités ne correspondent pas, car l'échelle ou le temps des images a changé. Estimez à nouveau la vitesse et la longueur de croissance."
+
+msgid "Validate and close"
+msgstr "Valider et fermer"
+
+msgid "average"
+msgstr "moyenne"
+
+msgid "distance from tip, in"
+msgstr "distance depuis l'extrémité, en"
+
+msgid "in cm"
+msgstr "en cm"
+
+msgid "in pixels"
+msgstr "en pixels"
+
+msgid "mark"
+msgstr "marque"
+
+msgid "The detection of the organ skeleton is a step-by-step process, starting from the base and progressing toward the tip.\nThe detection step is the length of a single step, in pixels."
+msgstr "La détection du squelette de l'organe se fait pas à pas, de la base vers l'extrémité.\nLe pas de détection est la longueur d'un seul pas, en pixels."
+
+msgid "curving"
+msgstr "vitesse de courbure"

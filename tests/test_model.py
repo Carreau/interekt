@@ -185,3 +185,16 @@ def test_import_images(tmp_path):
         ["plant1.png", "plant2.png", "plant10.png"] or model.nb_images == 3
     model.set_image_time_interval("15")
     assert model.get_image_time_interval() == 15
+
+
+@pytest.mark.parametrize("method", ["splrep", "penalized"])
+def test_curvature_from_splines(model, method, monkeypatch):
+    """The synthetic organ has a uniform curvature."""
+    import new_libgravimacro
+    monkeypatch.setattr(new_libgravimacro, "SPLINE_METHOD", method)
+    model.spline_smoothing = True
+    curvatures = model.get_organ_series(0).curvatures[7].compressed()
+    n = len(curvatures)
+    expected = 1.2 / 210
+    np.testing.assert_allclose(abs(curvatures[n//10:-n//6]), expected,
+                               atol=0.15 * expected)
